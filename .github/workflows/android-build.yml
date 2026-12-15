@@ -51,12 +51,18 @@ jobs:
           SECRET_KEYSTORE_B64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
           SECRET_STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           SECRET_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          SECRET_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
         run: |
           KEYSTORE_FILE="${{ runner.temp }}/test-upload-key.jks"
           if [ -n "$SECRET_KEYSTORE_B64" ]; then
             echo "$SECRET_KEYSTORE_B64" | base64 -d > "$KEYSTORE_FILE"
             STORE_PW="$SECRET_STORE_PASSWORD"
             KEY_PW="$SECRET_KEY_PASSWORD"
+            TARGET_ALIAS="${SECRET_KEY_ALIAS:-dexter}"
+            if [ -n "$TARGET_ALIAS" ] && [ "$TARGET_ALIAS" != "upload" ]; then
+              echo "Mapping alias '$TARGET_ALIAS' to 'upload'..."
+              keytool -changealias -alias "$TARGET_ALIAS" -destalias "upload" -keystore "$KEYSTORE_FILE" -storepass "$STORE_PW" -keypass "$KEY_PW" || true
+            fi
             echo "Using repository release keystore secret"
           else
             STORE_PW="testpass123"
