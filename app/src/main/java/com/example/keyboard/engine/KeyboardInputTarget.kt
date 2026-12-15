@@ -1,0 +1,462 @@
+package com.example.keyboard.engine
+
+import android.view.inputmethod.ExtractedTextRequest
+import android.view.inputmethod.InputConnection
+import com.example.keyboard.theme.KeyboardSettings
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlin.math.max
+import kotlin.math.min
+
+enum class KeyboardLayer {
+  QWERTY,
+  SYMBOLS_123,
+  SYMBOLS_EXT,
+  EMOJI,
+}
+
+enum class ShiftState {
+  OFF,
+  SINGLE,
+  CAPS_LOCK,
+}
+
+interface KeyboardInputTarget {
+  fun commitText(text: String)
+  fun deleteBeforeCursor(count: Int)
+  fun replaceWordBeforeCursor(oldLength: Int, newWord: String)
+  fun moveCursorBy(delta: Int)
+  fun sendEnter()
+  fun getTextBeforeCursor(maxChars: Int): String
+  fun getTextAfterCursor(maxChars: Int): String
+}
+
+data class SandboxComposerState(
+  val text: String = "",
+  val selection: Int = 0,
+  val submittedMessages: List<String> = listOf(
+    "Swipe across the keys below to glide-type a word!",
+    "Tap Themes below to switch between iOS Light, Dark, or your own custom colors.",
+  ),
+)
+
+class SandboxInputTarget : KeyboardInputTarget {
+  private val _state = MutableStateFlow(SandboxComposerState())
+  val state: StateFlow<SandboxComposerState> = _state.asStateFlow()
+
+  override fun commitText(text: String) {
+    _state.update { current ->
+      val pos = current.selection.coerceIn(0, current.text.length)
+      val nextText = current.text.substring(0, pos) + text + current.text.substring(pos)
+      current.copy(text = nextText, selection = pos + text.length)
+    }
+  }
+
+  override fun deleteBeforeCursor(count: Int) {
+    if (count <= 0) return
+    _state.update { current ->
+      val pos = current.selection.coerceIn(0, current.text.length)
+      val delCount = min(count, pos)
+      if (delCount == 0) return@update current
+      val nextText = current.text.removeRange(pos - delCount, pos)
+      current.copy(text = nextText, selection = pos - delCount)
+    }
+  }
+
+  override fun replaceWordBeforeCursor(oldLength: Int, newWord: String) {
+    _state.update { current ->
+      val pos = current.selection.coerceIn(0, current.text.length)
+      val delCount = min(oldLength, pos)
+      val start = pos - delCount
+      val nextText = current.text.substring(0, start) + newWord + current.text.substring(pos)
+      current.copy(text = nextText, selection = start + newWord.length)
+    }
+  }
+
+  override fun moveCursorBy(delta: Int) {
+    _state.update { current ->
+      val nextPos = (current.selection + delta).coerceIn(0, current.text.length)
+      current.copy(selection = nextPos)
+    }
+  }
+
+  override fun sendEnter() {
+    _state.update { current ->
+      val trimmed = current.text.trim()
+      if (trimmed.isNotEmpty()) {
+        current.copy(
+          text = "",
+          selection = 0,
+          submittedMessages = (current.submittedMessages + trimmed).takeLast(12),
+        )
+      } else {
+        current
+      }
+    }
+  }
+
+  fun setPromptChip(text: String) {
+    _state.update { it.copy(text = text, selection = text.length) }
+  }
+
+  fun clearText() {
+    _state.update { it.copy(text = "", selection = 0) }
+  }
+
+  override fun getTextBeforeCursor(maxChars: Int): String {
+    val current = _state.value
+    val pos = current.selection.coerceIn(0, current.text.length)
+    val start = max(0, pos - maxChars)
+    return current.text.substring(start, pos)
+  }
+
+  override fun getTextAfterCursor(maxChars: Int): String {
+    val current = _state.value
+    val pos = current.selection.coerceIn(0, current.text.length)
+    val end = min(current.text.length, pos + maxChars)
+    return current.text.substring(pos, end)
+  }
+}
+
+class ImeInputTarget(
+  private val connectionProvider: () -> InputConnection?,
+  private val onPerformEnter: () -> Unit,
+) : KeyboardInputTarget {
+
+  override fun commitText(text: String) {
+    connectionProvider()?.commitText(text, 1)
+  }
+
+  override fun deleteBeforeCursor(count: Int) {
+    if (count <= 0) return
+    connectionProvider()?.deleteSurroundingText(count, 0)
+  }
+
+  override fun replaceWordBeforeCursor(oldLength: Int, newWord: String) {
+    val ic = connectionProvider() ?: return
+    ic.beginBatchEdit()
+    ic.deleteSurroundingText(oldLength, 0)
+    ic.commitText(newWord, 1)
+    ic.endBatchEdit()
+  }
+
+  override fun moveCursorBy(delta: Int) {
+    val ic = connectionProvider() ?: return
+    val extracted = ic.getExtractedText(ExtractedTextRequest(), 0)
+    if (extracted != null) {
+      val pos = (extracted.selectionStart + delta).coerceIn(0, extracted.text?.length ?: 0)
+      ic.setSelection(pos, pos)
+    }
+  }
+
+  override fun sendEnter() {
+    onPerformEnter()
+  }
+
+  override fun getTextBeforeCursor(maxChars: Int): String {
+    return connectionProvider()?.getTextBeforeCursor(maxChars, 0)?.toString().orEmpty()
+  }
+
+  override fun getTextAfterCursor(maxChars: Int): String {
+    return connectionProvider()?.getTextAfterCursor(maxChars, 0)?.toString().orEmpty()
+  }
+}
+
+data class KeyboardUiState(
+  val layer: KeyboardLayer = KeyboardLayer.QWERTY,
+  val shiftState: ShiftState = ShiftState.SINGLE,
+  val suggestions: List<String> = listOf("I", "The", "Hello"),
+  val liveSwipeCandidate: String? = null,
+  val lastGestureWordLength: Int = 0,
+  val lastCommittedWasGesture: Boolean = false,
+)
+
+class GlideKeyController(
+  private val dictionary: WordDictionary,
+  private val inputTarget: KeyboardInputTarget,
+) {
+  val decoder = GestureWordDecoder(dictionary)
+
+  private val _uiState = MutableStateFlow(KeyboardUiState())
+  val uiState: StateFlow<KeyboardUiState> = _uiState.asStateFlow()
+
+  private var lastShiftTapTimeMs: Long = 0L
+  private var lastSpaceTapTimeMs: Long = 0L
+
+  fun syncAutoCapitalization(settings: KeyboardSettings) {
+    if (_uiState.value.shiftState == ShiftState.CAPS_LOCK) return
+    val shouldCap = shouldAutoCapitalize(settings)
+    val nextShift = if (shouldCap) ShiftState.SINGLE else ShiftState.OFF
+    _uiState.update { it.copy(shiftState = nextShift) }
+    refreshTapPredictions(settings)
+  }
+
+  fun setLayer(layer: KeyboardLayer) {
+    _uiState.update { it.copy(layer = layer, liveSwipeCandidate = null) }
+  }
+
+  fun onShiftTapped(nowMs: Long = System.currentTimeMillis()) {
+    val current = _uiState.value.shiftState
+    val next =
+      when {
+        current == ShiftState.CAPS_LOCK -> ShiftState.OFF
+        current == ShiftState.SINGLE && nowMs - lastShiftTapTimeMs < 360L -> ShiftState.CAPS_LOCK
+        current == ShiftState.SINGLE -> ShiftState.OFF
+        else -> ShiftState.SINGLE
+      }
+    lastShiftTapTimeMs = nowMs
+    _uiState.update { it.copy(shiftState = next) }
+  }
+
+  fun onCharacterTap(charText: String, settings: KeyboardSettings) {
+    val output =
+      if (charText.length == 1 && charText[0].isLetter()) {
+        when (_uiState.value.shiftState) {
+          ShiftState.OFF -> charText.lowercase()
+          ShiftState.SINGLE, ShiftState.CAPS_LOCK -> charText.uppercase()
+        }
+      } else {
+        charText
+      }
+
+    inputTarget.commitText(output)
+
+    val nextShift =
+      if (_uiState.value.shiftState == ShiftState.SINGLE && output.firstOrNull()?.isLetter() == true) {
+        ShiftState.OFF
+      } else {
+        _uiState.value.shiftState
+      }
+
+    _uiState.update {
+      it.copy(
+        shiftState = nextShift,
+        liveSwipeCandidate = null,
+        lastGestureWordLength = 0,
+        lastCommittedWasGesture = false,
+      )
+    }
+
+    if (output in listOf(".", "!", "?", "\n")) {
+      syncAutoCapitalization(settings)
+    } else {
+      refreshTapPredictions(settings)
+    }
+  }
+
+  fun onSpaceTap(settings: KeyboardSettings, nowMs: Long = System.currentTimeMillis()) {
+    val before = inputTarget.getTextBeforeCursor(4)
+    val isDoubleTap =
+      settings.doubleSpacePeriodEnabled &&
+        nowMs - lastSpaceTapTimeMs < 380L &&
+        before.length >= 2 &&
+        before.last() == ' ' &&
+        before[before.length - 2].isLetterOrDigit()
+
+    if (isDoubleTap) {
+      inputTarget.replaceWordBeforeCursor(1, ". ")
+      lastSpaceTapTimeMs = 0L
+      _uiState.update {
+        it.copy(
+          shiftState = if (settings.autoCapitalizeEnabled) ShiftState.SINGLE else it.shiftState,
+          lastCommittedWasGesture = false,
+          lastGestureWordLength = 0,
+        )
+      }
+    } else {
+      inputTarget.commitText(" ")
+      lastSpaceTapTimeMs = nowMs
+      _uiState.update {
+        it.copy(
+          lastCommittedWasGesture = false,
+          lastGestureWordLength = 0,
+        )
+      }
+      if (before.endsWith(".") || before.endsWith("!") || before.endsWith("?")) {
+        syncAutoCapitalization(settings)
+      }
+    }
+    refreshTapPredictions(settings)
+  }
+
+  fun onBackspaceTap(settings: KeyboardSettings) {
+    val state = _uiState.value
+    if (state.lastCommittedWasGesture && state.lastGestureWordLength > 0) {
+      val before = inputTarget.getTextBeforeCursor(state.lastGestureWordLength + 2)
+      val delCount =
+        if (before.endsWith(" ") && before.length > state.lastGestureWordLength) {
+          state.lastGestureWordLength + 1
+        } else {
+          state.lastGestureWordLength
+        }
+      inputTarget.deleteBeforeCursor(delCount)
+      _uiState.update {
+        it.copy(
+          lastCommittedWasGesture = false,
+          lastGestureWordLength = 0,
+          liveSwipeCandidate = null,
+        )
+      }
+    } else {
+      inputTarget.deleteBeforeCursor(1)
+    }
+    syncAutoCapitalization(settings)
+  }
+
+  fun onEnterTap(settings: KeyboardSettings) {
+    inputTarget.sendEnter()
+    _uiState.update {
+      it.copy(
+        lastCommittedWasGesture = false,
+        lastGestureWordLength = 0,
+        liveSwipeCandidate = null,
+      )
+    }
+    syncAutoCapitalization(settings)
+  }
+
+  fun onEmojiSelected(emoji: String) {
+    inputTarget.commitText(emoji)
+    _uiState.update {
+      it.copy(lastCommittedWasGesture = false, lastGestureWordLength = 0)
+    }
+  }
+
+  fun onSpaceTrackpadMove(stepDelta: Int) {
+    if (stepDelta != 0) {
+      inputTarget.moveCursorBy(stepDelta)
+    }
+  }
+
+  fun onGestureUpdate(
+    path: List<KeyPoint>,
+    layout: KeyLayoutCoords,
+    settings: KeyboardSettings,
+  ) {
+    val shouldCap = _uiState.value.shiftState != ShiftState.OFF
+    val candidates = decoder.decodeGesture(path, layout, maxResults = 3, capitalizeFirst = shouldCap)
+    if (candidates.isNotEmpty()) {
+      _uiState.update {
+        it.copy(
+          liveSwipeCandidate = candidates.first(),
+          suggestions = candidates,
+        )
+      }
+    }
+  }
+
+  fun onGestureComplete(
+    path: List<KeyPoint>,
+    layout: KeyLayoutCoords,
+    settings: KeyboardSettings,
+  ): String? {
+    val shouldCap = _uiState.value.shiftState != ShiftState.OFF
+    val candidates = decoder.decodeGesture(path, layout, maxResults = 3, capitalizeFirst = shouldCap)
+    val best = candidates.firstOrNull()
+    if (best == null) {
+      _uiState.update { it.copy(liveSwipeCandidate = null) }
+      return null
+    }
+
+    val before = inputTarget.getTextBeforeCursor(2)
+    val needsLeadingSpace =
+      before.isNotEmpty() && !before.last().isWhitespace() && before.last() !in listOf('(', '"', '\'', '/')
+    val commitString = if (needsLeadingSpace) " $best" else best
+
+    inputTarget.commitText(commitString)
+
+    val nextShift =
+      if (_uiState.value.shiftState == ShiftState.SINGLE) ShiftState.OFF else _uiState.value.shiftState
+
+    _uiState.update {
+      it.copy(
+        shiftState = nextShift,
+        suggestions = candidates,
+        liveSwipeCandidate = null,
+        lastGestureWordLength = best.length,
+        lastCommittedWasGesture = true,
+      )
+    }
+    return best
+  }
+
+  fun onSuggestionTapped(suggestion: String, settings: KeyboardSettings) {
+    val state = _uiState.value
+    if (state.lastCommittedWasGesture && state.lastGestureWordLength > 0) {
+      inputTarget.replaceWordBeforeCursor(state.lastGestureWordLength, suggestion)
+      _uiState.update {
+        it.copy(
+          lastGestureWordLength = suggestion.length,
+          lastCommittedWasGesture = true,
+        )
+      }
+      return
+    }
+
+    val before = inputTarget.getTextBeforeCursor(40)
+    val currentToken = extractTrailingLetters(before)
+    if (currentToken.isNotEmpty()) {
+      inputTarget.replaceWordBeforeCursor(currentToken.length, "$suggestion ")
+    } else {
+      val needsLeadingSpace = before.isNotEmpty() && !before.last().isWhitespace()
+      inputTarget.commitText(if (needsLeadingSpace) " $suggestion " else "$suggestion ")
+    }
+    _uiState.update {
+      it.copy(
+        shiftState = if (it.shiftState == ShiftState.SINGLE) ShiftState.OFF else it.shiftState,
+        lastCommittedWasGesture = false,
+        lastGestureWordLength = 0,
+      )
+    }
+    refreshTapPredictions(settings)
+  }
+
+  private fun refreshTapPredictions(settings: KeyboardSettings) {
+    val before = inputTarget.getTextBeforeCursor(48)
+    val token = extractTrailingLetters(before)
+    val prevWord = if (token.isEmpty()) extractPreviousWord(before) else null
+    val shouldCap = _uiState.value.shiftState != ShiftState.OFF
+
+    val preds =
+      decoder.predictForTapPrefix(
+        prefix = token,
+        previousWord = prevWord,
+        capitalizeFirst = shouldCap,
+        maxResults = 3,
+      )
+    _uiState.update { it.copy(suggestions = preds) }
+  }
+
+  private fun shouldAutoCapitalize(settings: KeyboardSettings): Boolean {
+    if (!settings.autoCapitalizeEnabled) return false
+    val before = inputTarget.getTextBeforeCursor(24)
+    if (before.isEmpty()) return true
+    val trimmed = before.trimEnd()
+    if (trimmed.isEmpty()) return true
+    if (before.endsWith("\n")) return true
+    val lastChar = trimmed.last()
+    return (lastChar == '.' || lastChar == '!' || lastChar == '?') && before.last().isWhitespace()
+  }
+
+  private fun extractTrailingLetters(before: String): String {
+    if (before.isEmpty()) return ""
+    var idx = before.length - 1
+    while (idx >= 0 && before[idx].isLetter()) {
+      idx--
+    }
+    return before.substring(idx + 1)
+  }
+
+  private fun extractPreviousWord(before: String): String? {
+    val trimmed = before.trimEnd()
+    if (trimmed.isEmpty()) return null
+    var idx = trimmed.length - 1
+    while (idx >= 0 && trimmed[idx].isLetter()) {
+      idx--
+    }
+    val word = trimmed.substring(idx + 1)
+    return word.ifEmpty { null }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "GlideKey",
+  "description": "Intuitive Apple-inspired keyboard with smooth gesture typing, glowing swipe trails, smart word prediction, and a customizable theme engine.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

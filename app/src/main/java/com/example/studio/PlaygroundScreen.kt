@@ -1,0 +1,463 @@
+package com.example.studio
+
+import android.content.Context
+import android.content.Intent
+import android.provider.Settings
+import android.view.inputmethod.InputMethodManager
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.DarkMode
+import androidx.compose.material.icons.outlined.Gesture
+import androidx.compose.material.icons.outlined.Keyboard
+import androidx.compose.material.icons.outlined.LightMode
+import androidx.compose.material.icons.outlined.SwapHoriz
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.keyboard.theme.KeyboardThemePresets
+import com.example.keyboard.ui.AppleStyleKeyboard
+
+@Composable
+fun PlaygroundScreen(
+  viewModel: StudioViewModel,
+  modifier: Modifier = Modifier,
+) {
+  val context = LocalContext.current
+  val settings by viewModel.settings.collectAsState()
+  val imeStatus by viewModel.imeStatus.collectAsState()
+  val composer by viewModel.sandboxTarget.state.collectAsState()
+  val systemDark = isSystemInDarkTheme()
+  val activeTheme = remember(settings, systemDark) { settings.resolveActiveTheme(systemDark) }
+
+  val listState = rememberLazyListState()
+  LaunchedEffect(composer.submittedMessages.size) {
+    if (composer.submittedMessages.isNotEmpty()) {
+      listState.animateScrollToItem(composer.submittedMessages.lastIndex)
+    }
+  }
+
+  val cursorAlpha by rememberInfiniteTransition(label = "cursor_blink").animateFloat(
+    initialValue = 1f,
+    targetValue = 0.1f,
+    animationSpec = infiniteRepeatable(tween(550), RepeatMode.Reverse),
+    label = "cursor_alpha",
+  )
+
+  Column(
+    modifier = modifier.fillMaxSize(),
+    horizontalAlignment = Alignment.CenterHorizontally,
+  ) {
+    // Top Studio Header & Composer Area (centered max width on tablets)
+    Column(
+      modifier = Modifier
+        .weight(1f)
+        .fillMaxWidth()
+        .widthIn(max = 640.dp)
+        .padding(horizontal = 16.dp),
+    ) {
+      Spacer(modifier = Modifier.height(8.dp))
+
+      // Top bar with Quick Light/Dark Toggle & IME Setup Pill
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+      ) {
+        Column {
+          Text(
+            text = "GlideKey",
+            style = MaterialTheme.typography.headlineSmall,
+            color = MaterialTheme.colorScheme.onBackground,
+          )
+          Text(
+            text = activeTheme.name,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.primary,
+          )
+        }
+
+        Row(
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          // Quick toggle between iOS Light and iOS Dark
+          Surface(
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surfaceVariant,
+            modifier = Modifier
+              .clip(CircleShape)
+              .clickable {
+                val targetId =
+                  if (activeTheme.isDark) KeyboardThemePresets.IOS_LIGHT_ID
+                  else KeyboardThemePresets.IOS_DARK_ID
+                viewModel.selectTheme(targetId)
+              }
+              .testTag("quick_theme_toggle"),
+          ) {
+            Row(
+              modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+              Icon(
+                imageVector =
+                  if (activeTheme.isDark) Icons.Outlined.LightMode
+                  else Icons.Outlined.DarkMode,
+                contentDescription = "Switch keyboard light or dark theme",
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(18.dp),
+              )
+              Text(
+                text = if (activeTheme.isDark) "Light" else "Dark",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+              )
+            }
+          }
+        }
+      }
+
+      Spacer(modifier = Modifier.height(10.dp))
+
+      // System Keyboard Activation Banner
+      ImeSetupBanner(
+        imeStatus = imeStatus,
+        onOpenSettings = {
+          context.startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
+        },
+        onSwitchPicker = {
+          val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+          imm?.showInputMethodPicker()
+        },
+      )
+
+      Spacer(modifier = Modifier.height(10.dp))
+
+      // Conversation / Notes Sandbox
+      Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surface,
+        tonalElevation = 2.dp,
+        modifier = Modifier
+          .weight(1f)
+          .fillMaxWidth()
+          .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f), RoundedCornerShape(20.dp)),
+      ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+          LazyColumn(
+            state = listState,
+            modifier = Modifier
+              .weight(1f)
+              .fillMaxWidth(),
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            items(composer.submittedMessages) { msg ->
+              Box(
+                modifier = Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.CenterEnd,
+              ) {
+                Box(
+                  modifier = Modifier
+                    .widthIn(max = 280.dp)
+                    .clip(RoundedCornerShape(18.dp, 18.dp, 4.dp, 18.dp))
+                    .background(
+                      Brush.linearGradient(
+                        listOf(
+                          Color(activeTheme.accentColor),
+                          Color(activeTheme.accentColor).copy(alpha = 0.86f),
+                        )
+                      )
+                    )
+                    .padding(horizontal = 14.dp, vertical = 9.dp),
+                ) {
+                  Text(
+                    text = msg,
+                    color = Color.White,
+                    style = MaterialTheme.typography.bodyMedium,
+                  )
+                }
+              }
+            }
+          }
+
+          // Quick gesture hint chips
+          Row(
+            modifier = Modifier
+              .fillMaxWidth()
+              .horizontalScroll(rememberScrollState())
+              .padding(horizontal = 12.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+          ) {
+            HintChip(
+              icon = Icons.Outlined.Gesture,
+              label = "Swipe across keys to glide",
+            )
+            HintChip(
+              icon = Icons.Outlined.SwapHoriz,
+              label = "Drag Spacebar to move cursor",
+            )
+          }
+
+          // Live Input Composer Box (driven directly by embedded GlideKey)
+          Row(
+            modifier = Modifier
+              .fillMaxWidth()
+              .padding(horizontal = 12.dp, vertical = 10.dp)
+              .clip(RoundedCornerShape(22.dp))
+              .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f))
+              .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            val pos = composer.selection.coerceIn(0, composer.text.length)
+            val beforeCursor = composer.text.substring(0, pos)
+            val afterCursor = composer.text.substring(pos)
+
+            Box(modifier = Modifier.weight(1f)) {
+              if (composer.text.isEmpty()) {
+                Text(
+                  text = "Tap or swipe on the keyboard below...",
+                  style = MaterialTheme.typography.bodyMedium,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+              }
+              Text(
+                text = buildAnnotatedString {
+                  append(beforeCursor)
+                  withStyle(
+                    SpanStyle(
+                      color = Color(activeTheme.accentColor).copy(alpha = cursorAlpha),
+                      fontWeight = FontWeight.Bold,
+                    )
+                  ) {
+                    append("|")
+                  }
+                  append(afterCursor)
+                },
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.testTag("sandbox_composer_text"),
+              )
+            }
+
+            AnimatedVisibility(visible = composer.text.isNotEmpty()) {
+              IconButton(
+                onClick = { viewModel.sandboxTarget.clearText() },
+                modifier = Modifier
+                  .size(36.dp)
+                  .testTag("clear_composer_button"),
+              ) {
+                Icon(
+                  imageVector = Icons.Outlined.Close,
+                  contentDescription = "Clear text",
+                  tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                  modifier = Modifier.size(18.dp),
+                )
+              }
+            }
+
+            IconButton(
+              onClick = { viewModel.keyboardController.onEnterTap(settings) },
+              enabled = composer.text.isNotBlank(),
+              modifier = Modifier
+                .size(38.dp)
+                .clip(CircleShape)
+                .background(
+                  if (composer.text.isNotBlank()) Color(activeTheme.accentColor)
+                  else MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
+                )
+                .testTag("send_message_button"),
+            ) {
+              Icon(
+                imageVector = Icons.AutoMirrored.Rounded.Send,
+                contentDescription = "Send message",
+                tint = Color.White,
+                modifier = Modifier.size(18.dp),
+              )
+            }
+          }
+        }
+      }
+
+      Spacer(modifier = Modifier.height(8.dp))
+    }
+
+    // Embedded Live GlideKey Keyboard
+    Box(
+      modifier = Modifier
+        .fillMaxWidth()
+        .widthIn(max = 640.dp),
+    ) {
+      AppleStyleKeyboard(
+        controller = viewModel.keyboardController,
+        settings = settings,
+        isSystemDark = systemDark,
+        onGlobeClick = null,
+      )
+    }
+  }
+}
+
+@Composable
+private fun ImeSetupBanner(
+  imeStatus: ImeStatus,
+  onOpenSettings: () -> Unit,
+  onSwitchPicker: () -> Unit,
+) {
+  Surface(
+    shape = RoundedCornerShape(16.dp),
+    color =
+      if (imeStatus.isSelected) MaterialTheme.colorScheme.tertiary.copy(alpha = 0.12f)
+      else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
+    modifier = Modifier.fillMaxWidth(),
+  ) {
+    Row(
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(horizontal = 14.dp, vertical = 10.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+      Row(
+        modifier = Modifier.weight(1f),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+      ) {
+        Icon(
+          imageVector =
+            if (imeStatus.isSelected) Icons.Outlined.CheckCircle else Icons.Outlined.Keyboard,
+          contentDescription = null,
+          tint =
+            if (imeStatus.isSelected) MaterialTheme.colorScheme.tertiary
+            else MaterialTheme.colorScheme.primary,
+          modifier = Modifier.size(20.dp),
+        )
+        Column {
+          Text(
+            text =
+              when {
+                imeStatus.isSelected -> "System Keyboard Active"
+                imeStatus.isEnabled -> "GlideKey Enabled — Select as Default"
+                else -> "Use GlideKey Across All Apps"
+              },
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+          )
+          Text(
+            text =
+              when {
+                imeStatus.isSelected -> "Ready in Messages, Search & all apps"
+                imeStatus.isEnabled -> "Tap Switch to activate system-wide"
+                else -> "Enable in Android Keyboard Settings"
+              },
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
+      }
+
+      Spacer(modifier = Modifier.width(8.dp))
+
+      when {
+        !imeStatus.isEnabled -> {
+          FilledTonalButton(
+            onClick = onOpenSettings,
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+            modifier = Modifier.testTag("enable_ime_button"),
+          ) {
+            Text("Enable", fontSize = 13.sp)
+          }
+        }
+        !imeStatus.isSelected -> {
+          FilledTonalButton(
+            onClick = onSwitchPicker,
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+            modifier = Modifier.testTag("switch_ime_button"),
+          ) {
+            Text("Switch", fontSize = 13.sp)
+          }
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun HintChip(
+  icon: androidx.compose.ui.graphics.vector.ImageVector,
+  label: String,
+) {
+  Row(
+    modifier = Modifier
+      .clip(RoundedCornerShape(10.dp))
+      .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+      .padding(horizontal = 10.dp, vertical = 5.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(5.dp),
+  ) {
+    Icon(
+      imageVector = icon,
+      contentDescription = null,
+      tint = MaterialTheme.colorScheme.primary,
+      modifier = Modifier.size(14.dp),
+    )
+    Text(
+      text = label,
+      style = MaterialTheme.typography.labelMedium,
+      color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+  }
+}
