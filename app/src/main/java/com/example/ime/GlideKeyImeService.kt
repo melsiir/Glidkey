@@ -1,24 +1,33 @@
 package com.example.ime
 
 import android.content.Context
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.inputmethodservice.InputMethodService
 import android.os.Build
+import android.text.InputType
 import android.view.KeyEvent
 import android.view.View
+import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.view.inputmethod.InputMethodSubtype
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.tappableElement
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -32,6 +41,7 @@ import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.example.keyboard.data.KeyboardPreferencesRepository
 import com.example.keyboard.engine.GlideKeyController
+import com.example.keyboard.engine.ImeActionType
 import com.example.keyboard.engine.ImeInputTarget
 import com.example.keyboard.engine.KeyboardLanguage
 import com.example.keyboard.engine.WordDictionary
@@ -43,6 +53,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 class GlideKeyImeService :
   InputMethodService(),
@@ -82,8 +93,29 @@ class GlideKeyImeService :
       )
   }
 
+  override fun onEvaluateFullscreenMode(): Boolean {
+    // Keep landscape compact so users can see the app/game they are typing into.
+    return false
+  }
+
   override fun onCreateInputView(): View {
-    val decor = window?.window?.decorView
+    val win = window?.window
+    if (win != null) {
+      WindowCompat.setDecorFitsSystemWindows(win, false)
+      win.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+      win.navigationBarColor = Color.TRANSPARENT
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        win.isNavigationBarContrastEnforced = false
+      }
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        val params = win.attributes
+        params.layoutInDisplayCutoutMode =
+          WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        win.attributes = params
+      }
+    }
+
+    val decor = win?.decorView
     decor?.setViewTreeLifecycleOwner(this)
     decor?.setViewTreeViewModelStoreOwner(this)
     decor?.setViewTreeSavedStateRegistryOwner(this)
@@ -101,22 +133,34 @@ class GlideKeyImeService :
         val settings by repository.settingsFlow.collectAsState(initial = KeyboardSettings())
         latestSettings = settings
         val systemDark = isSystemInDarkTheme()
-        val effectiveDark = settings.resolveEffectiveDark(systemDark)
+        val activeTheme = settings.resolveActiveTheme(systemDark)
+        val effectiveDark = activeTheme.isDark
+
+        SideEffect {
+          applyImeWindowAppearance(
+            isDarkTheme = effectiveDark,
+            transparency = settings.keyboardTransparency,
+            frostedBlurEnabled = settings.frostedBlurEnabled,
+          )
+        }
 
         GlideKeyStudioTheme(darkTheme = effectiveDark) {
-          Box(
-            modifier = Modifier
-              .fillMaxWidth()
-              .windowInsetsPadding(WindowInsets.navigationBars),
-          ) {
-            AppleStyleKeyboard(
-              controller = controller,
-              settings = settings,
-              isSystemDark = systemDark,
-              onCycleLanguage = { cycleLanguage(settings) },
-              onGlobeLongPress = { switchKeyboard() },
+          val bottomAndSideInsets =
+            Modifier.windowInsetsPadding(
+              WindowInsets.navigationBars
+                .union(WindowInsets.tappableElement)
+                .union(WindowInsets.displayCutout)
+                .only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
             )
-          }
+
+          AppleStyleKeyboard(
+            controller = controller,
+            settings = settings,
+            isSystemDark = systemDark,
+            onCycleLanguage = { cycleLanguage(settings) },
+            onGlobeLongPress = { switchKeyboard() },
+            bottomInsetsModifier = bottomAndSideInsets,
+          )
         }
       }
     }
@@ -125,7 +169,20 @@ class GlideKeyImeService :
   override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
     super.onStartInputView(info, restarting)
     lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
-    controller.syncAutoCapitalization(latestSettings)
+
+    val inputType = info?.inputType ?: 0
+    val inputClass = inputType and InputType.TYPE_MASK_CLASS
+    val isNumeric =
+      inputClass == InputType.TYPE_CLASS_NUMBER ||
+        inputClass == InputType.TYPE_CLASS_PHONE ||
+        inputClass == InputType.TYPE_CLASS_DATETIME
+
+    val actionType = resolveImeActionType(info)
+    controller.configureForEditor(
+      isNumeric = isNumeric,
+      actionType = actionType,
+      settings = latestSettings,
+    )
   }
 
   override fun onCurrentInputMethodSubtypeChanged(newSubtype: InputMethodSubtype?) {
@@ -154,6 +211,56 @@ class GlideKeyImeService :
     super.onDestroy()
   }
 
+  private fun applyImeWindowAppearance(
+    isDarkTheme: Boolean,
+    transparency: Float,
+    frostedBlurEnabled: Boolean,
+  ) {
+    val win = window?.window ?: return
+    WindowCompat.setDecorFitsSystemWindows(win, false)
+    win.navigationBarColor = Color.TRANSPARENT
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+      win.isNavigationBarContrastEnforced = false
+    }
+    WindowCompat.getInsetsController(win, win.decorView).isAppearanceLightNavigationBars = !isDarkTheme
+
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+      val shouldBlur = frostedBlurEnabled && transparency > 0.01f
+      val params = win.attributes
+      if (shouldBlur) {
+        win.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+        params.blurBehindRadius = (transparency * 48f).roundToInt().coerceIn(8, 36)
+      } else {
+        win.clearFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+        params.blurBehindRadius = 0
+      }
+      win.attributes = params
+    }
+  }
+
+  private fun resolveImeActionType(info: EditorInfo?): ImeActionType {
+    if (info == null) return ImeActionType.RETURN
+    val imeOptions = info.imeOptions
+    val noEnterAction = (imeOptions and EditorInfo.IME_FLAG_NO_ENTER_ACTION) != 0
+    val isMultiline = (info.inputType and InputType.TYPE_TEXT_FLAG_MULTI_LINE) != 0
+    if (noEnterAction && isMultiline) return ImeActionType.RETURN
+
+    val actionId = imeOptions and EditorInfo.IME_MASK_ACTION
+    val variation = info.inputType and InputType.TYPE_MASK_VARIATION
+    val isBrowserUri =
+      variation == InputType.TYPE_TEXT_VARIATION_URI ||
+        variation == InputType.TYPE_TEXT_VARIATION_WEB_EDIT_TEXT
+
+    return when (actionId) {
+      EditorInfo.IME_ACTION_SEARCH -> ImeActionType.SEARCH
+      EditorInfo.IME_ACTION_GO -> ImeActionType.GO
+      EditorInfo.IME_ACTION_SEND -> ImeActionType.SEND
+      EditorInfo.IME_ACTION_NEXT -> ImeActionType.NEXT
+      EditorInfo.IME_ACTION_DONE -> ImeActionType.DONE
+      else -> if (isBrowserUri && actionId == EditorInfo.IME_ACTION_UNSPECIFIED) ImeActionType.GO else ImeActionType.RETURN
+    }
+  }
+
   private fun cycleLanguage(settings: KeyboardSettings) {
     val enabled = settings.enabledLanguageCodes.ifEmpty { listOf("en", "ar") }
     if (enabled.size <= 1) {
@@ -168,10 +275,22 @@ class GlideKeyImeService :
   private fun performEnterAction() {
     val ic = currentInputConnection ?: return
     val info = currentInputEditorInfo
-    val actionId = info?.imeOptions?.and(EditorInfo.IME_MASK_ACTION) ?: EditorInfo.IME_ACTION_NONE
-    val isMultiline = (info?.inputType ?: 0) and EditorInfo.TYPE_TEXT_FLAG_MULTI_LINE != 0
+    val imeOptions = info?.imeOptions ?: 0
+    val actionId = imeOptions and EditorInfo.IME_MASK_ACTION
+    val noEnterAction = (imeOptions and EditorInfo.IME_FLAG_NO_ENTER_ACTION) != 0
+    val isMultiline = (info?.inputType ?: 0) and InputType.TYPE_TEXT_FLAG_MULTI_LINE != 0
 
-    if (!isMultiline && actionId != EditorInfo.IME_ACTION_NONE && actionId != EditorInfo.IME_ACTION_UNSPECIFIED) {
+    val canPerformAction =
+      !noEnterAction &&
+        actionId != EditorInfo.IME_ACTION_NONE &&
+        actionId != EditorInfo.IME_ACTION_UNSPECIFIED &&
+        (!isMultiline ||
+          actionId == EditorInfo.IME_ACTION_SEND ||
+          actionId == EditorInfo.IME_ACTION_SEARCH ||
+          actionId == EditorInfo.IME_ACTION_GO ||
+          actionId == EditorInfo.IME_ACTION_DONE)
+
+    if (canPerformAction) {
       ic.performEditorAction(actionId)
     } else {
       ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER))

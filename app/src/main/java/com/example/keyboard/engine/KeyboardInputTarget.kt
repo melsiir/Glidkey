@@ -16,6 +16,16 @@ enum class KeyboardLayer {
   SYMBOLS_123,
   SYMBOLS_EXT,
   EMOJI,
+  NUMBER_PAD,
+}
+
+enum class ImeActionType {
+  RETURN,
+  SEARCH,
+  GO,
+  SEND,
+  NEXT,
+  DONE,
 }
 
 enum class ShiftState {
@@ -165,6 +175,8 @@ data class KeyboardUiState(
   val language: KeyboardLanguage = KeyboardLanguage.ENGLISH,
   val layer: KeyboardLayer = KeyboardLayer.QWERTY,
   val shiftState: ShiftState = ShiftState.SINGLE,
+  val imeActionType: ImeActionType = ImeActionType.RETURN,
+  val isNumericField: Boolean = false,
   val suggestions: List<String> = listOf("I", "The", "Hello"),
   val liveSwipeCandidate: String? = null,
   val lastGestureWordLength: Int = 0,
@@ -191,6 +203,23 @@ class GlideKeyController(
   private var lastShiftTapTimeMs: Long = 0L
   private var lastSpaceTapTimeMs: Long = 0L
 
+  fun configureForEditor(
+    isNumeric: Boolean,
+    actionType: ImeActionType,
+    settings: KeyboardSettings,
+  ) {
+    val targetLayer = if (isNumeric) KeyboardLayer.NUMBER_PAD else KeyboardLayer.QWERTY
+    _uiState.update {
+      it.copy(
+        layer = targetLayer,
+        isNumericField = isNumeric,
+        imeActionType = actionType,
+        liveSwipeCandidate = null,
+      )
+    }
+    syncAutoCapitalization(settings)
+  }
+
   fun syncLanguage(language: KeyboardLanguage, settings: KeyboardSettings) {
     if (_uiState.value.language == language) return
     val nextShift =
@@ -200,7 +229,7 @@ class GlideKeyController(
     _uiState.update {
       it.copy(
         language = language,
-        layer = KeyboardLayer.QWERTY,
+        layer = if (it.isNumericField) KeyboardLayer.NUMBER_PAD else KeyboardLayer.QWERTY,
         shiftState = nextShift,
         liveSwipeCandidate = null,
         lastGestureWordLength = 0,

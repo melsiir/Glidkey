@@ -72,6 +72,8 @@ data class KeyboardSettings(
   val doubleSpacePeriodEnabled: Boolean = true,
   val showNumberRow: Boolean = false,
   val showSuggestionStrip: Boolean = true,
+  val keyboardTransparency: Float = 0f,
+  val frostedBlurEnabled: Boolean = true,
 ) {
   fun resolveEffectiveDark(systemDark: Boolean): Boolean {
     return when (appearanceMode) {

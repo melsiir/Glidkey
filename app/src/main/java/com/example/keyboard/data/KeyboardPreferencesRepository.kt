@@ -45,6 +45,8 @@ class KeyboardPreferencesRepository(private val context: Context) {
     val DOUBLE_SPACE_PERIOD = booleanPreferencesKey("double_space_period")
     val SHOW_NUMBER_ROW = booleanPreferencesKey("show_number_row")
     val SHOW_SUGGESTION_STRIP = booleanPreferencesKey("show_suggestion_strip")
+    val KEYBOARD_TRANSPARENCY = floatPreferencesKey("keyboard_transparency")
+    val FROSTED_BLUR_ENABLED = booleanPreferencesKey("frosted_blur_enabled")
   }
 
   val settingsFlow: Flow<KeyboardSettings> =
@@ -88,6 +90,8 @@ class KeyboardPreferencesRepository(private val context: Context) {
         doubleSpacePeriodEnabled = prefs[Keys.DOUBLE_SPACE_PERIOD] ?: true,
         showNumberRow = prefs[Keys.SHOW_NUMBER_ROW] ?: false,
         showSuggestionStrip = prefs[Keys.SHOW_SUGGESTION_STRIP] ?: true,
+        keyboardTransparency = (prefs[Keys.KEYBOARD_TRANSPARENCY] ?: 0f).coerceIn(0f, 0.7f),
+        frostedBlurEnabled = prefs[Keys.FROSTED_BLUR_ENABLED] ?: true,
       )
     }
 
@@ -230,5 +234,15 @@ class KeyboardPreferencesRepository(private val context: Context) {
 
   suspend fun setShowSuggestionStrip(enabled: Boolean) {
     context.glideKeyDataStore.edit { it[Keys.SHOW_SUGGESTION_STRIP] = enabled }
+  }
+
+  suspend fun setKeyboardTransparency(transparency: Float) {
+    context.glideKeyDataStore.edit {
+      it[Keys.KEYBOARD_TRANSPARENCY] = transparency.coerceIn(0f, 0.7f)
+    }
+  }
+
+  suspend fun setFrostedBlurEnabled(enabled: Boolean) {
+    context.glideKeyDataStore.edit { it[Keys.FROSTED_BLUR_ENABLED] = enabled }
   }
 }

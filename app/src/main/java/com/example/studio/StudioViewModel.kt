@@ -10,6 +10,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.ime.GlideKeyImeService
 import com.example.keyboard.data.KeyboardPreferencesRepository
 import com.example.keyboard.engine.GlideKeyController
+import com.example.keyboard.engine.ImeActionType
 import com.example.keyboard.engine.SandboxInputTarget
 import com.example.keyboard.engine.WordDictionary
 import com.example.keyboard.theme.KeyPopupAnimation
@@ -51,6 +52,19 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
   init {
     refreshImeStatus()
+    keyboardController.configureForEditor(
+      isNumeric = false,
+      actionType = ImeActionType.SEND,
+      settings = settings.value,
+    )
+  }
+
+  fun setPlaygroundEditorMode(isNumeric: Boolean, actionType: ImeActionType) {
+    keyboardController.configureForEditor(
+      isNumeric = isNumeric,
+      actionType = actionType,
+      settings = settings.value,
+    )
   }
 
   fun refreshImeStatus() {
@@ -123,6 +137,14 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     viewModelScope.launch {
       repository.updateKeyStyling(cornerRadiusDp, showShadows, showBorders)
     }
+  }
+
+  fun setKeyboardTransparency(transparency: Float) {
+    viewModelScope.launch { repository.setKeyboardTransparency(transparency) }
+  }
+
+  fun setFrostedBlurEnabled(enabled: Boolean) {
+    viewModelScope.launch { repository.setFrostedBlurEnabled(enabled) }
   }
 
   fun setGestureTypingEnabled(enabled: Boolean) {

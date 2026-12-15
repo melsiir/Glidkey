@@ -39,6 +39,7 @@ import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DarkMode
+import androidx.compose.material.icons.outlined.Dialpad
 import androidx.compose.material.icons.outlined.Gesture
 import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.Language
@@ -57,6 +58,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -68,7 +70,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.keyboard.engine.ImeActionType
 import com.example.keyboard.engine.KeyboardLanguage
+import com.example.keyboard.engine.KeyboardLayer
 import com.example.keyboard.ui.AppleStyleKeyboard
 
 @Composable
@@ -80,6 +84,7 @@ fun PlaygroundScreen(
   val settings by viewModel.settings.collectAsState()
   val imeStatus by viewModel.imeStatus.collectAsState()
   val composer by viewModel.sandboxTarget.state.collectAsState()
+  val keyboardUiState by viewModel.keyboardController.uiState.collectAsState()
   val systemDark = isSystemInDarkTheme()
   val activeTheme = remember(settings, systemDark) { settings.resolveActiveTheme(systemDark) }
   val activeLanguage = remember(settings.activeLanguageCode) {
@@ -271,10 +276,27 @@ fun PlaygroundScreen(
                 else "Swipe across keys to glide",
             )
             HintChip(
-              icon = Icons.Outlined.SwapHoriz,
+              icon = Icons.Outlined.Dialpad,
               label =
-                if (activeLanguage == KeyboardLanguage.ARABIC) "اسحب المسافة لتحريك المؤشر"
-                else "Drag Spacebar to move cursor",
+                if (keyboardUiState.layer == KeyboardLayer.NUMBER_PAD) "ABC"
+                else "123 Pad",
+              highlighted = keyboardUiState.layer == KeyboardLayer.NUMBER_PAD,
+              onClick = {
+                val nextNumeric = keyboardUiState.layer != KeyboardLayer.NUMBER_PAD
+                viewModel.setPlaygroundEditorMode(nextNumeric, keyboardUiState.imeActionType)
+              },
+            )
+            HintChip(
+              icon = Icons.Outlined.SwapHoriz,
+              label = "Action: ${keyboardUiState.imeActionType.name.lowercase().replaceFirstChar { it.uppercase() }}",
+              onClick = {
+                val modes = ImeActionType.entries
+                val next = modes[(modes.indexOf(keyboardUiState.imeActionType) + 1) % modes.size]
+                viewModel.setPlaygroundEditorMode(
+                  isNumeric = keyboardUiState.isNumericField,
+                  actionType = next,
+                )
+              },
             )
           }
 
@@ -367,6 +389,22 @@ fun PlaygroundScreen(
         .fillMaxWidth()
         .widthIn(max = 640.dp),
     ) {
+      if (settings.keyboardTransparency > 0.01f) {
+        Box(
+          modifier = Modifier
+            .matchParentSize()
+            .then(if (settings.frostedBlurEnabled) Modifier.blur(20.dp) else Modifier)
+            .background(
+              Brush.linearGradient(
+                colors = listOf(
+                  Color(activeTheme.accentColor).copy(alpha = 0.28f),
+                  MaterialTheme.colorScheme.secondary.copy(alpha = 0.24f),
+                  MaterialTheme.colorScheme.tertiary.copy(alpha = 0.22f),
+                )
+              )
+            ),
+        )
+      }
       AppleStyleKeyboard(
         controller = viewModel.keyboardController,
         settings = settings,
@@ -469,11 +507,17 @@ private fun ImeSetupBanner(
 private fun HintChip(
   icon: androidx.compose.ui.graphics.vector.ImageVector,
   label: String,
+  highlighted: Boolean = false,
+  onClick: (() -> Unit)? = null,
 ) {
   Row(
     modifier = Modifier
       .clip(RoundedCornerShape(10.dp))
-      .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+      .background(
+        if (highlighted) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+        else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+      )
+      .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
       .padding(horizontal = 10.dp, vertical = 5.dp),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(5.dp),
@@ -487,7 +531,9 @@ private fun HintChip(
     Text(
       text = label,
       style = MaterialTheme.typography.labelMedium,
-      color = MaterialTheme.colorScheme.onSurfaceVariant,
+      color =
+        if (highlighted) MaterialTheme.colorScheme.primary
+        else MaterialTheme.colorScheme.onSurfaceVariant,
     )
   }
 }

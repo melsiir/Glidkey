@@ -31,6 +31,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.BlurOn
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.ColorLens
 import androidx.compose.material.icons.outlined.Gesture
@@ -53,6 +54,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -74,6 +76,7 @@ import com.example.keyboard.theme.KeyboardThemePresets
 import com.example.keyboard.theme.KeyboardThemeSpec
 import com.example.keyboard.theme.ThemeAppearanceMode
 import com.example.keyboard.theme.TrailStyle
+import com.example.ui.theme.InterFamily
 import kotlin.math.roundToInt
 
 private val BACKGROUND_SWATCHES = listOf(
@@ -159,7 +162,12 @@ fun ThemesScreen(
 
       // Live Miniature Keyboard Preview Banner
       item {
-        LiveThemePreviewCard(theme = activeTheme, trailStyle = settings.gestureTrailStyle)
+        LiveThemePreviewCard(
+          theme = activeTheme,
+          trailStyle = settings.gestureTrailStyle,
+          transparency = settings.keyboardTransparency,
+          frostedBlurEnabled = settings.frostedBlurEnabled,
+        )
       }
 
       // Light / Dark Appearance Mode
@@ -202,6 +210,16 @@ fun ThemesScreen(
             }
           }
         }
+      }
+
+      // Frosted Glass & Blur Card
+      item {
+        FrostedBlurCard(
+          transparency = settings.keyboardTransparency,
+          frostedBlurEnabled = settings.frostedBlurEnabled,
+          onTransparencyChange = { viewModel.setKeyboardTransparency(it) },
+          onFrostedBlurChange = { viewModel.setFrostedBlurEnabled(it) },
+        )
       }
 
       // Curated Presets Grid
@@ -323,6 +341,8 @@ fun ThemesScreen(
 private fun LiveThemePreviewCard(
   theme: KeyboardThemeSpec,
   trailStyle: TrailStyle,
+  transparency: Float,
+  frostedBlurEnabled: Boolean,
 ) {
   val progress by rememberInfiniteTransition(label = "preview_swipe").animateFloat(
     initialValue = 0.1f,
@@ -330,6 +350,9 @@ private fun LiveThemePreviewCard(
     animationSpec = infiniteRepeatable(tween(2200), RepeatMode.Restart),
     label = "trail_progress",
   )
+
+  val trayAlpha = (1f - transparency * 0.78f).coerceIn(0.22f, 1f)
+  val keyAlpha = (1f - transparency * 0.25f).coerceIn(0.65f, 1f)
 
   CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
     Surface(
@@ -339,16 +362,36 @@ private fun LiveThemePreviewCard(
         .fillMaxWidth()
         .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f), RoundedCornerShape(22.dp)),
     ) {
-    Box(
-      modifier = Modifier
-        .fillMaxWidth()
-        .background(
-          Brush.verticalGradient(
-            listOf(Color(theme.backgroundColor), Color(theme.backgroundSecondaryColor))
+      Box(modifier = Modifier.fillMaxWidth()) {
+        if (transparency > 0.01f) {
+          Box(
+            modifier = Modifier
+              .matchParentSize()
+              .then(if (frostedBlurEnabled) Modifier.blur(18.dp) else Modifier)
+              .background(
+                Brush.linearGradient(
+                  listOf(
+                    Color(theme.accentColor).copy(alpha = 0.45f),
+                    Color(0xFF5E5CE6).copy(alpha = 0.35f),
+                    Color(0xFF34D399).copy(alpha = 0.35f),
+                  )
+                )
+              ),
           )
-        )
-        .padding(14.dp),
-    ) {
+        }
+        Box(
+          modifier = Modifier
+            .fillMaxWidth()
+            .background(
+              Brush.verticalGradient(
+                listOf(
+                  Color(theme.backgroundColor).copy(alpha = trayAlpha),
+                  Color(theme.backgroundSecondaryColor).copy(alpha = trayAlpha),
+                )
+              )
+            )
+            .padding(14.dp),
+        ) {
       Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
         Row(
           modifier = Modifier.fillMaxWidth(),
@@ -383,7 +426,7 @@ private fun LiveThemePreviewCard(
               horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
               listOf("Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P").forEach { k ->
-                MiniKeycap(k, false, theme, Modifier.weight(1f))
+                MiniKeycap(k, false, theme, keyAlpha, Modifier.weight(1f))
               }
             }
             Row(
@@ -393,15 +436,15 @@ private fun LiveThemePreviewCard(
               horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
               listOf("A", "S", "D", "F", "G", "H", "J", "K", "L").forEach { k ->
-                MiniKeycap(k, false, theme, Modifier.weight(1f))
+                MiniKeycap(k, false, theme, keyAlpha, Modifier.weight(1f))
               }
             }
             Row(
               modifier = Modifier.fillMaxWidth(),
               horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {
-              MiniKeycap("123", true, theme, Modifier.weight(1.3f))
-              MiniKeycap("space", false, theme, Modifier.weight(4f))
+              MiniKeycap("123", true, theme, keyAlpha, Modifier.weight(1.3f))
+              MiniKeycap("space", false, theme, keyAlpha, Modifier.weight(4f))
               Box(
                 modifier = Modifier
                   .weight(1.6f)
@@ -410,7 +453,13 @@ private fun LiveThemePreviewCard(
                   .background(Color(theme.accentColor)),
                 contentAlignment = Alignment.Center,
               ) {
-                Text("return", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                  text = "return",
+                  color = Color.White,
+                  fontFamily = InterFamily,
+                  fontSize = 11.sp,
+                  fontWeight = FontWeight.SemiBold,
+                )
               }
             }
           }
@@ -449,8 +498,9 @@ private fun LiveThemePreviewCard(
           }
         }
       }
+        }
+      }
     }
-  }
   }
 }
 
@@ -459,6 +509,7 @@ private fun MiniKeycap(
   label: String,
   isSpecial: Boolean,
   theme: KeyboardThemeSpec,
+  keyAlpha: Float,
   modifier: Modifier = Modifier,
 ) {
   val shape = RoundedCornerShape(theme.keyCornerRadiusDp.dp)
@@ -466,7 +517,7 @@ private fun MiniKeycap(
     modifier = modifier
       .height(30.dp)
       .clip(shape)
-      .background(Color(if (isSpecial) theme.specialKeyColor else theme.keyColor))
+      .background(Color(if (isSpecial) theme.specialKeyColor else theme.keyColor).copy(alpha = keyAlpha))
       .then(
         if (theme.showKeyBorder) Modifier.border(0.5.dp, Color(theme.keyBorderColor), shape)
         else Modifier
@@ -476,8 +527,9 @@ private fun MiniKeycap(
     Text(
       text = label,
       color = Color(if (isSpecial) theme.specialKeyTextColor else theme.keyTextColor),
+      fontFamily = InterFamily,
       fontSize = if (label.length > 1) 10.sp else 13.sp,
-      fontWeight = FontWeight.Medium,
+      fontWeight = FontWeight.Normal,
     )
   }
 }
@@ -1007,7 +1059,62 @@ fun SettingsScreen(
         }
       }
 
+      // Frosted Glass & Blur Section
+      item {
+        FrostedBlurCard(
+          transparency = settings.keyboardTransparency,
+          frostedBlurEnabled = settings.frostedBlurEnabled,
+          onTransparencyChange = { viewModel.setKeyboardTransparency(it) },
+          onFrostedBlurChange = { viewModel.setFrostedBlurEnabled(it) },
+        )
+      }
+
       item { Spacer(modifier = Modifier.height(12.dp)) }
+    }
+  }
+}
+
+@Composable
+private fun FrostedBlurCard(
+  transparency: Float,
+  frostedBlurEnabled: Boolean,
+  onTransparencyChange: (Float) -> Unit,
+  onFrostedBlurChange: (Boolean) -> Unit,
+) {
+  SettingsCard(title = "Frosted Glass & Blur", icon = Icons.Outlined.BlurOn) {
+    ToggleRow(
+      title = "iOS Frosted Blur",
+      subtitle = "Blur content behind the keyboard when transparency is enabled (Android 12+)",
+      checked = frostedBlurEnabled,
+      onCheckedChange = onFrostedBlurChange,
+      testTag = "toggle_frosted_blur",
+    )
+
+    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+
+    Column {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+      ) {
+        Text("Keyboard Transparency", style = MaterialTheme.typography.bodyMedium)
+        Text(
+          text = "${(transparency * 100f).roundToInt()}%",
+          style = MaterialTheme.typography.labelLarge,
+          color = MaterialTheme.colorScheme.primary,
+        )
+      }
+      Slider(
+        value = transparency,
+        onValueChange = onTransparencyChange,
+        valueRange = 0f..0.70f,
+        modifier = Modifier.testTag("slider_keyboard_transparency"),
+      )
+      Text(
+        text = if (transparency <= 0.01f) "Solid iOS tray (0% transparency)" else "Translucent frosted glass effect",
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
     }
   }
 }

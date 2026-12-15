@@ -2,9 +2,11 @@ package com.example
 
 import com.example.keyboard.engine.GestureWordDecoder
 import com.example.keyboard.engine.GlideKeyController
+import com.example.keyboard.engine.ImeActionType
 import com.example.keyboard.engine.KeyLayoutCoords
 import com.example.keyboard.engine.KeyPoint
 import com.example.keyboard.engine.KeyboardLanguage
+import com.example.keyboard.engine.KeyboardLayer
 import com.example.keyboard.engine.SandboxInputTarget
 import com.example.keyboard.engine.WordDictionary
 import com.example.keyboard.theme.KeyboardSettings
@@ -143,6 +145,36 @@ class GestureDecoderAndControllerTest {
     controller.syncLanguage(KeyboardLanguage.ARABIC, settings)
     assertEquals(KeyboardLanguage.ARABIC, controller.uiState.value.language)
     assertFalse(controller.uiState.value.language.hasShiftCase)
+  }
+
+  @Test
+  fun controllerSwitchesToNumberPadAndTracksDynamicImeAction() {
+    val enDict = loadDictionary("english_words.txt")
+    val target = SandboxInputTarget()
+    val controller = GlideKeyController(enDict, target)
+    val settings = KeyboardSettings()
+
+    controller.configureForEditor(
+      isNumeric = true,
+      actionType = ImeActionType.DONE,
+      settings = settings,
+    )
+    assertEquals(KeyboardLayer.NUMBER_PAD, controller.uiState.value.layer)
+    assertEquals(ImeActionType.DONE, controller.uiState.value.imeActionType)
+    assertTrue(controller.uiState.value.isNumericField)
+
+    controller.onCharacterTap("4", settings)
+    controller.onCharacterTap("2", settings)
+    assertEquals("42", target.state.value.text)
+
+    controller.configureForEditor(
+      isNumeric = false,
+      actionType = ImeActionType.SEARCH,
+      settings = settings,
+    )
+    assertEquals(KeyboardLayer.QWERTY, controller.uiState.value.layer)
+    assertEquals(ImeActionType.SEARCH, controller.uiState.value.imeActionType)
+    assertFalse(controller.uiState.value.isNumericField)
   }
 
   @Test
