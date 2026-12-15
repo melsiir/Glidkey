@@ -262,7 +262,7 @@ fun AppleStyleKeyboard(
     keyHeight * 4 + rowGap * 3 + 6.dp + (if (settings.showSuggestionStrip) stripHeight else 4.dp)
 
   val transparency = settings.keyboardTransparency
-  val trayAlpha = (1f - transparency * 0.72f).coerceIn(0.28f, 1f)
+  val trayAlpha = (1f - transparency * 0.84f).coerceIn(0.18f, 1f)
 
   fun performHaptic() {
     if (settings.hapticFeedbackEnabled) {
@@ -396,11 +396,15 @@ fun AppleStyleKeyboard(
             } else {
               if (activeLanguage == KeyboardLanguage.ARABIC) "؟١٢٣" else "?123"
             }
+          val globeHiddenBySpaceSwipe =
+            settings.hideGlobeWhenSpaceSwipe &&
+              settings.spaceSwipeAction != SpaceSwipeAction.CURSOR_CONTROL
           val showGlobeButton =
-            settings.enabledLanguageCodes.size > 1 ||
-              settings.globeKeyAction == GlobeKeyAction.SWITCH_KEYBOARD ||
-              onGlobeLongPress != null ||
-              onSwitchSystemKeyboard != null
+            !globeHiddenBySpaceSwipe &&
+              (settings.enabledLanguageCodes.size > 1 ||
+                settings.globeKeyAction == GlobeKeyAction.SWITCH_KEYBOARD ||
+                onGlobeLongPress != null ||
+                onSwitchSystemKeyboard != null)
 
           BottomControlRow(
             language = activeLanguage,
@@ -410,6 +414,7 @@ fun AppleStyleKeyboard(
             showGlobe = showGlobeButton,
             showPunctuation = isSymbols,
             spaceSwipeAction = settings.spaceSwipeAction,
+            spaceCursorHoldDelayMs = settings.spaceCursorHoldDelayMs,
             globeKeyAction = settings.globeKeyAction,
             keyHeight = keyHeight,
             transparency = transparency,
@@ -441,6 +446,7 @@ fun AppleStyleKeyboard(
               performHaptic()
               controller.onSpaceTap(settings)
             },
+            onSpaceCursorArmed = { performHaptic() },
             onSpaceTrackpadStep = { delta ->
               performHaptic()
               controller.onSpaceTrackpadMove(delta)
@@ -1316,6 +1322,7 @@ private fun BottomControlRow(
   showGlobe: Boolean,
   showPunctuation: Boolean,
   spaceSwipeAction: SpaceSwipeAction,
+  spaceCursorHoldDelayMs: Int,
   globeKeyAction: GlobeKeyAction,
   keyHeight: Dp,
   transparency: Float,
@@ -1326,6 +1333,7 @@ private fun BottomControlRow(
   onGlobeClick: () -> Unit,
   onGlobeLongPress: (() -> Unit)?,
   onSpaceTap: () -> Unit,
+  onSpaceCursorArmed: () -> Unit,
   onSpaceTrackpadStep: (Int) -> Unit,
   onSpaceSwipeLanguage: (Int) -> Unit,
   onSpaceSwipeKeyboard: () -> Unit,
@@ -1350,11 +1358,13 @@ private fun BottomControlRow(
   val currentGlobeClick by rememberUpdatedState(onGlobeClick)
   val currentGlobeLong by rememberUpdatedState(onGlobeLongPress)
   val currentSpaceTap by rememberUpdatedState(onSpaceTap)
+  val currentSpaceCursorArmed by rememberUpdatedState(onSpaceCursorArmed)
   val currentTrackpadStep by rememberUpdatedState(onSpaceTrackpadStep)
   val currentSwipeLang by rememberUpdatedState(onSpaceSwipeLanguage)
   val currentSwipeKeyboard by rememberUpdatedState(onSpaceSwipeKeyboard)
   val currentEnterTap by rememberUpdatedState(onEnterTap)
   val currentSpaceSwipeAction by rememberUpdatedState(spaceSwipeAction)
+  val currentSpaceCursorHoldDelayMs by rememberUpdatedState(spaceCursorHoldDelayMs)
 
   fun Modifier.trackCtrl(id: String): Modifier =
     this.onGloballyPositioned { coords -> bounds.updateChild(id, coords) }
@@ -1364,7 +1374,14 @@ private fun BottomControlRow(
       .fillMaxWidth()
       .height(keyHeight)
       .onGloballyPositioned { bounds.updateRoot(it) }
-      .pointerInput(cancelToken, spaceSwipeAction, globeKeyAction, showGlobe, showPunctuation) {
+      .pointerInput(
+        cancelToken,
+        spaceSwipeAction,
+        spaceCursorHoldDelayMs,
+        globeKeyAction,
+        showGlobe,
+        showPunctuation,
+      ) {
         val touchSlopPx = with(density) { 10.dp.toPx() }
         awaitEachGesture {
           val down = awaitFirstDown(requireUnconsumed = false)
@@ -1373,11 +1390,15 @@ private fun BottomControlRow(
           pressedCtrl = startCtrl
 
           val startX = down.position.x
+          var latestSpaceX = startX
           var lastStepX = startX
           var isDraggingSpace = false
           var hasTriggeredSpaceSwitch = false
+          var cursorModeArmed = false
+          var isCursorSliding = false
           var longGlobeTriggered = false
           var globeLongJob: Job? = null
+          var cursorArmJob: Job? = null
 
           try {
             if (startCtrl == CTRL_GLOBE && currentGlobeLong != null) {
@@ -1388,6 +1409,19 @@ private fun BottomControlRow(
                   pressedCtrl = null
                   currentGlobeLong?.invoke()
                 }
+            } else if (
+              startCtrl == CTRL_SPACE &&
+                currentSpaceSwipeAction == SpaceSwipeAction.SWITCH_LANGUAGE
+            ) {
+              cursorArmJob =
+                scope.launch {
+                  delay(currentSpaceCursorHoldDelayMs.toLong().coerceIn(80L, 800L))
+                  if (!hasTriggeredSpaceSwitch) {
+                    cursorModeArmed = true
+                    lastStepX = latestSpaceX
+                    currentSpaceCursorArmed()
+                  }
+                }
             }
 
             while (true) {
@@ -1396,8 +1430,9 @@ private fun BottomControlRow(
 
               if (!change.pressed) {
                 globeLongJob?.cancel()
+                cursorArmJob?.cancel()
                 change.consume()
-                if (!isDraggingSpace && !longGlobeTriggered) {
+                if (!isDraggingSpace && !cursorModeArmed && !longGlobeTriggered) {
                   val target =
                     if (startCtrl == CTRL_SPACE) CTRL_SPACE
                     else (bounds.findKeyAt(change.position, maxCtrlDistPx) ?: startCtrl)
@@ -1416,6 +1451,7 @@ private fun BottomControlRow(
 
               if (startCtrl == CTRL_SPACE) {
                 val currX = change.position.x
+                latestSpaceX = currX
                 val totalDx = currX - startX
                 when (currentSpaceSwipeAction) {
                   SpaceSwipeAction.CURSOR_CONTROL -> {
@@ -1434,13 +1470,28 @@ private fun BottomControlRow(
                     }
                   }
                   SpaceSwipeAction.SWITCH_LANGUAGE -> {
-                    if (!isDraggingSpace && abs(totalDx) > touchSlopPx) {
-                      isDraggingSpace = true
-                    }
-                    if (!hasTriggeredSpaceSwitch && abs(totalDx) >= switchSwipeThresholdPx) {
-                      hasTriggeredSpaceSwitch = true
+                    if (cursorModeArmed) {
+                      if (!isCursorSliding) {
+                        isCursorSliding = true
+                        isDraggingSpace = true
+                      }
                       change.consume()
-                      currentSwipeLang(if (totalDx > 0f) 1 else -1)
+                      val delta = currX - lastStepX
+                      if (abs(delta) >= stepPx) {
+                        val steps = (delta / stepPx).toInt()
+                        lastStepX += steps * stepPx
+                        currentTrackpadStep(steps)
+                      }
+                    } else if (!hasTriggeredSpaceSwitch) {
+                      if (!isDraggingSpace && abs(totalDx) > touchSlopPx) {
+                        isDraggingSpace = true
+                      }
+                      if (abs(totalDx) >= switchSwipeThresholdPx) {
+                        hasTriggeredSpaceSwitch = true
+                        cursorArmJob?.cancel()
+                        change.consume()
+                        currentSwipeLang(if (totalDx > 0f) 1 else -1)
+                      }
                     }
                   }
                   SpaceSwipeAction.SWITCH_KEYBOARD -> {
@@ -1458,6 +1509,7 @@ private fun BottomControlRow(
             }
           } finally {
             globeLongJob?.cancel()
+            cursorArmJob?.cancel()
             pressedCtrl = null
           }
         }

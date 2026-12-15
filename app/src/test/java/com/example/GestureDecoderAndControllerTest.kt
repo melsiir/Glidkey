@@ -11,6 +11,7 @@ import com.example.keyboard.engine.SandboxInputTarget
 import com.example.keyboard.engine.WordDictionary
 import com.example.keyboard.theme.KeyboardSettings
 import com.example.keyboard.theme.KeyboardThemePresets
+import com.example.keyboard.theme.SpaceSwipeAction
 import com.example.keyboard.theme.ThemeAppearanceMode
 import com.example.keyboard.ui.GboardSymbolsLayout
 import java.io.File
@@ -330,5 +331,23 @@ class GestureDecoderAndControllerTest {
     controller.setLayer(KeyboardLayer.EMOJI)
     controller.onEmojiSelected("😀")
     assertEquals("مq😀", target.state.value.text)
+  }
+
+  @Test
+  fun spaceSwipeSettingsDefaultTo200msHoldAndVisibleGlobe() {
+    val defaults = KeyboardSettings()
+    assertEquals(200, defaults.spaceCursorHoldDelayMs)
+    assertFalse(defaults.hideGlobeWhenSpaceSwipe)
+    assertTrue(SpaceSwipeAction.SWITCH_LANGUAGE.subtitle.contains("hold", ignoreCase = true))
+
+    val configured =
+      defaults.copy(
+        spaceSwipeAction = SpaceSwipeAction.SWITCH_LANGUAGE,
+        hideGlobeWhenSpaceSwipe = true,
+        spaceCursorHoldDelayMs = 250,
+      )
+    assertEquals(SpaceSwipeAction.SWITCH_LANGUAGE, configured.spaceSwipeAction)
+    assertTrue(configured.hideGlobeWhenSpaceSwipe)
+    assertEquals(250, configured.spaceCursorHoldDelayMs)
   }
 }

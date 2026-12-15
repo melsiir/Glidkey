@@ -26,7 +26,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Backspace
-import androidx.compose.material.icons.automirrored.rounded.KeyboardReturn
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
@@ -236,6 +235,44 @@ fun AppleShiftIcon(
 }
 
 @Composable
+fun AppleReturnIcon(
+  tint: Color,
+  modifier: Modifier = Modifier.size(width = 22.dp, height = 18.dp),
+) {
+  Canvas(modifier = modifier) {
+    val w = size.width
+    val h = size.height
+    val strokePx = 1.85.dp.toPx()
+    val shaftY = h * 0.56f
+    val tailX = w * 0.86f
+    val tailTopY = h * 0.16f
+    val cornerR = h * 0.24f
+    val tipX = w * 0.14f
+    val chevronW = w * 0.20f
+    val chevronH = h * 0.22f
+
+    val returnPath =
+      Path().apply {
+        moveTo(tailX, tailTopY)
+        lineTo(tailX, shaftY - cornerR)
+        quadraticTo(tailX, shaftY, tailX - cornerR, shaftY)
+        lineTo(tipX, shaftY)
+      }
+
+    val chevronPath =
+      Path().apply {
+        moveTo(tipX + chevronW, shaftY - chevronH)
+        lineTo(tipX, shaftY)
+        lineTo(tipX + chevronW, shaftY + chevronH)
+      }
+
+    val stroke = Stroke(width = strokePx, cap = StrokeCap.Round, join = StrokeJoin.Round)
+    drawPath(path = returnPath, color = tint, style = stroke)
+    drawPath(path = chevronPath, color = tint, style = stroke)
+  }
+}
+
+@Composable
 fun DynamicEnterKeyContent(
   actionType: ImeActionType,
   tint: Color,
@@ -285,12 +322,7 @@ fun DynamicEnterKeyContent(
       )
     }
     ImeActionType.RETURN -> {
-      Icon(
-        imageVector = Icons.AutoMirrored.Rounded.KeyboardReturn,
-        contentDescription = "Return",
-        tint = tint,
-        modifier = Modifier.size(20.dp),
-      )
+      AppleReturnIcon(tint = tint)
     }
   }
 }
@@ -556,7 +588,7 @@ fun SuggestionStrip(
     listOf(s0, s1, s2)
   }
 
-  val bgAlpha = (1f - transparency * 0.74f).coerceIn(0.26f, 1f)
+  val bgAlpha = (1f - transparency * 0.84f).coerceIn(0.18f, 1f)
   val currentSlots by rememberUpdatedState(slots)
   val currentOnClick by rememberUpdatedState(onSuggestionClick)
   val bounds = remember { KeyBoundsTracker() }
@@ -651,10 +683,9 @@ fun AppleKeycap(
   content: (@Composable () -> Unit)? = null,
 ) {
   val shape = RoundedCornerShape(theme.keyCornerRadiusDp.dp)
-  // Keep frosted keycaps crisp & readable without murky shadow bleed or artificial white borders
   val keyAlpha =
     if (isHighlighted || isPressed) 1f
-    else (1f - transparency * 0.24f).coerceIn(0.74f, 1f)
+    else (1f - transparency * 0.34f).coerceIn(0.64f, 1f)
 
   val baseBg =
     when {

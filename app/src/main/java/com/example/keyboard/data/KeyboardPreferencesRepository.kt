@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -51,6 +52,8 @@ class KeyboardPreferencesRepository(private val context: Context) {
     val FROSTED_BLUR_ENABLED = booleanPreferencesKey("frosted_blur_enabled")
     val SPACE_SWIPE_ACTION = stringPreferencesKey("space_swipe_action")
     val GLOBE_KEY_ACTION = stringPreferencesKey("globe_key_action")
+    val HIDE_GLOBE_WHEN_SPACE_SWIPE = booleanPreferencesKey("hide_globe_when_space_swipe")
+    val SPACE_CURSOR_HOLD_DELAY_MS = intPreferencesKey("space_cursor_hold_delay_ms")
   }
 
   val settingsFlow: Flow<KeyboardSettings> =
@@ -102,6 +105,8 @@ class KeyboardPreferencesRepository(private val context: Context) {
         globeKeyAction =
           prefs[Keys.GLOBE_KEY_ACTION]?.let { runCatching { GlobeKeyAction.valueOf(it) }.getOrNull() }
             ?: GlobeKeyAction.SWITCH_LANGUAGE,
+        hideGlobeWhenSpaceSwipe = prefs[Keys.HIDE_GLOBE_WHEN_SPACE_SWIPE] ?: false,
+        spaceCursorHoldDelayMs = (prefs[Keys.SPACE_CURSOR_HOLD_DELAY_MS] ?: 200).coerceIn(100, 500),
       )
     }
 
@@ -266,5 +271,15 @@ class KeyboardPreferencesRepository(private val context: Context) {
 
   suspend fun setGlobeKeyAction(action: GlobeKeyAction) {
     context.glideKeyDataStore.edit { it[Keys.GLOBE_KEY_ACTION] = action.name }
+  }
+
+  suspend fun setHideGlobeWhenSpaceSwipe(enabled: Boolean) {
+    context.glideKeyDataStore.edit { it[Keys.HIDE_GLOBE_WHEN_SPACE_SWIPE] = enabled }
+  }
+
+  suspend fun setSpaceCursorHoldDelayMs(delayMs: Int) {
+    context.glideKeyDataStore.edit {
+      it[Keys.SPACE_CURSOR_HOLD_DELAY_MS] = delayMs.coerceIn(100, 500)
+    }
   }
 }

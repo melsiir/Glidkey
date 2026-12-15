@@ -11,7 +11,7 @@ enum class ThemeAppearanceMode(val label: String) {
 
 enum class SpaceSwipeAction(val label: String, val subtitle: String) {
   CURSOR_CONTROL("Cursor Control", "Slide on spacebar to move cursor"),
-  SWITCH_LANGUAGE("Switch Language", "Swipe spacebar left/right to switch language"),
+  SWITCH_LANGUAGE("Switch Language", "Quick swipe switches language; hold & slide moves cursor"),
   SWITCH_KEYBOARD("Switch Keyboard", "Swipe spacebar to change system keyboard"),
 }
 
@@ -104,6 +104,8 @@ data class KeyboardSettings(
   val frostedBlurEnabled: Boolean = true,
   val spaceSwipeAction: SpaceSwipeAction = SpaceSwipeAction.CURSOR_CONTROL,
   val globeKeyAction: GlobeKeyAction = GlobeKeyAction.SWITCH_LANGUAGE,
+  val hideGlobeWhenSpaceSwipe: Boolean = false,
+  val spaceCursorHoldDelayMs: Int = 200,
 ) {
   fun resolveEffectiveDark(systemDark: Boolean): Boolean {
     return when (appearanceMode) {

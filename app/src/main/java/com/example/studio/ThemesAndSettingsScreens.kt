@@ -1,5 +1,7 @@
 package com.example.studio
 
+import android.os.Build
+import android.view.WindowManager
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -50,19 +52,25 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -81,6 +89,7 @@ import com.example.keyboard.theme.ThemeAppearanceMode
 import com.example.keyboard.theme.TrailStyle
 import com.example.keyboard.theme.rememberDynamicKeyboardPalette
 import com.example.keyboard.theme.rememberResolvedKeyboardTheme
+import com.example.keyboard.ui.AppleReturnIcon
 import com.example.ui.theme.InterFamily
 import kotlin.math.roundToInt
 
@@ -372,8 +381,8 @@ private fun LiveThemePreviewCard(
     label = "trail_progress",
   )
 
-  val trayAlpha = (1f - transparency * 0.78f).coerceIn(0.22f, 1f)
-  val keyAlpha = (1f - transparency * 0.25f).coerceIn(0.65f, 1f)
+  val trayAlpha = (1f - transparency * 0.84f).coerceIn(0.18f, 1f)
+  val keyAlpha = (1f - transparency * 0.34f).coerceIn(0.64f, 1f)
 
   CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
     Surface(
@@ -385,20 +394,37 @@ private fun LiveThemePreviewCard(
     ) {
       Box(modifier = Modifier.fillMaxWidth()) {
         if (transparency > 0.01f) {
-          Box(
+          Canvas(
             modifier = Modifier
               .matchParentSize()
-              .then(if (frostedBlurEnabled) Modifier.blur(18.dp) else Modifier)
-              .background(
-                Brush.linearGradient(
-                  listOf(
-                    Color(theme.accentColor).copy(alpha = 0.45f),
-                    Color(0xFF5E5CE6).copy(alpha = 0.35f),
-                    Color(0xFF34D399).copy(alpha = 0.35f),
-                  )
+              .then(if (frostedBlurEnabled) Modifier.blur(20.dp) else Modifier),
+          ) {
+            drawRect(
+              brush = Brush.linearGradient(
+                listOf(
+                  Color(theme.accentColor).copy(alpha = 0.36f),
+                  Color(0xFF5E5CE6).copy(alpha = 0.30f),
+                  Color(0xFF34D399).copy(alpha = 0.28f),
                 )
-              ),
-          )
+              )
+            )
+            drawCircle(
+              color = Color(theme.accentColor).copy(alpha = 0.72f),
+              radius = size.height * 0.36f,
+              center = Offset(size.width * 0.20f, size.height * 0.32f),
+            )
+            drawCircle(
+              color = Color(0xFFFF6B6B).copy(alpha = 0.62f),
+              radius = size.height * 0.30f,
+              center = Offset(size.width * 0.56f, size.height * 0.66f),
+            )
+            drawRoundRect(
+              color = Color(0xFF34D399).copy(alpha = 0.62f),
+              topLeft = Offset(size.width * 0.74f, size.height * 0.14f),
+              size = Size(size.width * 0.20f, size.height * 0.70f),
+              cornerRadius = CornerRadius(14.dp.toPx(), 14.dp.toPx()),
+            )
+          }
         }
         Box(
           modifier = Modifier
@@ -474,12 +500,9 @@ private fun LiveThemePreviewCard(
                   .background(Color(theme.accentColor)),
                 contentAlignment = Alignment.Center,
               ) {
-                Text(
-                  text = "return",
-                  color = Color(theme.onAccentColor),
-                  fontFamily = InterFamily,
-                  fontSize = 11.sp,
-                  fontWeight = FontWeight.SemiBold,
+                AppleReturnIcon(
+                  tint = Color(theme.onAccentColor),
+                  modifier = Modifier.size(width = 16.dp, height = 13.dp),
                 )
               }
             }
@@ -1115,6 +1138,62 @@ fun SettingsScreen(
               style = MaterialTheme.typography.labelMedium,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+
+            AnimatedVisibility(
+              visible = settings.spaceSwipeAction == SpaceSwipeAction.SWITCH_LANGUAGE
+            ) {
+              Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                HorizontalDivider(
+                  color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f),
+                  modifier = Modifier.padding(vertical = 4.dp),
+                )
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  horizontalArrangement = Arrangement.SpaceBetween,
+                  verticalAlignment = Alignment.CenterVertically,
+                ) {
+                  Text("Cursor Hold Delay", style = MaterialTheme.typography.bodyMedium)
+                  Text(
+                    text = "${settings.spaceCursorHoldDelayMs} ms",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                  )
+                }
+                Slider(
+                  value = settings.spaceCursorHoldDelayMs.toFloat().coerceIn(100f, 500f),
+                  onValueChange = { raw ->
+                    val snapped = ((raw / 25f).roundToInt() * 25).coerceIn(100, 500)
+                    viewModel.setSpaceCursorHoldDelayMs(snapped)
+                  },
+                  valueRange = 100f..500f,
+                  steps = 15,
+                  modifier = Modifier.testTag("slider_space_cursor_hold_delay"),
+                )
+                Text(
+                  text = "Quick swipe switches language; hold ${settings.spaceCursorHoldDelayMs} ms then slide to move cursor",
+                  style = MaterialTheme.typography.labelMedium,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+              }
+            }
+
+            AnimatedVisibility(
+              visible = settings.spaceSwipeAction != SpaceSwipeAction.CURSOR_CONTROL
+            ) {
+              Column {
+                HorizontalDivider(
+                  color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f),
+                  modifier = Modifier.padding(vertical = 6.dp),
+                )
+                ToggleRow(
+                  title = "Hide Globe Icon (🌐)",
+                  subtitle = "Expand Spacebar since Spacebar swiping already switches languages",
+                  checked = settings.hideGlobeWhenSpaceSwipe,
+                  onCheckedChange = { viewModel.setHideGlobeWhenSpaceSwipe(it) },
+                  testTag = "toggle_hide_globe",
+                )
+              }
+            }
           }
         }
       }
@@ -1281,10 +1360,46 @@ private fun FrostedBlurCard(
   onTransparencyChange: (Float) -> Unit,
   onFrostedBlurChange: (Boolean) -> Unit,
 ) {
+  val context = LocalContext.current
+  val wm = remember(context) {
+    context.getSystemService(WindowManager::class.java)
+  }
+  var systemBlurEnabled by remember(wm) {
+    mutableStateOf(
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        wm?.isCrossWindowBlurEnabled == true
+      } else {
+        false
+      }
+    )
+  }
+
+  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && wm != null) {
+    DisposableEffect(wm) {
+      val listener = java.util.function.Consumer<Boolean> { enabled ->
+        systemBlurEnabled = enabled
+      }
+      wm.addCrossWindowBlurEnabledListener(context.mainExecutor, listener)
+      onDispose {
+        wm.removeCrossWindowBlurEnabledListener(listener)
+      }
+    }
+  }
+
+  val blurSubtitle =
+    when {
+      Build.VERSION.SDK_INT < Build.VERSION_CODES.S ->
+        "Live background blur requires Android 12 or newer"
+      !systemBlurEnabled ->
+        "System cross-window blur is disabled (check Battery Saver or Display settings)"
+      else ->
+        "Blur content behind the keyboard when transparency is enabled"
+    }
+
   SettingsCard(title = "Frosted Glass & Blur", icon = Icons.Outlined.BlurOn) {
     ToggleRow(
       title = "iOS Frosted Blur",
-      subtitle = "Blur content behind the keyboard when transparency is enabled (Android 12+)",
+      subtitle = blurSubtitle,
       checked = frostedBlurEnabled,
       onCheckedChange = onFrostedBlurChange,
       testTag = "toggle_frosted_blur",
@@ -1311,7 +1426,12 @@ private fun FrostedBlurCard(
         modifier = Modifier.testTag("slider_keyboard_transparency"),
       )
       Text(
-        text = if (transparency <= 0.01f) "Solid iOS tray (0% transparency)" else "Translucent frosted glass effect",
+        text =
+          when {
+            transparency <= 0.01f -> "Solid iOS tray (0% transparency)"
+            frostedBlurEnabled -> "Translucent frosted glass effect active"
+            else -> "Clear tinted transparency (blur off)"
+          },
         style = MaterialTheme.typography.labelMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
       )

@@ -148,7 +148,12 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
   }
 
   fun setFrostedBlurEnabled(enabled: Boolean) {
-    viewModelScope.launch { repository.setFrostedBlurEnabled(enabled) }
+    viewModelScope.launch {
+      repository.setFrostedBlurEnabled(enabled)
+      if (enabled && settings.value.keyboardTransparency <= 0.01f) {
+        repository.setKeyboardTransparency(0.38f)
+      }
+    }
   }
 
   fun setGestureTypingEnabled(enabled: Boolean) {
@@ -197,5 +202,13 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
   fun setGlobeKeyAction(action: GlobeKeyAction) {
     viewModelScope.launch { repository.setGlobeKeyAction(action) }
+  }
+
+  fun setHideGlobeWhenSpaceSwipe(enabled: Boolean) {
+    viewModelScope.launch { repository.setHideGlobeWhenSpaceSwipe(enabled) }
+  }
+
+  fun setSpaceCursorHoldDelayMs(delayMs: Int) {
+    viewModelScope.launch { repository.setSpaceCursorHoldDelayMs(delayMs) }
   }
 }

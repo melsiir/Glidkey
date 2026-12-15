@@ -10,6 +10,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -60,6 +61,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -391,20 +395,37 @@ fun PlaygroundScreen(
         .widthIn(max = 640.dp),
     ) {
       if (settings.keyboardTransparency > 0.01f) {
-        Box(
+        Canvas(
           modifier = Modifier
             .matchParentSize()
-            .then(if (settings.frostedBlurEnabled) Modifier.blur(20.dp) else Modifier)
-            .background(
-              Brush.linearGradient(
-                colors = listOf(
-                  Color(activeTheme.accentColor).copy(alpha = 0.28f),
-                  MaterialTheme.colorScheme.secondary.copy(alpha = 0.24f),
-                  MaterialTheme.colorScheme.tertiary.copy(alpha = 0.22f),
-                )
+            .then(if (settings.frostedBlurEnabled) Modifier.blur(22.dp) else Modifier),
+        ) {
+          drawRect(
+            brush = Brush.linearGradient(
+              colors = listOf(
+                Color(activeTheme.accentColor).copy(alpha = 0.24f),
+                Color(0xFF5E5CE6).copy(alpha = 0.22f),
+                Color(0xFF34D399).copy(alpha = 0.20f),
               )
-            ),
-        )
+            )
+          )
+          drawCircle(
+            color = Color(activeTheme.accentColor).copy(alpha = 0.65f),
+            radius = size.height * 0.34f,
+            center = Offset(size.width * 0.18f, size.height * 0.32f),
+          )
+          drawCircle(
+            color = Color(0xFFFF6B6B).copy(alpha = 0.55f),
+            radius = size.height * 0.28f,
+            center = Offset(size.width * 0.54f, size.height * 0.62f),
+          )
+          drawRoundRect(
+            color = Color(0xFF34D399).copy(alpha = 0.55f),
+            topLeft = Offset(size.width * 0.72f, size.height * 0.14f),
+            size = Size(size.width * 0.22f, size.height * 0.68f),
+            cornerRadius = CornerRadius(18.dp.toPx(), 18.dp.toPx()),
+          )
+        }
       }
       AppleStyleKeyboard(
         controller = viewModel.keyboardController,

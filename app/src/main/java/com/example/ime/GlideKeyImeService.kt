@@ -2,6 +2,7 @@ package com.example.ime
 
 import android.content.Context
 import android.graphics.Color
+import android.graphics.PixelFormat
 import android.graphics.drawable.ColorDrawable
 import android.inputmethodservice.InputMethodService
 import android.os.Build
@@ -12,6 +13,7 @@ import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.view.inputmethod.InputMethodSubtype
+import com.example.R
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -80,8 +82,12 @@ class GlideKeyImeService :
   private lateinit var repository: KeyboardPreferencesRepository
   private lateinit var controller: GlideKeyController
   private var latestSettings = KeyboardSettings()
+  private var latestEffectiveDark: Boolean = false
+  private var latestSystemBlurEnabled: Boolean = false
+  private var lastAppliedBlurRadius: Int = -1
 
   override fun onCreate() {
+    setTheme(R.style.Theme_GlideKeyIme)
     super.onCreate()
     savedStateRegistryController.performRestore(null)
     lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
@@ -108,6 +114,8 @@ class GlideKeyImeService :
     val win = window?.window
     if (win != null) {
       WindowCompat.setDecorFitsSystemWindows(win, false)
+      win.addFlags(WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED)
+      win.setFormat(PixelFormat.TRANSLUCENT)
       win.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
       win.navigationBarColor = Color.TRANSPARENT
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -125,6 +133,18 @@ class GlideKeyImeService :
     decor?.setViewTreeLifecycleOwner(this)
     decor?.setViewTreeViewModelStoreOwner(this)
     decor?.setViewTreeSavedStateRegistryOwner(this)
+    decor?.addOnAttachStateChangeListener(
+      object : View.OnAttachStateChangeListener {
+        override fun onViewAttachedToWindow(v: View) {
+          lastAppliedBlurRadius = -1
+          applyCurrentImeWindowAppearance()
+        }
+
+        override fun onViewDetachedFromWindow(v: View) {
+          lastAppliedBlurRadius = -1
+        }
+      }
+    )
 
     lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_START)
     lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
@@ -141,27 +161,33 @@ class GlideKeyImeService :
         val systemDark = isSystemInDarkTheme()
         val activeTheme = rememberResolvedKeyboardTheme(settings = settings, isSystemDark = systemDark)
         val effectiveDark = activeTheme.isDark
+        latestEffectiveDark = effectiveDark
         val useDynamicStudio = settings.selectedThemeId == KeyboardThemePresets.MATERIAL_YOU_ID
 
-        var systemBlurEnabled by remember {
+        val imeWm = remember(win) {
+          win?.windowManager ?: (getSystemService(Context.WINDOW_SERVICE) as? WindowManager)
+        }
+        var systemBlurEnabled by remember(imeWm) {
           mutableStateOf(
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-              (getSystemService(Context.WINDOW_SERVICE) as? WindowManager)?.isCrossWindowBlurEnabled == true
+              imeWm?.isCrossWindowBlurEnabled == true
             } else {
               false
             }
           )
         }
+        latestSystemBlurEnabled = systemBlurEnabled
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-          DisposableEffect(Unit) {
-            val wm = getSystemService(Context.WINDOW_SERVICE) as? WindowManager
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && imeWm != null) {
+          DisposableEffect(imeWm) {
             val listener = java.util.function.Consumer<Boolean> { enabled ->
               systemBlurEnabled = enabled
+              latestSystemBlurEnabled = enabled
+              applyCurrentImeWindowAppearance()
             }
-            wm?.addCrossWindowBlurEnabledListener(mainExecutor, listener)
+            imeWm.addCrossWindowBlurEnabledListener(mainExecutor, listener)
             onDispose {
-              wm?.removeCrossWindowBlurEnabledListener(listener)
+              imeWm.removeCrossWindowBlurEnabledListener(listener)
             }
           }
         }
@@ -236,8 +262,19 @@ class GlideKeyImeService :
     lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
   }
 
+  override fun onWindowShown() {
+    super.onWindowShown()
+    lastAppliedBlurRadius = -1
+    applyCurrentImeWindowAppearance()
+    window?.window?.decorView?.post {
+      lastAppliedBlurRadius = -1
+      applyCurrentImeWindowAppearance()
+    }
+  }
+
   override fun onWindowHidden() {
     super.onWindowHidden()
+    lastAppliedBlurRadius = -1
     controller.onInputSessionEnded()
   }
 
@@ -246,6 +283,21 @@ class GlideKeyImeService :
     lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
     store.clear()
     super.onDestroy()
+  }
+
+  private fun applyCurrentImeWindowAppearance() {
+    val win = window?.window
+    val blurAllowed =
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        (win?.windowManager?.isCrossWindowBlurEnabled == true) || latestSystemBlurEnabled
+      } else {
+        false
+      }
+    applyImeWindowAppearance(
+      isDarkTheme = latestEffectiveDark,
+      transparency = latestSettings.keyboardTransparency,
+      frostedBlurEnabled = latestSettings.frostedBlurEnabled && blurAllowed,
+    )
   }
 
   private fun applyImeWindowAppearance(
@@ -263,16 +315,20 @@ class GlideKeyImeService :
 
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
       val shouldBlur = frostedBlurEnabled && transparency > 0.01f
+      val targetRadius =
+        if (shouldBlur) (48f + transparency * 80f).roundToInt().coerceIn(48, 128)
+        else 0
       win.clearFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
       win.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
       win.setDimAmount(0f)
-      if (shouldBlur) {
-        // Non-zero alpha drawable ensures SurfaceFlinger composites background blur across the IME frame.
-        win.setBackgroundDrawable(ColorDrawable(Color.argb(4, 0, 0, 0)))
-        win.setBackgroundBlurRadius((36f + transparency * 84f).roundToInt().coerceIn(32, 100))
-      } else {
-        win.setBackgroundBlurRadius(0)
-        win.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+      val attached = win.decorView.isAttachedToWindow
+      if (!attached || lastAppliedBlurRadius != targetRadius) {
+        if (attached) {
+          lastAppliedBlurRadius = targetRadius
+        }
+        win.setFormat(PixelFormat.TRANSLUCENT)
+        win.setBackgroundBlurRadius(targetRadius)
+        win.decorView.invalidate()
       }
     }
   }
