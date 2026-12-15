@@ -4,8 +4,13 @@ import android.content.res.Configuration
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import com.example.keyboard.theme.WallpaperManagerHelper
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
@@ -234,7 +239,6 @@ fun AppleStyleKeyboard(
   controller: GlideKeyController,
   settings: KeyboardSettings,
   isSystemDark: Boolean,
-  isHardwareBlurActive: Boolean = true,
   onCycleLanguage: ((Int) -> Unit)? = null,
   onGlobeLongPress: (() -> Unit)? = null,
   onSwitchSystemKeyboard: (() -> Unit)? = null,
@@ -251,25 +255,39 @@ fun AppleStyleKeyboard(
     controller.syncLanguage(activeLanguage, settings)
   }
 
-  val transparency = settings.keyboardTransparency
-  val useAcrylicFallback =
-    settings.frostedBlurEnabled && settings.smartFrostedFallbackEnabled && !isHardwareBlurActive && transparency > 0.01f
-
+  val context = LocalContext.current
   val baseTheme = rememberResolvedKeyboardTheme(settings = settings, isSystemDark = isSystemDark)
-  val theme = if (useAcrylicFallback) {
-    baseTheme.copy(
-      showKeyBorder = true,
-      keyBorderColor =
-        if (baseTheme.showKeyBorder) baseTheme.keyBorderColor
-        else if (baseTheme.isDark) 0x33FFFFFF else 0x24000000,
-      showKeyShadow = true,
-    )
-  } else {
-    baseTheme
+
+  val wallpaperBitmap = remember(settings.wallpaperImagePath, settings.useWallpaperBackground) {
+    if (settings.useWallpaperBackground) {
+      val path =
+        settings.wallpaperImagePath
+          ?: WallpaperManagerHelper.tryDetectAndCacheSystemWallpaper(context)
+      if (path != null) {
+        WallpaperManagerHelper.loadBitmap(path)?.asImageBitmap()
+      } else {
+        null
+      }
+    } else {
+      null
+    }
   }
 
+  val hasWallpaper = wallpaperBitmap != null
+  val theme =
+    if (hasWallpaper) {
+      baseTheme.copy(
+        showKeyBorder = true,
+        keyBorderColor =
+          if (baseTheme.showKeyBorder) baseTheme.keyBorderColor
+          else (if (baseTheme.isDark) 0x33FFFFFF else 0x22000000),
+        showKeyShadow = true,
+      )
+    } else {
+      baseTheme
+    }
+
   val keyboardFontFamily = rememberKeyboardFontFamily(settings)
-  val context = LocalContext.current
   val soundPlayer = remember(context) { KeyClickSoundPlayer.getInstance(context) }
   val currentSettings by rememberUpdatedState(settings)
   val view = LocalView.current
@@ -290,10 +308,11 @@ fun AppleStyleKeyboard(
   val mainLayerHeight =
     keyHeight * 4 + rowGap * 3 + 6.dp + (if (settings.showSuggestionStrip) stripHeight else 4.dp)
 
-  val trayAlpha =
-    if (useAcrylicFallback) {
-      // Optical frosted diffusion floor: retains subtle translucency without sharp text bleed-through
-      (1f - transparency * 0.28f).coerceIn(0.80f, 0.96f)
+  val transparency = settings.keyboardTransparency
+  val effectiveAlpha =
+    if (hasWallpaper) {
+      val effectiveTrans = if (transparency <= 0.01f) 0.38f else transparency
+      (1f - effectiveTrans * 0.75f).coerceIn(0.18f, 0.75f)
     } else {
       (1f - transparency * 0.90f).coerceIn(0.15f, 1f)
     }
@@ -323,51 +342,50 @@ fun AppleStyleKeyboard(
     LocalLayoutDirection provides LayoutDirection.Ltr,
     LocalKeyboardFontFamily provides keyboardFontFamily,
   ) {
-    Column(
-      modifier = modifier
-        .fillMaxWidth()
-        .background(
-          Brush.verticalGradient(
-            colors = listOf(
-              Color(theme.backgroundColor).copy(alpha = trayAlpha),
-              Color(theme.backgroundSecondaryColor).copy(alpha = trayAlpha),
+    Box(modifier = modifier.fillMaxWidth()) {
+      if (wallpaperBitmap != null) {
+        // Blurred wallpaper background layer aligned to bottom of screen
+        Box(
+          modifier = Modifier
+            .matchParentSize()
+            .clipToBounds()
+            .blur(settings.wallpaperBlurRadiusDp.dp)
+        ) {
+          Image(
+            bitmap = wallpaperBitmap,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            alignment = Alignment.BottomCenter,
+            modifier = Modifier.fillMaxSize(),
+          )
+        }
+        if (settings.wallpaperDimAmount > 0.01f) {
+          Box(
+            modifier = Modifier
+              .matchParentSize()
+              .background(Color.Black.copy(alpha = settings.wallpaperDimAmount))
+          )
+        }
+      }
+
+      Column(
+        modifier = Modifier
+          .fillMaxWidth()
+          .background(
+            Brush.verticalGradient(
+              colors = listOf(
+                Color(theme.backgroundColor).copy(alpha = effectiveAlpha),
+                Color(theme.backgroundSecondaryColor).copy(alpha = effectiveAlpha),
+              )
             )
           )
-        )
-        .then(
-          if (useAcrylicFallback) {
-            Modifier.drawWithContent {
-              drawContent()
-              // Subtle top frosted specular highlight line
-              drawLine(
-                color = Color.White.copy(alpha = if (theme.isDark) 0.14f else 0.32f),
-                start = Offset(0f, 0f),
-                end = Offset(size.width, 0f),
-                strokeWidth = 1.dp.toPx(),
-              )
-              // Soft top-to-bottom frosted specular sheen overlay
-              drawRect(
-                brush = Brush.verticalGradient(
-                  colors = listOf(
-                    Color.White.copy(alpha = if (theme.isDark) 0.06f else 0.16f),
-                    Color.Transparent,
-                  ),
-                  startY = 0f,
-                  endY = size.height * 0.45f,
-                )
-              )
-            }
-          } else {
-            Modifier
-          }
-        )
-        .then(bottomInsetsModifier)
-        .padding(
-          start = sideMargin,
-          end = sideMargin,
-          bottom = if (isLandscape) 4.dp else 6.dp,
-        ),
-    ) {
+          .then(bottomInsetsModifier)
+          .padding(
+            start = sideMargin,
+            end = sideMargin,
+            bottom = if (isLandscape) 4.dp else 6.dp,
+          ),
+      ) {
       if (uiState.layer == KeyboardLayer.EMOJI) {
         EmojiKeyboardLayer(
           theme = theme,
@@ -565,6 +583,7 @@ fun AppleStyleKeyboard(
       }
     }
   }
+}
 }
 
 @Composable

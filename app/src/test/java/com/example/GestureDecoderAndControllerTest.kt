@@ -385,8 +385,14 @@ class GestureDecoderAndControllerTest {
     assertEquals(8f, defaults.copy(keyPaddingDp = 8f).keyPaddingDp, 0.001f)
     assertEquals(1.0f, defaults.keyboardHeightScale, 0.001f)
     assertEquals(1.2f, defaults.copy(keyboardHeightScale = 1.2f).keyboardHeightScale, 0.001f)
-    assertTrue(defaults.smartFrostedFallbackEnabled)
-    assertFalse(defaults.copy(smartFrostedFallbackEnabled = false).smartFrostedFallbackEnabled)
+    assertFalse(defaults.useWallpaperBackground)
+    assertEquals(null, defaults.wallpaperImagePath)
+    assertEquals(24f, defaults.wallpaperBlurRadiusDp, 0.001f)
+    assertEquals(0.20f, defaults.wallpaperDimAmount, 0.001f)
+    val configuredWp = defaults.copy(useWallpaperBackground = true, wallpaperBlurRadiusDp = 30f, wallpaperDimAmount = 0.35f)
+    assertTrue(configuredWp.useWallpaperBackground)
+    assertEquals(30f, configuredWp.wallpaperBlurRadiusDp, 0.001f)
+    assertEquals(0.35f, configuredWp.wallpaperDimAmount, 0.001f)
   }
 
   @Test

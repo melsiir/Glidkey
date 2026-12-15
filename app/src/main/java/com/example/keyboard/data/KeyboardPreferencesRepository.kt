@@ -65,7 +65,10 @@ class KeyboardPreferencesRepository(private val context: Context) {
     val CUSTOM_FONT_NAME = stringPreferencesKey("custom_font_name")
     val KEY_PADDING_DP = floatPreferencesKey("key_padding_dp")
     val KEYBOARD_HEIGHT_SCALE = floatPreferencesKey("keyboard_height_scale")
-    val SMART_FROSTED_FALLBACK = booleanPreferencesKey("smart_frosted_fallback")
+    val USE_WALLPAPER_BACKGROUND = booleanPreferencesKey("use_wallpaper_background")
+    val WALLPAPER_IMAGE_PATH = stringPreferencesKey("wallpaper_image_path")
+    val WALLPAPER_BLUR_RADIUS_DP = floatPreferencesKey("wallpaper_blur_radius_dp")
+    val WALLPAPER_DIM_AMOUNT = floatPreferencesKey("wallpaper_dim_amount")
   }
 
   val settingsFlow: Flow<KeyboardSettings> =
@@ -129,7 +132,10 @@ class KeyboardPreferencesRepository(private val context: Context) {
         customFontName = prefs[Keys.CUSTOM_FONT_NAME],
         keyPaddingDp = (prefs[Keys.KEY_PADDING_DP] ?: 5f).coerceIn(2f, 10f),
         keyboardHeightScale = (prefs[Keys.KEYBOARD_HEIGHT_SCALE] ?: 1.0f).coerceIn(0.75f, 1.35f),
-        smartFrostedFallbackEnabled = prefs[Keys.SMART_FROSTED_FALLBACK] ?: true,
+        useWallpaperBackground = prefs[Keys.USE_WALLPAPER_BACKGROUND] ?: false,
+        wallpaperImagePath = prefs[Keys.WALLPAPER_IMAGE_PATH],
+        wallpaperBlurRadiusDp = (prefs[Keys.WALLPAPER_BLUR_RADIUS_DP] ?: 24f).coerceIn(8f, 50f),
+        wallpaperDimAmount = (prefs[Keys.WALLPAPER_DIM_AMOUNT] ?: 0.20f).coerceIn(0f, 0.70f),
       )
     }
 
@@ -356,9 +362,31 @@ class KeyboardPreferencesRepository(private val context: Context) {
     }
   }
 
-  suspend fun setSmartFrostedFallback(enabled: Boolean) {
+  suspend fun setUseWallpaperBackground(enabled: Boolean) {
     context.glideKeyDataStore.edit {
-      it[Keys.SMART_FROSTED_FALLBACK] = enabled
+      it[Keys.USE_WALLPAPER_BACKGROUND] = enabled
+    }
+  }
+
+  suspend fun setWallpaperImagePath(path: String?) {
+    context.glideKeyDataStore.edit {
+      if (path != null) {
+        it[Keys.WALLPAPER_IMAGE_PATH] = path
+      } else {
+        it.remove(Keys.WALLPAPER_IMAGE_PATH)
+      }
+    }
+  }
+
+  suspend fun setWallpaperBlurRadiusDp(radiusDp: Float) {
+    context.glideKeyDataStore.edit {
+      it[Keys.WALLPAPER_BLUR_RADIUS_DP] = radiusDp.coerceIn(8f, 50f)
+    }
+  }
+
+  suspend fun setWallpaperDimAmount(dim: Float) {
+    context.glideKeyDataStore.edit {
+      it[Keys.WALLPAPER_DIM_AMOUNT] = dim.coerceIn(0f, 0.70f)
     }
   }
 }

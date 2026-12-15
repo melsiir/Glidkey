@@ -21,6 +21,7 @@ import com.example.keyboard.theme.KeyboardSettings
 import com.example.keyboard.theme.SpaceSwipeAction
 import com.example.keyboard.theme.ThemeAppearanceMode
 import com.example.keyboard.theme.TrailStyle
+import com.example.keyboard.theme.WallpaperManagerHelper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -160,10 +161,6 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     }
   }
 
-  fun setSmartFrostedFallback(enabled: Boolean) {
-    viewModelScope.launch { repository.setSmartFrostedFallback(enabled) }
-  }
-
   fun setGestureTypingEnabled(enabled: Boolean) {
     viewModelScope.launch { repository.setGestureTypingEnabled(enabled) }
   }
@@ -265,5 +262,56 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
   fun setKeyboardHeightScale(scale: Float) {
     viewModelScope.launch { repository.setKeyboardHeightScale(scale) }
+  }
+
+  fun setUseWallpaperBackground(enabled: Boolean) {
+    viewModelScope.launch { repository.setUseWallpaperBackground(enabled) }
+  }
+
+  fun setWallpaperBlurRadiusDp(radiusDp: Float) {
+    viewModelScope.launch { repository.setWallpaperBlurRadiusDp(radiusDp) }
+  }
+
+  fun setWallpaperDimAmount(dim: Float) {
+    viewModelScope.launch { repository.setWallpaperDimAmount(dim) }
+  }
+
+  fun detectAndSetSystemWallpaper(onResult: (Boolean) -> Unit) {
+    viewModelScope.launch {
+      val path =
+        withContext(Dispatchers.IO) {
+          WallpaperManagerHelper.tryDetectAndCacheSystemWallpaper(getApplication())
+        }
+      if (path != null) {
+        repository.setWallpaperImagePath(path)
+        repository.setUseWallpaperBackground(true)
+        onResult(true)
+      } else {
+        onResult(false)
+      }
+    }
+  }
+
+  fun importWallpaperFromUri(uri: Uri, onResult: (Boolean) -> Unit) {
+    viewModelScope.launch {
+      val path =
+        withContext(Dispatchers.IO) {
+          WallpaperManagerHelper.importWallpaperFromUri(getApplication(), uri)
+        }
+      if (path != null) {
+        repository.setWallpaperImagePath(path)
+        repository.setUseWallpaperBackground(true)
+        onResult(true)
+      } else {
+        onResult(false)
+      }
+    }
+  }
+
+  fun clearWallpaper() {
+    viewModelScope.launch {
+      repository.setWallpaperImagePath(null)
+      repository.setUseWallpaperBackground(false)
+    }
   }
 }

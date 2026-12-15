@@ -41,7 +41,6 @@ import androidx.compose.material.icons.outlined.ColorLens
 import androidx.compose.material.icons.outlined.Gesture
 import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.Language
-import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.TextFields
 import androidx.compose.material.icons.outlined.Tune
@@ -252,12 +251,8 @@ fun ThemesScreen(
       // Frosted Glass & Blur Card
       item {
         FrostedBlurCard(
-          transparency = settings.keyboardTransparency,
-          frostedBlurEnabled = settings.frostedBlurEnabled,
-          smartFrostedFallbackEnabled = settings.smartFrostedFallbackEnabled,
-          onTransparencyChange = { viewModel.setKeyboardTransparency(it) },
-          onFrostedBlurChange = { viewModel.setFrostedBlurEnabled(it) },
-          onSmartFallbackChange = { viewModel.setSmartFrostedFallback(it) },
+          settings = settings,
+          viewModel = viewModel,
         )
       }
 
@@ -1546,12 +1541,8 @@ fun SettingsScreen(
       // Frosted Glass & Blur Section
       item {
         FrostedBlurCard(
-          transparency = settings.keyboardTransparency,
-          frostedBlurEnabled = settings.frostedBlurEnabled,
-          smartFrostedFallbackEnabled = settings.smartFrostedFallbackEnabled,
-          onTransparencyChange = { viewModel.setKeyboardTransparency(it) },
-          onFrostedBlurChange = { viewModel.setFrostedBlurEnabled(it) },
-          onSmartFallbackChange = { viewModel.setSmartFrostedFallback(it) },
+          settings = settings,
+          viewModel = viewModel,
         )
       }
 
@@ -1562,12 +1553,8 @@ fun SettingsScreen(
 
 @Composable
 private fun FrostedBlurCard(
-  transparency: Float,
-  frostedBlurEnabled: Boolean,
-  smartFrostedFallbackEnabled: Boolean = true,
-  onTransparencyChange: (Float) -> Unit,
-  onFrostedBlurChange: (Boolean) -> Unit,
-  onSmartFallbackChange: ((Boolean) -> Unit)? = null,
+  settings: KeyboardSettings,
+  viewModel: StudioViewModel,
 ) {
   val context = LocalContext.current
   val wm = remember(context) {
@@ -1595,22 +1582,27 @@ private fun FrostedBlurCard(
     }
   }
 
-  val blurSubtitle =
-    when {
-      Build.VERSION.SDK_INT < Build.VERSION_CODES.S ->
-        "Live background blur requires Android 12 or newer"
-      !systemBlurEnabled ->
-        if (smartFrostedFallbackEnabled) {
-          "Cross-window blur restricted by OS — Frosted Acrylic Fallback active"
-        } else {
-          "Cross-window blur restricted by OS (clear transparency only)"
-        }
-      else ->
-        "Blur content behind the keyboard when transparency is enabled"
-    }
+  var wallpaperStatusMessage by remember { mutableStateOf<String?>(null) }
+  var wallpaperStatusError by remember { mutableStateOf(false) }
 
-  SettingsCard(title = "Frosted Glass & Blur", icon = Icons.Outlined.BlurOn) {
-    // Device hardware capability chip
+  val photoPickerLauncher = rememberLauncherForActivityResult(
+    contract = ActivityResultContracts.PickVisualMedia(),
+  ) { uri ->
+    if (uri != null) {
+      viewModel.importWallpaperFromUri(uri) { success ->
+        if (success) {
+          wallpaperStatusMessage = "Wallpaper photo imported and blurred successfully!"
+          wallpaperStatusError = false
+        } else {
+          wallpaperStatusMessage = "Failed to load image. Please select a valid photo."
+          wallpaperStatusError = true
+        }
+      }
+    }
+  }
+
+  SettingsCard(title = "Frosted Glass & Wallpaper Blur", icon = Icons.Outlined.BlurOn) {
+    // Hardware Status Banner
     Surface(
       shape = RoundedCornerShape(12.dp),
       color =
@@ -1628,7 +1620,7 @@ private fun FrostedBlurCard(
       ) {
         Icon(
           imageVector =
-            if (systemBlurEnabled) Icons.Outlined.AutoAwesome else Icons.Outlined.Layers,
+            if (systemBlurEnabled) Icons.Outlined.AutoAwesome else Icons.Outlined.Wallpaper,
           contentDescription = null,
           tint =
             if (systemBlurEnabled) MaterialTheme.colorScheme.primary
@@ -1638,15 +1630,15 @@ private fun FrostedBlurCard(
         Column {
           Text(
             text =
-              if (systemBlurEnabled) "Hardware Status: Native Blur Supported"
-              else "Device Mode: Frosted Acrylic Active",
+              if (systemBlurEnabled) "Hardware Blur: Supported by GPU"
+              else "Cross-Window Blur: Restricted by System",
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurface,
           )
           Text(
             text =
-              if (systemBlurEnabled) "GPU supports live cross-window Gaussian blur"
-              else "Samsung OS restricts live cross-window blur — using optical acrylic diffusion & window scrim",
+              if (systemBlurEnabled) "Live cross-window blur runs natively over open apps"
+              else "Use 'Blurred Wallpaper Background' below to simulate live frosted blur from your phone wallpaper",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
@@ -1656,26 +1648,164 @@ private fun FrostedBlurCard(
 
     ToggleRow(
       title = "iOS Frosted Blur",
-      subtitle = blurSubtitle,
-      checked = frostedBlurEnabled,
-      onCheckedChange = onFrostedBlurChange,
+      subtitle =
+        if (systemBlurEnabled) "Blur content behind keyboard when transparency is active"
+        else "Native cross-window blur restricted by device OS",
+      checked = settings.frostedBlurEnabled,
+      onCheckedChange = { viewModel.setFrostedBlurEnabled(it) },
       testTag = "toggle_frosted_blur",
     )
 
-    if (onSmartFallbackChange != null) {
-      HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
 
-      ToggleRow(
-        title = "Smart Acrylic Fallback",
-        subtitle = "Provides milky glass diffusion, window scrim, and key outlines on devices without hardware blur",
-        checked = smartFrostedFallbackEnabled,
-        onCheckedChange = onSmartFallbackChange,
-        testTag = "toggle_smart_frosted_fallback",
-      )
+    // Blurred Wallpaper Glass Section
+    ToggleRow(
+      title = "Blurred Wallpaper Background",
+      subtitle = "Renders your home screen wallpaper with genuine Gaussian blur behind the keys",
+      checked = settings.useWallpaperBackground,
+      onCheckedChange = { enabled ->
+        viewModel.setUseWallpaperBackground(enabled)
+        if (enabled && settings.wallpaperImagePath == null) {
+          viewModel.detectAndSetSystemWallpaper { success ->
+            if (success) {
+              wallpaperStatusMessage = "Auto-synced from system wallpaper!"
+              wallpaperStatusError = false
+            } else {
+              wallpaperStatusMessage = "Tap 'Choose Photo' to select your home wallpaper"
+              wallpaperStatusError = false
+            }
+          }
+        }
+      },
+      testTag = "toggle_wallpaper_blur",
+    )
+
+    AnimatedVisibility(visible = settings.useWallpaperBackground) {
+      Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          OutlinedButton(
+            onClick = {
+              viewModel.detectAndSetSystemWallpaper { success ->
+                if (success) {
+                  wallpaperStatusMessage = "System wallpaper successfully detected and blurred!"
+                  wallpaperStatusError = false
+                } else {
+                  wallpaperStatusMessage = "OS restricted wallpaper access. Tap 'Choose Photo' below."
+                  wallpaperStatusError = true
+                }
+              }
+            },
+            modifier = Modifier.weight(1f).testTag("button_detect_wallpaper"),
+          ) {
+            Icon(Icons.Outlined.Wallpaper, contentDescription = null, modifier = Modifier.size(16.dp))
+            Spacer(modifier = Modifier.width(4.dp))
+            Text("Auto-Detect", fontSize = 12.sp, maxLines = 1)
+          }
+
+          OutlinedButton(
+            onClick = {
+              photoPickerLauncher.launch(
+                androidx.activity.result.PickVisualMediaRequest(
+                  ActivityResultContracts.PickVisualMedia.ImageOnly
+                )
+              )
+            },
+            modifier = Modifier.weight(1f).testTag("button_pick_wallpaper_photo"),
+          ) {
+            Icon(Icons.Outlined.UploadFile, contentDescription = null, modifier = Modifier.size(16.dp))
+            Spacer(modifier = Modifier.width(4.dp))
+            Text("Choose Photo", fontSize = 12.sp, maxLines = 1)
+          }
+        }
+
+        if (wallpaperStatusMessage != null) {
+          Text(
+            text = wallpaperStatusMessage!!,
+            style = MaterialTheme.typography.labelMedium,
+            color =
+              if (wallpaperStatusError) MaterialTheme.colorScheme.error
+              else MaterialTheme.colorScheme.primary,
+          )
+        }
+
+        if (settings.wallpaperImagePath != null) {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Text("Wallpaper Source: Active", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            TextButton(onClick = {
+              viewModel.clearWallpaper()
+              wallpaperStatusMessage = null
+            }) {
+              Text("Reset Wallpaper", fontSize = 12.sp)
+            }
+          }
+        }
+
+        // Blur Radius Slider
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+          ) {
+            Text("Wallpaper Blur Radius", style = MaterialTheme.typography.bodyMedium)
+            Text(
+              text = "${settings.wallpaperBlurRadiusDp.roundToInt()} dp",
+              style = MaterialTheme.typography.labelLarge,
+              color = MaterialTheme.colorScheme.primary,
+            )
+          }
+          Slider(
+            value = settings.wallpaperBlurRadiusDp.coerceIn(8f, 50f),
+            onValueChange = { viewModel.setWallpaperBlurRadiusDp(it.roundToInt().toFloat()) },
+            valueRange = 8f..50f,
+            steps = 20,
+            modifier = Modifier.testTag("slider_wallpaper_blur_radius"),
+          )
+          Text(
+            text = "Higher values create softer, more diffused frosted glass",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
+
+        // Wallpaper Dimming Slider
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+          ) {
+            Text("Wallpaper Scrim Tint", style = MaterialTheme.typography.bodyMedium)
+            Text(
+              text = "${(settings.wallpaperDimAmount * 100f).roundToInt()}%",
+              style = MaterialTheme.typography.labelLarge,
+              color = MaterialTheme.colorScheme.primary,
+            )
+          }
+          Slider(
+            value = settings.wallpaperDimAmount.coerceIn(0f, 0.60f),
+            onValueChange = { viewModel.setWallpaperDimAmount(((it * 20f).roundToInt() / 20f).coerceIn(0f, 0.60f)) },
+            valueRange = 0f..0.60f,
+            steps = 11,
+            modifier = Modifier.testTag("slider_wallpaper_dim_amount"),
+          )
+          Text(
+            text = "Darkens the wallpaper slightly so key characters stand out clearly",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
+      }
     }
 
     HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
 
+    // Keyboard Transparency Slider
     Column {
       Row(
         modifier = Modifier.fillMaxWidth(),
@@ -1683,25 +1813,28 @@ private fun FrostedBlurCard(
       ) {
         Text("Keyboard Transparency", style = MaterialTheme.typography.bodyMedium)
         Text(
-          text = "${(transparency * 100f).roundToInt()}%",
+          text = "${(settings.keyboardTransparency * 100f).roundToInt()}%",
           style = MaterialTheme.typography.labelLarge,
           color = MaterialTheme.colorScheme.primary,
         )
       }
       Slider(
-        value = transparency,
-        onValueChange = onTransparencyChange,
+        value = settings.keyboardTransparency,
+        onValueChange = { viewModel.setKeyboardTransparency(it) },
         valueRange = 0f..0.70f,
         modifier = Modifier.testTag("slider_keyboard_transparency"),
       )
       Text(
         text =
           when {
-            transparency <= 0.01f -> "Solid iOS tray (0% transparency)"
-            frostedBlurEnabled && systemBlurEnabled -> "Native cross-window Gaussian blur active"
-            frostedBlurEnabled && smartFrostedFallbackEnabled -> "Frosted Acrylic milky glass fallback active (anti-clash contrast)"
-            frostedBlurEnabled -> "Clear tinted transparency (blur restricted by device)"
-            else -> "Clear tinted transparency (blur off)"
+            settings.keyboardTransparency <= 0.01f && !settings.useWallpaperBackground ->
+              "Solid iOS tray (0% transparency)"
+            settings.useWallpaperBackground ->
+              "Blurred wallpaper visible beneath keys (${(settings.keyboardTransparency * 100f).roundToInt()}% transparency)"
+            settings.frostedBlurEnabled && systemBlurEnabled ->
+              "Native cross-window Gaussian blur active"
+            else ->
+              "Clear tinted transparency"
           },
         style = MaterialTheme.typography.labelMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
