@@ -31,14 +31,14 @@ class GestureDecoderAndControllerTest {
   }
 
   private fun arabicNormalizedLayout(): KeyLayoutCoords {
-    val row1 = listOf('ض', 'ص', 'ث', 'ق', 'ف', 'غ', 'ع', 'ه', 'خ', 'ح', 'ج', 'د')
+    val row1 = listOf('ض', 'ص', 'ث', 'ق', 'ف', 'غ', 'ع', 'ه', 'خ', 'ح', 'ج')
     val row2 = listOf('ش', 'س', 'ي', 'ب', 'ل', 'ا', 'ت', 'ن', 'م', 'ك', 'ط')
-    val row3 = listOf('ذ', 'ئ', 'ء', 'ؤ', 'ر', 'ى', 'ة', 'و', 'ز', 'ظ')
+    val row3 = listOf('ذ', 'ئ', 'ء', 'ؤ', 'ر', 'ى', 'ة', 'و', 'ز', 'ظ', 'د')
     val centers = HashMap<Char, KeyPoint>(35)
-    row1.forEachIndexed { i, c -> centers[c] = KeyPoint((i + 0.5f) / 12f, 0.1667f) }
+    row1.forEachIndexed { i, c -> centers[c] = KeyPoint((i + 0.5f) / 11f, 0.1667f) }
     row2.forEachIndexed { i, c -> centers[c] = KeyPoint((i + 0.5f) / 11f, 0.50f) }
-    row3.forEachIndexed { i, c -> centers[c] = KeyPoint((i + 0.5f) / 11f, 0.8333f) }
-    return KeyLayoutCoords(centers = centers, keyWidth = 1f / 12f, keyHeight = 0.3333f)
+    row3.forEachIndexed { i, c -> centers[c] = KeyPoint((i + 0.5f) / 12.38f, 0.8333f) }
+    return KeyLayoutCoords(centers = centers, keyWidth = 1f / 11f, keyHeight = 0.3333f)
   }
 
   private fun simulateSwipePath(
@@ -198,5 +198,28 @@ class GestureDecoderAndControllerTest {
     ).resolveActiveTheme(systemDark = true)
     assertEquals(KeyboardThemePresets.IOS_LIGHT_ID, pinnedLight.id)
     assertFalse(pinnedLight.isDark)
+  }
+
+  @Test
+  fun backspaceDeletesHighlightedSelectionInsteadOfPreviousChars() {
+    val enDict = loadDictionary("english_words.txt")
+    val target = SandboxInputTarget()
+    target.commitText("hello world test")
+    val controller = GlideKeyController(enDict, target)
+    val settings = KeyboardSettings()
+
+    // Select "world " (indices 6..12)
+    target.selectRange(6, 12)
+    assertTrue(target.hasSelection())
+
+    controller.onBackspaceTap(settings)
+    assertEquals("hello test", target.state.value.text)
+    assertEquals(6, target.state.value.selection)
+    assertFalse(target.hasSelection())
+
+    // Subsequent backspace now deletes a single character before the cursor
+    controller.onBackspaceTap(settings)
+    assertEquals("hellotest", target.state.value.text)
+    assertEquals(5, target.state.value.selection)
   }
 }

@@ -1,5 +1,6 @@
 package com.example.keyboard.engine
 
+import android.view.KeyEvent
 import android.view.inputmethod.ExtractedTextRequest
 import android.view.inputmethod.InputConnection
 import com.example.keyboard.theme.KeyboardSettings
@@ -37,6 +38,8 @@ enum class ShiftState {
 interface KeyboardInputTarget {
   fun commitText(text: String)
   fun deleteBeforeCursor(count: Int)
+  fun hasSelection(): Boolean = false
+  fun deleteSelection() {}
   fun replaceWordBeforeCursor(oldLength: Int, newWord: String)
   fun moveCursorBy(delta: Int)
   fun sendEnter()
@@ -47,6 +50,7 @@ interface KeyboardInputTarget {
 data class SandboxComposerState(
   val text: String = "",
   val selection: Int = 0,
+  val selectionEnd: Int = 0,
   val submittedMessages: List<String> = listOf(
     "Swipe across the keys below to glide-type a word!",
     "Tap 🌐 to switch between English and العربية.",
@@ -57,22 +61,52 @@ class SandboxInputTarget : KeyboardInputTarget {
   private val _state = MutableStateFlow(SandboxComposerState())
   val state: StateFlow<SandboxComposerState> = _state.asStateFlow()
 
+  fun selectRange(start: Int, end: Int) {
+    _state.update { current ->
+      val s = min(start, end).coerceIn(0, current.text.length)
+      val e = max(start, end).coerceIn(0, current.text.length)
+      current.copy(selection = s, selectionEnd = e)
+    }
+  }
+
+  override fun hasSelection(): Boolean {
+    val current = _state.value
+    return current.selection != current.selectionEnd
+  }
+
+  override fun deleteSelection() {
+    _state.update { current ->
+      val s = min(current.selection, current.selectionEnd).coerceIn(0, current.text.length)
+      val e = max(current.selection, current.selectionEnd).coerceIn(0, current.text.length)
+      if (s == e) return@update current
+      val nextText = current.text.removeRange(s, e)
+      current.copy(text = nextText, selection = s, selectionEnd = s)
+    }
+  }
+
   override fun commitText(text: String) {
     _state.update { current ->
-      val pos = current.selection.coerceIn(0, current.text.length)
-      val nextText = current.text.substring(0, pos) + text + current.text.substring(pos)
-      current.copy(text = nextText, selection = pos + text.length)
+      val s = min(current.selection, current.selectionEnd).coerceIn(0, current.text.length)
+      val e = max(current.selection, current.selectionEnd).coerceIn(0, current.text.length)
+      val nextText = current.text.substring(0, s) + text + current.text.substring(e)
+      val nextPos = s + text.length
+      current.copy(text = nextText, selection = nextPos, selectionEnd = nextPos)
     }
   }
 
   override fun deleteBeforeCursor(count: Int) {
     if (count <= 0) return
+    if (hasSelection()) {
+      deleteSelection()
+      return
+    }
     _state.update { current ->
       val pos = current.selection.coerceIn(0, current.text.length)
       val delCount = min(count, pos)
       if (delCount == 0) return@update current
       val nextText = current.text.removeRange(pos - delCount, pos)
-      current.copy(text = nextText, selection = pos - delCount)
+      val nextPos = pos - delCount
+      current.copy(text = nextText, selection = nextPos, selectionEnd = nextPos)
     }
   }
 
@@ -82,14 +116,15 @@ class SandboxInputTarget : KeyboardInputTarget {
       val delCount = min(oldLength, pos)
       val start = pos - delCount
       val nextText = current.text.substring(0, start) + newWord + current.text.substring(pos)
-      current.copy(text = nextText, selection = start + newWord.length)
+      val nextPos = start + newWord.length
+      current.copy(text = nextText, selection = nextPos, selectionEnd = nextPos)
     }
   }
 
   override fun moveCursorBy(delta: Int) {
     _state.update { current ->
       val nextPos = (current.selection + delta).coerceIn(0, current.text.length)
-      current.copy(selection = nextPos)
+      current.copy(selection = nextPos, selectionEnd = nextPos)
     }
   }
 
@@ -100,6 +135,7 @@ class SandboxInputTarget : KeyboardInputTarget {
         current.copy(
           text = "",
           selection = 0,
+          selectionEnd = 0,
           submittedMessages = (current.submittedMessages + trimmed).takeLast(12),
         )
       } else {
@@ -109,19 +145,19 @@ class SandboxInputTarget : KeyboardInputTarget {
   }
 
   fun clearText() {
-    _state.update { it.copy(text = "", selection = 0) }
+    _state.update { it.copy(text = "", selection = 0, selectionEnd = 0) }
   }
 
   override fun getTextBeforeCursor(maxChars: Int): String {
     val current = _state.value
-    val pos = current.selection.coerceIn(0, current.text.length)
+    val pos = min(current.selection, current.selectionEnd).coerceIn(0, current.text.length)
     val start = max(0, pos - maxChars)
     return current.text.substring(start, pos)
   }
 
   override fun getTextAfterCursor(maxChars: Int): String {
     val current = _state.value
-    val pos = current.selection.coerceIn(0, current.text.length)
+    val pos = max(current.selection, current.selectionEnd).coerceIn(0, current.text.length)
     val end = min(current.text.length, pos + maxChars)
     return current.text.substring(pos, end)
   }
@@ -132,13 +168,40 @@ class ImeInputTarget(
   private val onPerformEnter: () -> Unit,
 ) : KeyboardInputTarget {
 
+  override fun hasSelection(): Boolean {
+    val ic = connectionProvider() ?: return false
+    val selected = ic.getSelectedText(0)
+    if (!selected.isNullOrEmpty()) return true
+    val extracted = ic.getExtractedText(ExtractedTextRequest(), 0)
+    return extracted != null &&
+      extracted.selectionStart >= 0 &&
+      extracted.selectionEnd >= 0 &&
+      extracted.selectionStart != extracted.selectionEnd
+  }
+
+  override fun deleteSelection() {
+    val ic = connectionProvider() ?: return
+    ic.commitText("", 1)
+  }
+
   override fun commitText(text: String) {
     connectionProvider()?.commitText(text, 1)
   }
 
   override fun deleteBeforeCursor(count: Int) {
     if (count <= 0) return
-    connectionProvider()?.deleteSurroundingText(count, 0)
+    val ic = connectionProvider() ?: return
+    if (hasSelection()) {
+      ic.commitText("", 1)
+      return
+    }
+    if (count == 1) {
+      // KEYCODE_DEL handles active selections in custom editors as well as emoji/surrogate clusters.
+      ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DEL))
+      ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DEL))
+    } else {
+      ic.deleteSurroundingText(count, 0)
+    }
   }
 
   override fun replaceWordBeforeCursor(oldLength: Int, newWord: String) {
@@ -349,6 +412,18 @@ class GlideKeyController(
   }
 
   fun onBackspaceTap(settings: KeyboardSettings) {
+    if (inputTarget.hasSelection()) {
+      inputTarget.deleteSelection()
+      _uiState.update {
+        it.copy(
+          lastCommittedWasGesture = false,
+          lastGestureWordLength = 0,
+          liveSwipeCandidate = null,
+        )
+      }
+      syncAutoCapitalization(settings)
+      return
+    }
     val state = _uiState.value
     if (state.lastCommittedWasGesture && state.lastGestureWordLength > 0) {
       val before = inputTarget.getTextBeforeCursor(state.lastGestureWordLength + 2)

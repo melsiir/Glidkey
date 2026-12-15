@@ -21,9 +21,13 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.tappableElement
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
@@ -136,11 +140,34 @@ class GlideKeyImeService :
         val activeTheme = settings.resolveActiveTheme(systemDark)
         val effectiveDark = activeTheme.isDark
 
+        var systemBlurEnabled by remember {
+          mutableStateOf(
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+              (getSystemService(Context.WINDOW_SERVICE) as? WindowManager)?.isCrossWindowBlurEnabled == true
+            } else {
+              false
+            }
+          )
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+          DisposableEffect(Unit) {
+            val wm = getSystemService(Context.WINDOW_SERVICE) as? WindowManager
+            val listener = java.util.function.Consumer<Boolean> { enabled ->
+              systemBlurEnabled = enabled
+            }
+            wm?.addCrossWindowBlurEnabledListener(mainExecutor, listener)
+            onDispose {
+              wm?.removeCrossWindowBlurEnabledListener(listener)
+            }
+          }
+        }
+
         SideEffect {
           applyImeWindowAppearance(
             isDarkTheme = effectiveDark,
             transparency = settings.keyboardTransparency,
-            frostedBlurEnabled = settings.frostedBlurEnabled,
+            frostedBlurEnabled = settings.frostedBlurEnabled && systemBlurEnabled,
           )
         }
 
@@ -226,15 +253,17 @@ class GlideKeyImeService :
 
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
       val shouldBlur = frostedBlurEnabled && transparency > 0.01f
-      val params = win.attributes
+      win.clearFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+      win.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+      win.setDimAmount(0f)
       if (shouldBlur) {
-        win.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
-        params.blurBehindRadius = (transparency * 48f).roundToInt().coerceIn(8, 36)
+        // Non-zero alpha drawable ensures SurfaceFlinger composites background blur across the IME frame.
+        win.setBackgroundDrawable(ColorDrawable(Color.argb(4, 0, 0, 0)))
+        win.setBackgroundBlurRadius((36f + transparency * 84f).roundToInt().coerceIn(32, 100))
       } else {
-        win.clearFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
-        params.blurBehindRadius = 0
+        win.setBackgroundBlurRadius(0)
+        win.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
       }
-      win.attributes = params
     }
   }
 
