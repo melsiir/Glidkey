@@ -12,6 +12,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.keyboard.theme.GlobeKeyAction
 import com.example.keyboard.theme.KeyPopupAnimation
+import com.example.keyboard.theme.KeyboardFontOption
 import com.example.keyboard.theme.KeyboardSettings
 import com.example.keyboard.theme.KeyboardThemePresets
 import com.example.keyboard.theme.SpaceSwipeAction
@@ -54,6 +55,14 @@ class KeyboardPreferencesRepository(private val context: Context) {
     val GLOBE_KEY_ACTION = stringPreferencesKey("globe_key_action")
     val HIDE_GLOBE_WHEN_SPACE_SWIPE = booleanPreferencesKey("hide_globe_when_space_swipe")
     val SPACE_CURSOR_HOLD_DELAY_MS = intPreferencesKey("space_cursor_hold_delay_ms")
+    val MINIMAL_SPACE_BAR = booleanPreferencesKey("minimal_space_bar")
+    val SIDE_MARGIN_DP = floatPreferencesKey("side_margin_dp")
+    val SOUND_FEEDBACK_ENABLED = booleanPreferencesKey("sound_feedback_enabled")
+    val SOUND_FEEDBACK_VOLUME = floatPreferencesKey("sound_feedback_volume")
+    val CHARACTER_SIZE_SCALE = floatPreferencesKey("character_size_scale")
+    val KEYBOARD_FONT_ID = stringPreferencesKey("keyboard_font_id")
+    val CUSTOM_FONT_PATH = stringPreferencesKey("custom_font_path")
+    val CUSTOM_FONT_NAME = stringPreferencesKey("custom_font_name")
   }
 
   val settingsFlow: Flow<KeyboardSettings> =
@@ -107,6 +116,14 @@ class KeyboardPreferencesRepository(private val context: Context) {
             ?: GlobeKeyAction.SWITCH_LANGUAGE,
         hideGlobeWhenSpaceSwipe = prefs[Keys.HIDE_GLOBE_WHEN_SPACE_SWIPE] ?: false,
         spaceCursorHoldDelayMs = (prefs[Keys.SPACE_CURSOR_HOLD_DELAY_MS] ?: 200).coerceIn(100, 500),
+        minimalSpaceBar = prefs[Keys.MINIMAL_SPACE_BAR] ?: false,
+        sideMarginDp = (prefs[Keys.SIDE_MARGIN_DP] ?: 0f).coerceIn(0f, 24f),
+        soundFeedbackEnabled = prefs[Keys.SOUND_FEEDBACK_ENABLED] ?: false,
+        soundFeedbackVolume = (prefs[Keys.SOUND_FEEDBACK_VOLUME] ?: 0.45f).coerceIn(0.1f, 1f),
+        characterSizeScale = (prefs[Keys.CHARACTER_SIZE_SCALE] ?: 1.0f).coerceIn(0.75f, 1.35f),
+        keyboardFontId = prefs[Keys.KEYBOARD_FONT_ID] ?: KeyboardFontOption.IOS_CLEAN.id,
+        customFontPath = prefs[Keys.CUSTOM_FONT_PATH],
+        customFontName = prefs[Keys.CUSTOM_FONT_NAME],
       )
     }
 
@@ -280,6 +297,44 @@ class KeyboardPreferencesRepository(private val context: Context) {
   suspend fun setSpaceCursorHoldDelayMs(delayMs: Int) {
     context.glideKeyDataStore.edit {
       it[Keys.SPACE_CURSOR_HOLD_DELAY_MS] = delayMs.coerceIn(100, 500)
+    }
+  }
+
+  suspend fun setMinimalSpaceBar(enabled: Boolean) {
+    context.glideKeyDataStore.edit { it[Keys.MINIMAL_SPACE_BAR] = enabled }
+  }
+
+  suspend fun setSideMarginDp(marginDp: Float) {
+    context.glideKeyDataStore.edit {
+      it[Keys.SIDE_MARGIN_DP] = marginDp.coerceIn(0f, 24f)
+    }
+  }
+
+  suspend fun setSoundFeedbackEnabled(enabled: Boolean) {
+    context.glideKeyDataStore.edit { it[Keys.SOUND_FEEDBACK_ENABLED] = enabled }
+  }
+
+  suspend fun setSoundFeedbackVolume(volume: Float) {
+    context.glideKeyDataStore.edit {
+      it[Keys.SOUND_FEEDBACK_VOLUME] = volume.coerceIn(0.1f, 1f)
+    }
+  }
+
+  suspend fun setCharacterSizeScale(scale: Float) {
+    context.glideKeyDataStore.edit {
+      it[Keys.CHARACTER_SIZE_SCALE] = scale.coerceIn(0.75f, 1.35f)
+    }
+  }
+
+  suspend fun setKeyboardFontId(fontId: String) {
+    context.glideKeyDataStore.edit { it[Keys.KEYBOARD_FONT_ID] = fontId }
+  }
+
+  suspend fun setCustomFontFile(path: String, displayName: String) {
+    context.glideKeyDataStore.edit {
+      it[Keys.CUSTOM_FONT_PATH] = path
+      it[Keys.CUSTOM_FONT_NAME] = displayName
+      it[Keys.KEYBOARD_FONT_ID] = KeyboardFontOption.CUSTOM_FILE_ID
     }
   }
 }

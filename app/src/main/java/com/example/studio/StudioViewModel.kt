@@ -3,6 +3,7 @@ package com.example.studio
 import android.app.Application
 import android.content.ComponentName
 import android.content.Context
+import android.net.Uri
 import android.provider.Settings
 import android.view.inputmethod.InputMethodManager
 import androidx.lifecycle.AndroidViewModel
@@ -15,16 +16,19 @@ import com.example.keyboard.engine.SandboxInputTarget
 import com.example.keyboard.engine.WordDictionary
 import com.example.keyboard.theme.GlobeKeyAction
 import com.example.keyboard.theme.KeyPopupAnimation
+import com.example.keyboard.theme.KeyboardFontManager
 import com.example.keyboard.theme.KeyboardSettings
 import com.example.keyboard.theme.SpaceSwipeAction
 import com.example.keyboard.theme.ThemeAppearanceMode
 import com.example.keyboard.theme.TrailStyle
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class ImeStatus(
   val isEnabled: Boolean = false,
@@ -210,5 +214,44 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
   fun setSpaceCursorHoldDelayMs(delayMs: Int) {
     viewModelScope.launch { repository.setSpaceCursorHoldDelayMs(delayMs) }
+  }
+
+  fun setMinimalSpaceBar(enabled: Boolean) {
+    viewModelScope.launch { repository.setMinimalSpaceBar(enabled) }
+  }
+
+  fun setSideMarginDp(marginDp: Float) {
+    viewModelScope.launch { repository.setSideMarginDp(marginDp) }
+  }
+
+  fun setSoundFeedbackEnabled(enabled: Boolean) {
+    viewModelScope.launch { repository.setSoundFeedbackEnabled(enabled) }
+  }
+
+  fun setSoundFeedbackVolume(volume: Float) {
+    viewModelScope.launch { repository.setSoundFeedbackVolume(volume) }
+  }
+
+  fun setCharacterSizeScale(scale: Float) {
+    viewModelScope.launch { repository.setCharacterSizeScale(scale) }
+  }
+
+  fun setKeyboardFontId(fontId: String) {
+    viewModelScope.launch { repository.setKeyboardFontId(fontId) }
+  }
+
+  fun importCustomFont(uri: Uri, onResult: (Result<String>) -> Unit) {
+    viewModelScope.launch {
+      val imported =
+        withContext(Dispatchers.IO) {
+          KeyboardFontManager.importCustomFontFromUri(getApplication(), uri)
+        }
+      imported.onSuccess { (path, displayName) ->
+        repository.setCustomFontFile(path = path, displayName = displayName)
+        onResult(Result.success(displayName))
+      }.onFailure { err ->
+        onResult(Result.failure(err))
+      }
+    }
   }
 }

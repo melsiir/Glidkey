@@ -106,6 +106,14 @@ data class KeyboardSettings(
   val globeKeyAction: GlobeKeyAction = GlobeKeyAction.SWITCH_LANGUAGE,
   val hideGlobeWhenSpaceSwipe: Boolean = false,
   val spaceCursorHoldDelayMs: Int = 200,
+  val minimalSpaceBar: Boolean = false,
+  val sideMarginDp: Float = 0f,
+  val soundFeedbackEnabled: Boolean = false,
+  val soundFeedbackVolume: Float = 0.45f,
+  val characterSizeScale: Float = 1.0f,
+  val keyboardFontId: String = KeyboardFontOption.IOS_CLEAN.id,
+  val customFontPath: String? = null,
+  val customFontName: String? = null,
 ) {
   fun resolveEffectiveDark(systemDark: Boolean): Boolean {
     return when (appearanceMode) {

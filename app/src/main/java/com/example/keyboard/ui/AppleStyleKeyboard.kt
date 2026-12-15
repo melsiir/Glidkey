@@ -48,6 +48,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
@@ -58,6 +59,8 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import com.example.keyboard.audio.KeyClickKind
+import com.example.keyboard.audio.KeyClickSoundPlayer
 import com.example.keyboard.engine.GlideKeyController
 import com.example.keyboard.engine.ImeActionType
 import com.example.keyboard.engine.KeyLayoutCoords
@@ -69,8 +72,8 @@ import com.example.keyboard.theme.GlobeKeyAction
 import com.example.keyboard.theme.KeyboardSettings
 import com.example.keyboard.theme.KeyboardThemeSpec
 import com.example.keyboard.theme.SpaceSwipeAction
+import com.example.keyboard.theme.rememberKeyboardFontFamily
 import com.example.keyboard.theme.rememberResolvedKeyboardTheme
-import com.example.ui.theme.InterFamily
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -247,6 +250,10 @@ fun AppleStyleKeyboard(
   }
 
   val theme = rememberResolvedKeyboardTheme(settings = settings, isSystemDark = isSystemDark)
+  val keyboardFontFamily = rememberKeyboardFontFamily(settings)
+  val context = LocalContext.current
+  val soundPlayer = remember(context) { KeyClickSoundPlayer.getInstance(context) }
+  val currentSettings by rememberUpdatedState(settings)
   val view = LocalView.current
   val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
 
@@ -263,14 +270,32 @@ fun AppleStyleKeyboard(
 
   val transparency = settings.keyboardTransparency
   val trayAlpha = (1f - transparency * 0.90f).coerceIn(0.15f, 1f)
+  val charScale = settings.characterSizeScale.coerceIn(0.75f, 1.35f)
 
-  fun performHaptic() {
-    if (settings.hapticFeedbackEnabled) {
+  fun performTapFeedback(
+    soundKind: KeyClickKind = KeyClickKind.STANDARD,
+    playSound: Boolean = true,
+    isRepeat: Boolean = false,
+  ) {
+    val active = currentSettings
+    if (active.hapticFeedbackEnabled) {
       view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+    }
+    if (playSound && active.soundFeedbackEnabled) {
+      soundPlayer.play(
+        kind = soundKind,
+        volume = active.soundFeedbackVolume,
+        isRepeat = isRepeat,
+      )
     }
   }
 
-  CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+  val sideMargin = settings.sideMarginDp.coerceIn(0f, 24f).dp
+
+  CompositionLocalProvider(
+    LocalLayoutDirection provides LayoutDirection.Ltr,
+    LocalKeyboardFontFamily provides keyboardFontFamily,
+  ) {
     Column(
       modifier = modifier
         .fillMaxWidth()
@@ -283,7 +308,11 @@ fun AppleStyleKeyboard(
           )
         )
         .then(bottomInsetsModifier)
-        .padding(bottom = if (isLandscape) 4.dp else 6.dp),
+        .padding(
+          start = sideMargin,
+          end = sideMargin,
+          bottom = if (isLandscape) 4.dp else 6.dp,
+        ),
     ) {
       if (uiState.layer == KeyboardLayer.EMOJI) {
         EmojiKeyboardLayer(
@@ -293,15 +322,15 @@ fun AppleStyleKeyboard(
           cancelToken = cancelToken,
           isInputActive = { controller.isInputActive },
           onEmojiClick = { emoji ->
-            performHaptic()
+            performTapFeedback(KeyClickKind.STANDARD)
             controller.onEmojiSelected(emoji)
           },
           onBackToAbc = {
-            performHaptic()
+            performTapFeedback(KeyClickKind.MODIFIER)
             controller.setLayer(KeyboardLayer.QWERTY)
           },
-          onBackspace = {
-            performHaptic()
+          onBackspace = { isRepeat ->
+            performTapFeedback(KeyClickKind.MODIFIER, isRepeat = isRepeat)
             controller.onBackspaceTap(settings)
           },
         )
@@ -313,22 +342,23 @@ fun AppleStyleKeyboard(
           keyHeight = numPadKeyHeight,
           rowGap = rowGap,
           transparency = transparency,
+          charScale = charScale,
           cancelToken = cancelToken,
           isInputActive = { controller.isInputActive },
           onCharacterTap = { ch ->
-            performHaptic()
+            performTapFeedback(KeyClickKind.STANDARD)
             controller.onCharacterTap(ch, settings)
           },
-          onBackspaceTap = {
-            performHaptic()
+          onBackspaceTap = { isRepeat ->
+            performTapFeedback(KeyClickKind.MODIFIER, isRepeat = isRepeat)
             controller.onBackspaceTap(settings)
           },
           onActionTap = {
-            performHaptic()
+            performTapFeedback(KeyClickKind.MODIFIER)
             controller.onEnterTap(settings)
           },
           onSwitchToAbc = {
-            performHaptic()
+            performTapFeedback(KeyClickKind.MODIFIER)
             controller.setLayer(KeyboardLayer.QWERTY)
           },
         )
@@ -341,7 +371,7 @@ fun AppleStyleKeyboard(
             stripHeight = stripHeight,
             transparency = transparency,
             onSuggestionClick = { word ->
-              performHaptic()
+              performTapFeedback(KeyClickKind.STANDARD)
               controller.onSuggestionTapped(word, settings)
             },
           )
@@ -367,8 +397,9 @@ fun AppleStyleKeyboard(
                 rowGap = rowGap,
                 numRowHeight = numRowHeight,
                 transparency = transparency,
+                charScale = charScale,
                 cancelToken = cancelToken,
-                onHaptic = ::performHaptic,
+                onKeyFeedback = ::performTapFeedback,
               )
             }
             KeyboardLayer.SYMBOLS_123, KeyboardLayer.SYMBOLS_EXT -> {
@@ -381,8 +412,9 @@ fun AppleStyleKeyboard(
                 keyHeight = keyHeight,
                 rowGap = rowGap,
                 transparency = transparency,
+                charScale = charScale,
                 cancelToken = cancelToken,
-                onHaptic = ::performHaptic,
+                onKeyFeedback = ::performTapFeedback,
               )
             }
             else -> Unit
@@ -415,26 +447,28 @@ fun AppleStyleKeyboard(
             showPunctuation = isSymbols,
             spaceSwipeAction = settings.spaceSwipeAction,
             spaceCursorHoldDelayMs = settings.spaceCursorHoldDelayMs,
+            minimalSpaceBar = settings.minimalSpaceBar,
             globeKeyAction = settings.globeKeyAction,
             keyHeight = keyHeight,
             transparency = transparency,
+            charScale = charScale,
             cancelToken = cancelToken,
             onLeftSwitch = {
-              performHaptic()
+              performTapFeedback(KeyClickKind.MODIFIER)
               controller.setLayer(
                 if (isSymbols) KeyboardLayer.QWERTY else KeyboardLayer.SYMBOLS_123
               )
             },
             onPunctuationTap = { ch ->
-              performHaptic()
+              performTapFeedback(KeyClickKind.STANDARD)
               controller.onCharacterTap(ch, settings)
             },
             onEmojiClick = {
-              performHaptic()
+              performTapFeedback(KeyClickKind.MODIFIER)
               controller.setLayer(KeyboardLayer.EMOJI)
             },
             onGlobeClick = {
-              performHaptic()
+              performTapFeedback(KeyClickKind.MODIFIER)
               if (settings.globeKeyAction == GlobeKeyAction.SWITCH_KEYBOARD) {
                 (onSwitchSystemKeyboard ?: onGlobeLongPress)?.invoke()
               } else {
@@ -443,24 +477,26 @@ fun AppleStyleKeyboard(
             },
             onGlobeLongPress = onGlobeLongPress ?: onSwitchSystemKeyboard,
             onSpaceTap = {
-              performHaptic()
+              performTapFeedback(KeyClickKind.MODIFIER)
               controller.onSpaceTap(settings)
             },
-            onSpaceCursorArmed = { performHaptic() },
+            onSpaceCursorArmed = {
+              performTapFeedback(KeyClickKind.MODIFIER, playSound = false)
+            },
             onSpaceTrackpadStep = { delta ->
-              performHaptic()
+              performTapFeedback(KeyClickKind.MODIFIER, playSound = false)
               controller.onSpaceTrackpadMove(delta)
             },
             onSpaceSwipeLanguage = { delta ->
-              performHaptic()
+              performTapFeedback(KeyClickKind.MODIFIER)
               onCycleLanguage?.invoke(delta)
             },
             onSpaceSwipeKeyboard = {
-              performHaptic()
+              performTapFeedback(KeyClickKind.MODIFIER)
               (onSwitchSystemKeyboard ?: onGlobeLongPress)?.invoke()
             },
             onEnterTap = {
-              performHaptic()
+              performTapFeedback(KeyClickKind.MODIFIER)
               controller.onEnterTap(settings)
             },
             theme = theme,
@@ -482,8 +518,9 @@ private fun QwertyGridOnly(
   rowGap: Dp,
   numRowHeight: Dp,
   transparency: Float,
+  charScale: Float,
   cancelToken: Int,
-  onHaptic: () -> Unit,
+  onKeyFeedback: (KeyClickKind, Boolean, Boolean) -> Unit,
 ) {
   val density = LocalDensity.current
   val scope = rememberCoroutineScope()
@@ -511,10 +548,13 @@ private fun QwertyGridOnly(
   fun displayLabel(key: String): String =
     if (!currentLanguage.hasShiftCase || currentShift == ShiftState.OFF) key else key.uppercase()
 
-  fun effectiveKeyFontSize(): Float =
-    if (keyHeight < 38.dp) (layoutSpec.keyFontSizeSp - 3.5f)
-    else if (currentLanguage.hasShiftCase && currentShift != ShiftState.OFF) (layoutSpec.keyFontSizeSp - 1.5f)
-    else layoutSpec.keyFontSizeSp
+  fun effectiveKeyFontSize(): Float {
+    val base =
+      if (keyHeight < 38.dp) (layoutSpec.keyFontSizeSp - 3.5f)
+      else if (currentLanguage.hasShiftCase && currentShift != ShiftState.OFF) (layoutSpec.keyFontSizeSp - 1.5f)
+      else layoutSpec.keyFontSizeSp
+    return base * charScale.coerceIn(0.75f, 1.35f)
+  }
 
   fun isLetterKeyId(keyId: String): Boolean =
     keyId.length == 1 && keyId[0].isLetter()
@@ -597,7 +637,7 @@ private fun QwertyGridOnly(
           val isDigitKey = isDigitKeyId(startKey)
           if (isLetterKey || isDigitKey) {
             popupKeyId = startKey
-            onHaptic()
+            onKeyFeedback(KeyClickKind.STANDARD, true, false)
           } else {
             popupKeyId = null
           }
@@ -615,7 +655,7 @@ private fun QwertyGridOnly(
                   longPressTriggered = true
                   if (startKey == KEY_BACKSPACE) {
                     while (isActive && controller.isInputActive) {
-                      onHaptic()
+                      onKeyFeedback(KeyClickKind.MODIFIER, true, true)
                       controller.onBackspaceTap(currentSettings)
                       delay(70L)
                     }
@@ -629,7 +669,7 @@ private fun QwertyGridOnly(
                       accentBaseRect = bounds.rects[startKey]
                       accentSelectedIndex = 0
                       popupKeyId = null
-                      onHaptic()
+                      onKeyFeedback(KeyClickKind.MODIFIER, false, false)
                     }
                   }
                 }
@@ -656,7 +696,9 @@ private fun QwertyGridOnly(
                         layout = buildMeasuredLayout(),
                         settings = currentSettings,
                       )
-                    if (committed != null) onHaptic()
+                    if (committed != null) {
+                      onKeyFeedback(KeyClickKind.STANDARD, true, false)
+                    }
                     fadeJob =
                       scope.launch {
                         trailFadeAlpha.animateTo(0f, tween(durationMillis = 260))
@@ -666,6 +708,7 @@ private fun QwertyGridOnly(
                   accentOptions != null -> {
                     val picked = accentOptions?.getOrNull(accentSelectedIndex)
                     if (picked != null) {
+                      onKeyFeedback(KeyClickKind.STANDARD, true, false)
                       controller.onCharacterTap(picked, currentSettings)
                     }
                   }
@@ -677,11 +720,11 @@ private fun QwertyGridOnly(
                         ?: startKey
                     when (releaseKey) {
                       KEY_SHIFT -> {
-                        onHaptic()
+                        onKeyFeedback(KeyClickKind.MODIFIER, true, false)
                         controller.onShiftTapped()
                       }
                       KEY_BACKSPACE -> {
-                        onHaptic()
+                        onKeyFeedback(KeyClickKind.MODIFIER, true, false)
                         controller.onBackspaceTap(currentSettings)
                       }
                       else -> {
@@ -786,7 +829,7 @@ private fun QwertyGridOnly(
                 isSpecial = false,
                 isPressed = pressedKeyId == digit,
                 theme = theme,
-                fontSizeSp = if (numRowHeight < 32.dp) 15f else 18f,
+                fontSizeSp = (if (numRowHeight < 32.dp) 15f else 18f) * charScale.coerceIn(0.75f, 1.35f),
                 transparency = transparency,
                 modifier = Modifier
                   .weight(1f)
@@ -964,7 +1007,7 @@ private fun QwertyGridOnly(
           theme = theme,
           animation = settings.keyPopupAnimation,
           containerWidthPx = gridWidthPx,
-          fontSizeSp = if (language == KeyboardLanguage.ARABIC) 32f else 30f,
+          fontSizeSp = (if (language == KeyboardLanguage.ARABIC) 32f else 30f) * charScale.coerceIn(0.8f, 1.18f),
         )
       }
     }
@@ -979,6 +1022,7 @@ private fun QwertyGridOnly(
           keyRect = altRect,
           theme = theme,
           containerWidthPx = gridWidthPx,
+          charScale = charScale,
         )
       }
     }
@@ -995,8 +1039,9 @@ private fun SymbolsGridOnly(
   keyHeight: Dp,
   rowGap: Dp,
   transparency: Float,
+  charScale: Float,
   cancelToken: Int,
-  onHaptic: () -> Unit,
+  onKeyFeedback: (KeyClickKind, Boolean, Boolean) -> Unit,
 ) {
   val density = LocalDensity.current
   val scope = rememberCoroutineScope()
@@ -1056,7 +1101,9 @@ private fun SymbolsGridOnly(
           popupKeyId = if (isCharKey) startKey else null
           symAlternates = null
           symAltRect = null
-          onHaptic()
+          if (isCharKey) {
+            onKeyFeedback(KeyClickKind.STANDARD, true, false)
+          }
 
           var longPressTriggered = false
           var longJob: Job? = null
@@ -1067,7 +1114,7 @@ private fun SymbolsGridOnly(
                   delay(380L)
                   longPressTriggered = true
                   while (isActive && controller.isInputActive) {
-                    onHaptic()
+                    onKeyFeedback(KeyClickKind.MODIFIER, true, true)
                     controller.onBackspaceTap(currentSettings)
                     delay(70L)
                   }
@@ -1084,7 +1131,7 @@ private fun SymbolsGridOnly(
                       symAltRect = bounds.rects[startKey]
                       symAltIndex = 0
                       popupKeyId = null
-                      onHaptic()
+                      onKeyFeedback(KeyClickKind.MODIFIER, false, false)
                     }
                   }
               }
@@ -1100,6 +1147,7 @@ private fun SymbolsGridOnly(
                   symAlternates != null -> {
                     val picked = symAlternates?.getOrNull(symAltIndex)
                     if (picked != null) {
+                      onKeyFeedback(KeyClickKind.STANDARD, true, false)
                       controller.onCharacterTap(picked, currentSettings)
                     }
                   }
@@ -1110,13 +1158,13 @@ private fun SymbolsGridOnly(
                         ?: startKey
                     when (target) {
                       KEY_SYM_MODE -> {
-                        onHaptic()
+                        onKeyFeedback(KeyClickKind.MODIFIER, true, false)
                         controller.setLayer(
                           if (currentIsExtended) KeyboardLayer.SYMBOLS_123 else KeyboardLayer.SYMBOLS_EXT
                         )
                       }
                       KEY_BACKSPACE -> {
-                        onHaptic()
+                        onKeyFeedback(KeyClickKind.MODIFIER, true, false)
                         controller.onBackspaceTap(currentSettings)
                       }
                       else -> {
@@ -1163,6 +1211,7 @@ private fun SymbolsGridOnly(
         theme = theme,
         keyHeight = keyHeight,
         transparency = transparency,
+        charScale = charScale,
         bounds = bounds,
         trackHit = { ch -> Modifier.trackSymHit(ch) },
       )
@@ -1173,6 +1222,7 @@ private fun SymbolsGridOnly(
         theme = theme,
         keyHeight = keyHeight,
         transparency = transparency,
+        charScale = charScale,
         bounds = bounds,
         trackHit = { ch -> Modifier.trackSymHit(ch) },
       )
@@ -1195,7 +1245,7 @@ private fun SymbolsGridOnly(
             isSpecial = true,
             isPressed = pressedKeyId == KEY_SYM_MODE,
             theme = theme,
-            fontSizeSp = 14f,
+            fontSizeSp = 14f * (1f + (charScale - 1f) * 0.45f).coerceIn(0.85f, 1.15f),
             transparency = transparency,
             modifier = Modifier
               .weight(1.3f)
@@ -1213,7 +1263,7 @@ private fun SymbolsGridOnly(
               isSpecial = false,
               isPressed = pressedKeyId == ch,
               theme = theme,
-              fontSizeSp = if (keyHeight < 38.dp) 18f else 21f,
+              fontSizeSp = (if (keyHeight < 38.dp) 18f else 21f) * charScale.coerceIn(0.75f, 1.35f),
               transparency = transparency,
               modifier = Modifier
                 .weight(1f)
@@ -1259,7 +1309,7 @@ private fun SymbolsGridOnly(
           theme = theme,
           animation = settings.keyPopupAnimation,
           containerWidthPx = gridWidthPx,
-          fontSizeSp = if (activePopup.length > 1) 18f else 28f,
+          fontSizeSp = (if (activePopup.length > 1) 18f else 28f) * charScale.coerceIn(0.8f, 1.18f),
         )
       }
     }
@@ -1274,6 +1324,7 @@ private fun SymbolsGridOnly(
           keyRect = altRect,
           theme = theme,
           containerWidthPx = gridWidthPx,
+          charScale = charScale,
         )
       }
     }
@@ -1288,6 +1339,7 @@ private fun SymbolVisualRow(
   theme: KeyboardThemeSpec,
   keyHeight: Dp,
   transparency: Float,
+  charScale: Float,
   bounds: KeyBoundsTracker,
   trackHit: (String) -> Modifier,
 ) {
@@ -1305,7 +1357,7 @@ private fun SymbolVisualRow(
           isSpecial = false,
           isPressed = pressedKeyId == ch,
           theme = theme,
-          fontSizeSp = if (ch.length > 1) 12.5f else if (keyHeight < 38.dp) 17f else 20f,
+          fontSizeSp = (if (ch.length > 1) 12.5f else if (keyHeight < 38.dp) 17f else 20f) * charScale.coerceIn(0.75f, 1.35f),
           transparency = transparency,
           modifier = Modifier
             .weight(1f)
@@ -1328,9 +1380,11 @@ private fun BottomControlRow(
   showPunctuation: Boolean,
   spaceSwipeAction: SpaceSwipeAction,
   spaceCursorHoldDelayMs: Int,
+  minimalSpaceBar: Boolean,
   globeKeyAction: GlobeKeyAction,
   keyHeight: Dp,
   transparency: Float,
+  charScale: Float,
   cancelToken: Int,
   onLeftSwitch: () -> Unit,
   onPunctuationTap: (String) -> Unit,
@@ -1521,13 +1575,14 @@ private fun BottomControlRow(
       },
     horizontalArrangement = Arrangement.spacedBy(5.dp),
   ) {
+    val modScale = (1f + (charScale - 1f) * 0.45f).coerceIn(0.85f, 1.15f)
     TrackKeyBoundsEffect(CTRL_LEFT_SWITCH, bounds)
     AppleKeycap(
       label = leftLabel,
       isSpecial = true,
       isPressed = pressedCtrl == CTRL_LEFT_SWITCH,
       theme = theme,
-      fontSizeSp = 14f,
+      fontSizeSp = 14f * modScale,
       transparency = transparency,
       modifier = Modifier
         .weight(1.3f)
@@ -1544,7 +1599,7 @@ private fun BottomControlRow(
           isSpecial = true,
           isPressed = pressedCtrl == CTRL_COMMA,
           theme = theme,
-          fontSizeSp = if (keyHeight < 38.dp) 18f else 21f,
+          fontSizeSp = (if (keyHeight < 38.dp) 18f else 21f) * charScale.coerceIn(0.75f, 1.35f),
           transparency = transparency,
           modifier = Modifier
             .weight(0.9f)
@@ -1601,6 +1656,7 @@ private fun BottomControlRow(
       }
     }
 
+    val useMinimalSpace = minimalSpaceBar && enabledLanguageCount > 1
     val spaceLabel =
       when {
         spaceSwipeAction == SpaceSwipeAction.SWITCH_LANGUAGE && enabledLanguageCount > 1 ->
@@ -1629,13 +1685,33 @@ private fun BottomControlRow(
         .trackCtrl(CTRL_SPACE)
         .testTag("key_space"),
     ) {
-      Text(
-        text = spaceLabel,
-        color = Color(theme.keyTextColor).copy(alpha = 0.58f),
-        fontFamily = InterFamily,
-        fontWeight = FontWeight.Normal,
-        fontSize = if (keyHeight < 38.dp) 11.5.sp else 13.sp,
-      )
+      if (useMinimalSpace) {
+        Box(
+          modifier = Modifier
+            .fillMaxSize()
+            .padding(end = 8.dp, bottom = 4.dp),
+        ) {
+          Text(
+            text = language.shortBadge,
+            color = Color(theme.keyTextColor).copy(alpha = 0.56f),
+            fontFamily = LocalKeyboardFontFamily.current,
+            fontWeight = FontWeight.Medium,
+            fontSize = if (keyHeight < 38.dp) 10.sp else 11.sp,
+            lineHeight = 12.sp,
+            modifier = Modifier
+              .align(Alignment.BottomEnd)
+              .testTag("space_minimal_lang_badge"),
+          )
+        }
+      } else {
+        Text(
+          text = spaceLabel,
+          color = Color(theme.keyTextColor).copy(alpha = 0.58f),
+          fontFamily = LocalKeyboardFontFamily.current,
+          fontWeight = FontWeight.Normal,
+          fontSize = if (keyHeight < 38.dp) 11.5.sp else 13.sp,
+        )
+      }
     }
 
     if (showPunctuation) {
@@ -1646,7 +1722,7 @@ private fun BottomControlRow(
           isSpecial = true,
           isPressed = pressedCtrl == CTRL_PERIOD,
           theme = theme,
-          fontSizeSp = if (keyHeight < 38.dp) 18f else 21f,
+          fontSizeSp = (if (keyHeight < 38.dp) 18f else 21f) * charScale.coerceIn(0.75f, 1.35f),
           transparency = transparency,
           modifier = Modifier
             .weight(0.9f)

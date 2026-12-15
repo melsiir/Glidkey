@@ -2,6 +2,8 @@ package com.example.studio
 
 import android.os.Build
 import android.view.WindowManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -40,16 +42,20 @@ import androidx.compose.material.icons.outlined.Gesture
 import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.SwapHoriz
+import androidx.compose.material.icons.outlined.TextFields
 import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.UploadFile
 import androidx.compose.material.icons.outlined.Wallpaper
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -73,14 +79,19 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.keyboard.audio.KeyClickKind
+import com.example.keyboard.audio.KeyClickSoundPlayer
 import com.example.keyboard.engine.KeyboardLanguage
 import com.example.keyboard.theme.GlobeKeyAction
 import com.example.keyboard.theme.KeyPopupAnimation
+import com.example.keyboard.theme.KeyboardFontManager
+import com.example.keyboard.theme.KeyboardFontOption
 import com.example.keyboard.theme.KeyboardSettings
 import com.example.keyboard.theme.KeyboardThemePresets
 import com.example.keyboard.theme.KeyboardThemeSpec
@@ -88,9 +99,10 @@ import com.example.keyboard.theme.SpaceSwipeAction
 import com.example.keyboard.theme.ThemeAppearanceMode
 import com.example.keyboard.theme.TrailStyle
 import com.example.keyboard.theme.rememberDynamicKeyboardPalette
+import com.example.keyboard.theme.rememberKeyboardFontFamily
 import com.example.keyboard.theme.rememberResolvedKeyboardTheme
 import com.example.keyboard.ui.AppleReturnIcon
-import com.example.ui.theme.InterFamily
+import com.example.keyboard.ui.LocalKeyboardFontFamily
 import kotlin.math.roundToInt
 
 private val BACKGROUND_SWATCHES = listOf(
@@ -183,11 +195,14 @@ fun ThemesScreen(
 
       // Live Miniature Keyboard Preview Banner
       item {
+        val fontFamily = rememberKeyboardFontFamily(settings)
         LiveThemePreviewCard(
           theme = activeTheme,
           trailStyle = settings.gestureTrailStyle,
           transparency = settings.keyboardTransparency,
           frostedBlurEnabled = settings.frostedBlurEnabled,
+          fontFamily = fontFamily,
+          charScale = settings.characterSizeScale,
         )
       }
 
@@ -373,6 +388,8 @@ private fun LiveThemePreviewCard(
   trailStyle: TrailStyle,
   transparency: Float,
   frostedBlurEnabled: Boolean,
+  fontFamily: FontFamily,
+  charScale: Float,
 ) {
   val progress by rememberInfiniteTransition(label = "preview_swipe").animateFloat(
     initialValue = 0.1f,
@@ -384,7 +401,10 @@ private fun LiveThemePreviewCard(
   val trayAlpha = (1f - transparency * 0.84f).coerceIn(0.18f, 1f)
   val keyAlpha = (1f - transparency * 0.34f).coerceIn(0.64f, 1f)
 
-  CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+  CompositionLocalProvider(
+    LocalLayoutDirection provides LayoutDirection.Ltr,
+    LocalKeyboardFontFamily provides fontFamily,
+  ) {
     Surface(
       shape = RoundedCornerShape(22.dp),
       tonalElevation = 2.dp,
@@ -473,7 +493,7 @@ private fun LiveThemePreviewCard(
               horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
               listOf("Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P").forEach { k ->
-                MiniKeycap(k, false, theme, keyAlpha, Modifier.weight(1f))
+                MiniKeycap(k, false, theme, keyAlpha, charScale, Modifier.weight(1f))
               }
             }
             Row(
@@ -483,15 +503,15 @@ private fun LiveThemePreviewCard(
               horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
               listOf("A", "S", "D", "F", "G", "H", "J", "K", "L").forEach { k ->
-                MiniKeycap(k, false, theme, keyAlpha, Modifier.weight(1f))
+                MiniKeycap(k, false, theme, keyAlpha, charScale, Modifier.weight(1f))
               }
             }
             Row(
               modifier = Modifier.fillMaxWidth(),
               horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {
-              MiniKeycap("123", true, theme, keyAlpha, Modifier.weight(1.3f))
-              MiniKeycap("space", false, theme, keyAlpha, Modifier.weight(4f))
+              MiniKeycap("123", true, theme, keyAlpha, charScale, Modifier.weight(1.3f))
+              MiniKeycap("space", false, theme, keyAlpha, charScale, Modifier.weight(4f))
               Box(
                 modifier = Modifier
                   .weight(1.6f)
@@ -554,9 +574,13 @@ private fun MiniKeycap(
   isSpecial: Boolean,
   theme: KeyboardThemeSpec,
   keyAlpha: Float,
+  charScale: Float = 1f,
   modifier: Modifier = Modifier,
 ) {
   val shape = RoundedCornerShape(theme.keyCornerRadiusDp.dp)
+  val scaledSize =
+    if (label.length > 1) 10f * (1f + (charScale - 1f) * 0.3f).coerceIn(0.85f, 1.12f)
+    else 13f * charScale.coerceIn(0.75f, 1.28f)
   Box(
     modifier = modifier
       .height(30.dp)
@@ -571,9 +595,11 @@ private fun MiniKeycap(
     Text(
       text = label,
       color = Color(if (isSpecial) theme.specialKeyTextColor else theme.keyTextColor),
-      fontFamily = InterFamily,
-      fontSize = if (label.length > 1) 10.sp else 13.sp,
+      fontFamily = LocalKeyboardFontFamily.current,
+      fontSize = scaledSize.sp,
       fontWeight = FontWeight.Normal,
+      maxLines = 1,
+      softWrap = false,
     )
   }
 }
@@ -1194,6 +1220,24 @@ fun SettingsScreen(
                 )
               }
             }
+
+            AnimatedVisibility(
+              visible = settings.enabledLanguageCodes.size > 1
+            ) {
+              Column {
+                HorizontalDivider(
+                  color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f),
+                  modifier = Modifier.padding(vertical = 6.dp),
+                )
+                ToggleRow(
+                  title = "Minimal Space Bar",
+                  subtitle = "Show compact language letter (en, ع) in the bottom-right corner",
+                  checked = settings.minimalSpaceBar,
+                  onCheckedChange = { viewModel.setMinimalSpaceBar(it) },
+                  testTag = "toggle_minimal_space_bar",
+                )
+              }
+            }
           }
         }
       }
@@ -1251,9 +1295,67 @@ fun SettingsScreen(
         }
       }
 
-      // Key Pop-ups & Feel
+      // Key Pop-ups, Sound & Haptics
       item {
-        SettingsCard(title = "Key Pop-Ups & Haptics", icon = Icons.Outlined.AutoAwesome) {
+        val context = LocalContext.current
+        val soundPlayer = remember(context) { KeyClickSoundPlayer.getInstance(context) }
+
+        SettingsCard(title = "Sound, Haptics & Pop-Ups", icon = Icons.Outlined.AutoAwesome) {
+          ToggleRow(
+            title = "iOS Key Click Sound",
+            subtitle = "Soft, low-noise tactile tap (respects Silent mode)",
+            checked = settings.soundFeedbackEnabled,
+            onCheckedChange = { enabled ->
+              viewModel.setSoundFeedbackEnabled(enabled)
+              if (enabled) {
+                soundPlayer.play(KeyClickKind.STANDARD, settings.soundFeedbackVolume)
+              }
+            },
+            testTag = "toggle_sound_feedback",
+          )
+
+          AnimatedVisibility(visible = settings.soundFeedbackEnabled) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+              HorizontalDivider(
+                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f),
+                modifier = Modifier.padding(vertical = 4.dp),
+              )
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+              ) {
+                Text("Click Volume", style = MaterialTheme.typography.bodyMedium)
+                Text(
+                  text = "${(settings.soundFeedbackVolume * 100f).roundToInt()}%",
+                  style = MaterialTheme.typography.labelLarge,
+                  color = MaterialTheme.colorScheme.primary,
+                )
+              }
+              Slider(
+                value = settings.soundFeedbackVolume.coerceIn(0.10f, 1.0f),
+                onValueChange = { viewModel.setSoundFeedbackVolume(it) },
+                onValueChangeFinished = {
+                  soundPlayer.play(KeyClickKind.STANDARD, settings.soundFeedbackVolume)
+                },
+                valueRange = 0.10f..1.0f,
+                modifier = Modifier.testTag("slider_sound_volume"),
+              )
+            }
+          }
+
+          HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+
+          ToggleRow(
+            title = "Haptic Key Feedback",
+            subtitle = "Subtle tactile click on taps and swipes",
+            checked = settings.hapticFeedbackEnabled,
+            onCheckedChange = { viewModel.setHapticFeedback(it) },
+            testTag = "toggle_haptic",
+          )
+
+          HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+
           ToggleRow(
             title = "Key Pop-Up Bubble",
             subtitle = "Magnify character above key when tapping",
@@ -1288,17 +1390,17 @@ fun SettingsScreen(
               }
             }
           }
-
-          HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
-
-          ToggleRow(
-            title = "Haptic Key Feedback",
-            subtitle = "Subtle tactile click on taps and swipes",
-            checked = settings.hapticFeedbackEnabled,
-            onCheckedChange = { viewModel.setHapticFeedback(it) },
-            testTag = "toggle_haptic",
-          )
         }
+      }
+
+      // Font & Character Size
+      item {
+        FontAndCharacterSizeCard(
+          settings = settings,
+          onScaleChange = { viewModel.setCharacterSizeScale(it) },
+          onSelectFont = { viewModel.setKeyboardFontId(it) },
+          onImportCustomFont = { uri, onResult -> viewModel.importCustomFont(uri, onResult) },
+        )
       }
 
       // Layout & Smart Assist
@@ -1335,6 +1437,37 @@ fun SettingsScreen(
             onCheckedChange = { viewModel.setDoubleSpacePeriod(it) },
             testTag = "toggle_double_space",
           )
+          HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+          Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Text("Side Edge Margin", style = MaterialTheme.typography.bodyLarge)
+              Text(
+                text =
+                  if (settings.sideMarginDp <= 0.5f) "Off (0 dp)"
+                  else "${settings.sideMarginDp.roundToInt()} dp",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+              )
+            }
+            Slider(
+              value = settings.sideMarginDp.coerceIn(0f, 24f),
+              onValueChange = { raw ->
+                viewModel.setSideMarginDp(raw.roundToInt().toFloat().coerceIn(0f, 24f))
+              },
+              valueRange = 0f..24f,
+              steps = 23,
+              modifier = Modifier.testTag("slider_side_margin"),
+            )
+            Text(
+              text = "Add left & right inset so screen protectors or cases don't cover edge keys",
+              style = MaterialTheme.typography.labelMedium,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          }
         }
       }
 
@@ -1467,6 +1600,215 @@ private fun SettingsCard(
         Text(text = title, style = MaterialTheme.typography.titleMedium)
       }
       content()
+    }
+  }
+}
+
+@Composable
+private fun FontAndCharacterSizeCard(
+  settings: KeyboardSettings,
+  onScaleChange: (Float) -> Unit,
+  onSelectFont: (String) -> Unit,
+  onImportCustomFont: (android.net.Uri, (Result<String>) -> Unit) -> Unit,
+) {
+  val systemDark = isSystemInDarkTheme()
+  val activeTheme = rememberResolvedKeyboardTheme(settings = settings, isSystemDark = systemDark)
+  val activeFontFamily = rememberKeyboardFontFamily(settings)
+  var fontStatusMessage by remember { mutableStateOf<String?>(null) }
+  var fontStatusError by remember { mutableStateOf(false) }
+
+  val fontPickerLauncher =
+    rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+      if (uri != null) {
+        onImportCustomFont(uri) { result ->
+          result.onSuccess { name ->
+            fontStatusError = false
+            fontStatusMessage = "Loaded custom font: $name"
+          }.onFailure { err ->
+            fontStatusError = true
+            fontStatusMessage = err.message ?: "Could not load selected font file"
+          }
+        }
+      }
+    }
+
+  SettingsCard(title = "Font & Character Size", icon = Icons.Outlined.TextFields) {
+    // Live Character Size & Font Preview Strip
+    Row(
+      modifier = Modifier
+        .fillMaxWidth()
+        .clip(RoundedCornerShape(14.dp))
+        .background(Color(activeTheme.backgroundColor))
+        .padding(horizontal = 10.dp, vertical = 10.dp),
+      horizontalArrangement = Arrangement.spacedBy(6.dp),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      val sampleKeys = listOf("Q", "A", "ض", "ع", "123")
+      sampleKeys.forEach { sample ->
+        val isArabic = sample == "ض" || sample == "ع"
+        val isSpecial = sample == "123"
+        val baseSp =
+          when {
+            isSpecial -> 14f * (1f + (settings.characterSizeScale - 1f) * 0.45f).coerceIn(0.85f, 1.15f)
+            isArabic -> 24f * settings.characterSizeScale.coerceIn(0.75f, 1.35f)
+            else -> 22f * settings.characterSizeScale.coerceIn(0.75f, 1.35f)
+          }
+        Box(
+          modifier = Modifier
+            .weight(1f)
+            .height(44.dp)
+            .clip(RoundedCornerShape(activeTheme.keyCornerRadiusDp.dp))
+            .background(Color(if (isSpecial) activeTheme.specialKeyColor else activeTheme.keyColor)),
+          contentAlignment = Alignment.Center,
+        ) {
+          Text(
+            text = sample,
+            color = Color(if (isSpecial) activeTheme.specialKeyTextColor else activeTheme.keyTextColor),
+            fontFamily = activeFontFamily,
+            fontSize = baseSp.sp,
+            maxLines = 1,
+            softWrap = false,
+          )
+        }
+      }
+    }
+
+    // Character Size Slider
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Text("Character Size", style = MaterialTheme.typography.bodyLarge)
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+          val pct = (settings.characterSizeScale * 100f).roundToInt()
+          if (pct != 100) {
+            TextButton(
+              onClick = { onScaleChange(1.0f) },
+              contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+            ) {
+              Text("Reset", fontSize = 12.sp)
+            }
+          }
+          Text(
+            text = if (pct == 100) "Default (100%)" else "$pct%",
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary,
+          )
+        }
+      }
+      Slider(
+        value = settings.characterSizeScale.coerceIn(0.75f, 1.35f),
+        onValueChange = { raw ->
+          val snappedPct = ((raw * 100f) / 5f).roundToInt() * 5
+          onScaleChange((snappedPct / 100f).coerceIn(0.75f, 1.35f))
+        },
+        valueRange = 0.75f..1.35f,
+        steps = 11,
+        modifier = Modifier.testTag("slider_character_size"),
+      )
+      Text(
+        text = "Scale letters, numbers, symbols, and key pop-ups (75%–135%)",
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+    }
+
+    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+
+    // Keyboard Font Presets + Custom File Import
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+      Text("Keyboard Font", style = MaterialTheme.typography.labelLarge)
+      LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        items(KeyboardFontOption.entries) { option ->
+          val previewFamily = remember(option.id) {
+            KeyboardFontManager.resolveFontFamily(option.id, null)
+          }
+          FilterChip(
+            selected = settings.keyboardFontId == option.id,
+            onClick = { onSelectFont(option.id) },
+            label = {
+              Text(
+                text = option.label,
+                fontFamily = previewFamily,
+                fontSize = 13.sp,
+                maxLines = 1,
+              )
+            },
+            modifier = Modifier.testTag("font_chip_${option.id}"),
+          )
+        }
+        if (!settings.customFontPath.isNullOrBlank()) {
+          item {
+            val customPreview = remember(settings.customFontPath) {
+              KeyboardFontManager.resolveFontFamily(
+                KeyboardFontOption.CUSTOM_FILE_ID,
+                settings.customFontPath,
+              )
+            }
+            val shortName =
+              (settings.customFontName ?: "Custom Font")
+                .substringBeforeLast('.')
+                .take(18)
+            FilterChip(
+              selected = settings.keyboardFontId == KeyboardFontOption.CUSTOM_FILE_ID,
+              onClick = { onSelectFont(KeyboardFontOption.CUSTOM_FILE_ID) },
+              label = {
+                Text(
+                  text = shortName,
+                  fontFamily = customPreview,
+                  fontSize = 13.sp,
+                  maxLines = 1,
+                )
+              },
+              modifier = Modifier.testTag("font_chip_custom_file"),
+            )
+          }
+        }
+      }
+
+      OutlinedButton(
+        onClick = {
+          fontPickerLauncher.launch(
+            arrayOf(
+              "font/*",
+              "application/x-font-ttf",
+              "application/x-font-opentype",
+              "application/octet-stream",
+            )
+          )
+        },
+        modifier = Modifier
+          .fillMaxWidth()
+          .testTag("button_import_custom_font"),
+      ) {
+        Icon(
+          imageVector = Icons.Outlined.UploadFile,
+          contentDescription = null,
+          modifier = Modifier.size(18.dp),
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        Text("Import Custom Font (.ttf / .otf)")
+      }
+
+      val statusText =
+        fontStatusMessage
+          ?: if (settings.keyboardFontId == KeyboardFontOption.CUSTOM_FILE_ID && !settings.customFontName.isNullOrBlank()) {
+            "Active custom font: ${settings.customFontName}"
+          } else {
+            "Choose a built-in style or pick any .ttf / .otf font file from your device"
+          }
+      Text(
+        text = statusText,
+        style = MaterialTheme.typography.labelMedium,
+        color =
+          if (fontStatusError) MaterialTheme.colorScheme.error
+          else MaterialTheme.colorScheme.onSurfaceVariant,
+      )
     }
   }
 }

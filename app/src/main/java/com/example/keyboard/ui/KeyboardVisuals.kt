@@ -41,6 +41,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -68,6 +69,9 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -86,6 +90,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
+
+val LocalKeyboardFontFamily = staticCompositionLocalOf<FontFamily> { InterFamily }
 
 data class TrailSample(
   val offset: Offset,
@@ -237,28 +243,41 @@ fun AppleShiftIcon(
 @Composable
 fun AppleReturnIcon(
   tint: Color,
-  modifier: Modifier = Modifier.size(width = 20.dp, height = 14.dp),
+  modifier: Modifier = Modifier.size(width = 20.dp, height = 15.dp),
 ) {
   Canvas(modifier = modifier) {
     val w = size.width
     val h = size.height
-    val strokePx = 1.95.dp.toPx()
-    val shaftY = h * 0.60f
-    val tailX = w * 0.90f
+    val strokePx = 1.85.dp.toPx()
     val tailTopY = h * 0.16f
-    val cornerR = minOf(2.4.dp.toPx(), h * 0.22f)
-    val tipX = w * 0.10f
+    val shaftY = h * 0.60f
+    val hookStartX = w * 0.56f
+    val tailX = w * 0.88f
+    val tipX = w * 0.12f
+    val r = minOf(2.2.dp.toPx(), (shaftY - tailTopY) * 0.45f)
     val chevronW = w * 0.22f
-    val chevronH = h * 0.30f
+    val chevronH = h * 0.28f
 
     val returnPath =
       Path().apply {
-        moveTo(tailX, tailTopY)
-        lineTo(tailX, shaftY - cornerR)
+        moveTo(hookStartX, tailTopY)
+        lineTo(tailX - r, tailTopY)
         arcTo(
           rect = Rect(
-            left = tailX - 2f * cornerR,
-            top = shaftY - 2f * cornerR,
+            left = tailX - 2f * r,
+            top = tailTopY,
+            right = tailX,
+            bottom = tailTopY + 2f * r,
+          ),
+          startAngleDegrees = 270f,
+          sweepAngleDegrees = 90f,
+          forceMoveTo = false,
+        )
+        lineTo(tailX, shaftY - r)
+        arcTo(
+          rect = Rect(
+            left = tailX - 2f * r,
+            top = shaftY - 2f * r,
             right = tailX,
             bottom = shaftY,
           ),
@@ -300,7 +319,7 @@ fun DynamicEnterKeyContent(
       Text(
         text = "Go",
         color = tint,
-        fontFamily = InterFamily,
+        fontFamily = LocalKeyboardFontFamily.current,
         fontWeight = FontWeight.Medium,
         fontSize = 15.sp,
       )
@@ -317,7 +336,7 @@ fun DynamicEnterKeyContent(
       Text(
         text = "Next",
         color = tint,
-        fontFamily = InterFamily,
+        fontFamily = LocalKeyboardFontFamily.current,
         fontWeight = FontWeight.Medium,
         fontSize = 15.sp,
       )
@@ -326,7 +345,7 @@ fun DynamicEnterKeyContent(
       Text(
         text = "Done",
         color = tint,
-        fontFamily = InterFamily,
+        fontFamily = LocalKeyboardFontFamily.current,
         fontWeight = FontWeight.Medium,
         fontSize = 15.sp,
       )
@@ -518,10 +537,13 @@ fun KeyPopupBubble(
     Text(
       text = label,
       color = Color(theme.popupTextColor),
-      fontFamily = InterFamily,
+      fontFamily = LocalKeyboardFontFamily.current,
       fontWeight = FontWeight.Normal,
       fontSize = fontSizeSp.sp,
       letterSpacing = (-0.4).sp,
+      style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)),
+      maxLines = 1,
+      softWrap = false,
     )
   }
 }
@@ -533,6 +555,7 @@ fun AccentSelectorBar(
   keyRect: Rect,
   theme: KeyboardThemeSpec,
   containerWidthPx: Float,
+  charScale: Float = 1f,
 ) {
   val density = LocalDensity.current
   val cellWidthDp = 38.dp
@@ -572,9 +595,10 @@ fun AccentSelectorBar(
         Text(
           text = ch,
           color = if (active) Color.White else Color(theme.popupTextColor),
-          fontFamily = InterFamily,
+          fontFamily = LocalKeyboardFontFamily.current,
           fontWeight = FontWeight.Normal,
-          fontSize = 21.sp,
+          fontSize = (21f * charScale.coerceIn(0.8f, 1.2f)).sp,
+          style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)),
         )
       }
     }
@@ -657,7 +681,7 @@ fun SuggestionStrip(
           color =
             if (isCenter && liveSwipeWord != null) Color(theme.suggestionHighlightColor)
             else Color(theme.suggestionTextColor).copy(alpha = if (isCenter) 0.96f else 0.86f),
-          fontFamily = InterFamily,
+          fontFamily = LocalKeyboardFontFamily.current,
           fontWeight = if (isCenter) FontWeight.SemiBold else FontWeight.Normal,
           fontSize = 15.sp,
           maxLines = 1,
@@ -779,11 +803,14 @@ fun AppleKeycap(
         Text(
           text = label,
           color = textColor,
-          fontFamily = InterFamily,
+          fontFamily = LocalKeyboardFontFamily.current,
           fontWeight = if (isSpecial) FontWeight.Medium else FontWeight.Normal,
           fontSize = fontSizeSp.sp,
           letterSpacing = (-0.25).sp,
           maxLines = 1,
+          softWrap = false,
+          overflow = TextOverflow.Visible,
+          style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)),
         )
       }
     }
@@ -836,7 +863,7 @@ fun EmojiKeyboardLayer(
   isInputActive: () -> Boolean = { true },
   onEmojiClick: (String) -> Unit,
   onBackToAbc: () -> Unit,
-  onBackspace: () -> Unit,
+  onBackspace: (Boolean) -> Unit,
   modifier: Modifier = Modifier,
 ) {
   val density = LocalDensity.current
@@ -877,7 +904,7 @@ fun EmojiKeyboardLayer(
                   delay(380L)
                   longTriggered = true
                   while (isActive && currentIsInputActive()) {
-                    currentOnBackspace()
+                    currentOnBackspace(true)
                     delay(70L)
                   }
                 }
@@ -893,7 +920,7 @@ fun EmojiKeyboardLayer(
                   val target = bounds.findKeyAt(change.position, maxDistPx) ?: startHit
                   when {
                     target == EMOJI_BACK_ABC -> currentOnBack()
-                    target == EMOJI_BACKSPACE -> currentOnBackspace()
+                    target == EMOJI_BACKSPACE -> currentOnBackspace(false)
                     target.startsWith(EMOJI_CAT_PREFIX) -> {
                       val idx = target.removePrefix(EMOJI_CAT_PREFIX).toIntOrNull()
                       if (idx != null && idx in EMOJI_CATEGORIES.indices) {
@@ -944,7 +971,7 @@ fun EmojiKeyboardLayer(
           ) {
             Text(
               text = title,
-              fontFamily = InterFamily,
+              fontFamily = LocalKeyboardFontFamily.current,
               fontSize = if (compactHeight) 10.5.sp else 11.5.sp,
               fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
               maxLines = 1,
@@ -1075,10 +1102,11 @@ fun NumberPadLayer(
   keyHeight: Dp,
   rowGap: Dp,
   transparency: Float,
+  charScale: Float = 1f,
   cancelToken: Int = 0,
   isInputActive: () -> Boolean = { true },
   onCharacterTap: (String) -> Unit,
-  onBackspaceTap: () -> Unit,
+  onBackspaceTap: (Boolean) -> Unit,
   onActionTap: () -> Unit,
   onSwitchToAbc: () -> Unit,
 ) {
@@ -1123,7 +1151,7 @@ fun NumberPadLayer(
                     delay(380L)
                     longTriggered = true
                     while (isActive && currentIsInputActive()) {
-                      currentOnBackspace()
+                      currentOnBackspace(true)
                       delay(70L)
                     }
                   }
@@ -1150,7 +1178,7 @@ fun NumberPadLayer(
                 if (!longTriggered) {
                   val target = bounds.findKeyAt(change.position, maxDistPx) ?: startKey
                   when (target) {
-                    "__DEL__" -> currentOnBackspace()
+                    "__DEL__" -> currentOnBackspace(false)
                     "__ACTION__" -> currentOnAction()
                     else -> currentOnChar(target)
                   }
@@ -1243,12 +1271,13 @@ fun NumberPadLayer(
                     .onGloballyPositioned { bounds.updateChild(item, it) }
                     .testTag("numpad_$item"),
                 ) {
+                  val scaledNumSize = (if (isSideOp) 20f else 23f) * charScale.coerceIn(0.75f, 1.35f)
                   AppleKeycap(
                     label = item,
                     isSpecial = isSideOp,
                     isPressed = pressedKey == item,
                     theme = theme,
-                    fontSizeSp = if (isSideOp) 20f else 23f,
+                    fontSizeSp = scaledNumSize,
                     transparency = transparency,
                     modifier = Modifier.fillMaxSize(),
                   ) {
@@ -1256,18 +1285,19 @@ fun NumberPadLayer(
                       Text(
                         text = item,
                         color = Color(if (isSideOp) theme.specialKeyTextColor else theme.keyTextColor),
-                        fontFamily = InterFamily,
+                        fontFamily = LocalKeyboardFontFamily.current,
                         fontWeight = FontWeight.Normal,
-                        fontSize = if (isSideOp) 20.sp else 23.sp,
-                        lineHeight = 24.sp,
+                        fontSize = scaledNumSize.sp,
+                        lineHeight = (scaledNumSize * 1.05f).sp,
+                        style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)),
                       )
                       if (sub != null && keyHeight >= 40.dp) {
                         Text(
                           text = sub,
                           color = Color(theme.keyTextColor).copy(alpha = 0.55f),
-                          fontFamily = InterFamily,
+                          fontFamily = LocalKeyboardFontFamily.current,
                           fontWeight = FontWeight.Bold,
-                          fontSize = 9.sp,
+                          fontSize = (9f * (1f + (charScale - 1f) * 0.4f).coerceIn(0.85f, 1.15f)).sp,
                           letterSpacing = 0.6.sp,
                           lineHeight = 10.sp,
                         )

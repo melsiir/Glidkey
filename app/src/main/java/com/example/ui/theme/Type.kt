@@ -10,6 +10,10 @@ import com.example.R
 
 val PlusJakartaSansFamily = FontFamily(Font(R.font.plus_jakarta_sans, FontWeight.Normal))
 val InterFamily = FontFamily(Font(R.font.inter, FontWeight.Normal))
+val NunitoFamily = FontFamily(Font(R.font.nunito, FontWeight.Normal))
+val CairoFamily = FontFamily(Font(R.font.cairo, FontWeight.Normal))
+val JetBrainsMonoFamily = FontFamily(Font(R.font.jetbrains_mono, FontWeight.Normal))
+val PlayfairDisplayFamily = FontFamily(Font(R.font.playfair_display, FontWeight.Normal))
 
 val Typography =
   Typography(

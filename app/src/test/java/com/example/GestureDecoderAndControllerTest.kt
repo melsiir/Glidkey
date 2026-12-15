@@ -1,5 +1,6 @@
 package com.example
 
+import com.example.keyboard.audio.KeyClickWavSynth
 import com.example.keyboard.engine.GestureWordDecoder
 import com.example.keyboard.engine.GlideKeyController
 import com.example.keyboard.engine.ImeActionType
@@ -9,6 +10,7 @@ import com.example.keyboard.engine.KeyboardLanguage
 import com.example.keyboard.engine.KeyboardLayer
 import com.example.keyboard.engine.SandboxInputTarget
 import com.example.keyboard.engine.WordDictionary
+import com.example.keyboard.theme.KeyboardFontOption
 import com.example.keyboard.theme.KeyboardSettings
 import com.example.keyboard.theme.KeyboardThemePresets
 import com.example.keyboard.theme.SpaceSwipeAction
@@ -364,5 +366,45 @@ class GestureDecoderAndControllerTest {
       KeyboardThemePresets.materialYouFallbackDark.backgroundColor,
       KeyboardThemePresets.materialYouFallbackDark.suggestionBarBg,
     )
+  }
+
+  @Test
+  fun minimalSpaceBarAndLanguageBadgesMatchExpectedLetters() {
+    assertEquals("en", KeyboardLanguage.ENGLISH.shortBadge)
+    assertEquals("ع", KeyboardLanguage.ARABIC.shortBadge)
+    assertEquals("fr", KeyboardLanguage.FRENCH.shortBadge)
+    assertEquals("es", KeyboardLanguage.SPANISH.shortBadge)
+    assertEquals("de", KeyboardLanguage.GERMAN.shortBadge)
+
+    val defaults = KeyboardSettings()
+    assertFalse(defaults.minimalSpaceBar)
+    assertTrue(defaults.copy(minimalSpaceBar = true).minimalSpaceBar)
+    assertEquals(0f, defaults.sideMarginDp, 0.001f)
+    assertEquals(12f, defaults.copy(sideMarginDp = 12f).sideMarginDp, 0.001f)
+  }
+
+  @Test
+  fun soundClickSynthesisIsShortAndSoftAndTypographySettingsHaveExpectedDefaults() {
+    val std = KeyClickWavSynth.generateStandardClickPcm()
+    val mod = KeyClickWavSynth.generateModifierClickPcm()
+
+    // Short ~14-16ms buffers at 44.1kHz with soft capped peaks (non-noisy)
+    assertEquals((KeyClickWavSynth.SAMPLE_RATE * 14) / 1000, std.size)
+    assertEquals((KeyClickWavSynth.SAMPLE_RATE * 16) / 1000, mod.size)
+    val maxStd = std.maxOf { kotlin.math.abs(it.toInt()) }
+    val maxMod = mod.maxOf { kotlin.math.abs(it.toInt()) }
+    assertTrue("Peak amplitude should be softly capped (< 16000), was $maxStd", maxStd in 1500..16000)
+    assertTrue("Modifier peak should be softly capped (< 16000), was $maxMod", maxMod in 1500..16000)
+    // Tail should decay nearly to silence by end of buffer
+    assertTrue(kotlin.math.abs(std.last().toInt()) < 400)
+    assertTrue(kotlin.math.abs(mod.last().toInt()) < 500)
+
+    val defaults = KeyboardSettings()
+    assertFalse(defaults.soundFeedbackEnabled)
+    assertEquals(0.45f, defaults.soundFeedbackVolume, 0.001f)
+    assertEquals(1.0f, defaults.characterSizeScale, 0.001f)
+    assertEquals(KeyboardFontOption.IOS_CLEAN.id, defaults.keyboardFontId)
+    assertEquals(null, defaults.customFontPath)
+    assertEquals(null, defaults.customFontName)
   }
 }
