@@ -65,6 +65,7 @@ class KeyboardPreferencesRepository(private val context: Context) {
     val CUSTOM_FONT_NAME = stringPreferencesKey("custom_font_name")
     val KEY_PADDING_DP = floatPreferencesKey("key_padding_dp")
     val KEYBOARD_HEIGHT_SCALE = floatPreferencesKey("keyboard_height_scale")
+    val SMART_FROSTED_FALLBACK = booleanPreferencesKey("smart_frosted_fallback")
   }
 
   val settingsFlow: Flow<KeyboardSettings> =
@@ -128,6 +129,7 @@ class KeyboardPreferencesRepository(private val context: Context) {
         customFontName = prefs[Keys.CUSTOM_FONT_NAME],
         keyPaddingDp = (prefs[Keys.KEY_PADDING_DP] ?: 5f).coerceIn(2f, 10f),
         keyboardHeightScale = (prefs[Keys.KEYBOARD_HEIGHT_SCALE] ?: 1.0f).coerceIn(0.75f, 1.35f),
+        smartFrostedFallbackEnabled = prefs[Keys.SMART_FROSTED_FALLBACK] ?: true,
       )
     }
 
@@ -351,6 +353,12 @@ class KeyboardPreferencesRepository(private val context: Context) {
   suspend fun setKeyboardHeightScale(scale: Float) {
     context.glideKeyDataStore.edit {
       it[Keys.KEYBOARD_HEIGHT_SCALE] = scale.coerceIn(0.75f, 1.35f)
+    }
+  }
+
+  suspend fun setSmartFrostedFallback(enabled: Boolean) {
+    context.glideKeyDataStore.edit {
+      it[Keys.SMART_FROSTED_FALLBACK] = enabled
     }
   }
 }

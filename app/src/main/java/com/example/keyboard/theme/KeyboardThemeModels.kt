@@ -116,6 +116,7 @@ data class KeyboardSettings(
   val customFontName: String? = null,
   val keyPaddingDp: Float = 5f,
   val keyboardHeightScale: Float = 1.0f,
+  val smartFrostedFallbackEnabled: Boolean = true,
 ) {
   fun resolveEffectiveDark(systemDark: Boolean): Boolean {
     return when (appearanceMode) {

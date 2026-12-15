@@ -216,6 +216,7 @@ class GlideKeyImeService :
             controller = controller,
             settings = settings,
             isSystemDark = systemDark,
+            isHardwareBlurActive = systemBlurEnabled,
             onCycleLanguage = { delta -> cycleLanguage(settings, delta) },
             onGlobeLongPress = { switchKeyboard() },
             onSwitchSystemKeyboard = { switchKeyboard() },
@@ -337,17 +338,26 @@ class GlideKeyImeService :
     WindowCompat.getInsetsController(win, win.decorView).isAppearanceLightNavigationBars = !isDarkTheme
 
     val wantBlur = frostedBlurRequested && transparency > 0.01f
+    val useHardwareBlur = wantBlur && systemBlurAllowed
+    val useFrostedAcrylicFallback =
+      wantBlur && !systemBlurAllowed && latestSettings.smartFrostedFallbackEnabled
 
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
       val targetRadius =
-        if (wantBlur && systemBlurAllowed) {
+        if (useHardwareBlur) {
           (56f + transparency * 84f).roundToInt().coerceIn(56, 140)
         } else {
           0
         }
       win.clearFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
-      win.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-      win.setDimAmount(0f)
+      if (useFrostedAcrylicFallback) {
+        win.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+        val dim = (0.12f + transparency * 0.16f).coerceIn(0.12f, 0.25f)
+        win.setDimAmount(dim)
+      } else {
+        win.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+        win.setDimAmount(0f)
+      }
       val attached = win.decorView.isAttachedToWindow
       if (!attached || lastAppliedBlurRadius != targetRadius) {
         if (attached) {
@@ -359,6 +369,15 @@ class GlideKeyImeService :
         }
         win.setBackgroundBlurRadius(targetRadius)
         win.decorView.invalidate()
+      }
+    } else {
+      if (useFrostedAcrylicFallback) {
+        win.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+        val dim = (0.12f + transparency * 0.16f).coerceIn(0.12f, 0.25f)
+        win.setDimAmount(dim)
+      } else {
+        win.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+        win.setDimAmount(0f)
       }
     }
 

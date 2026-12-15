@@ -160,6 +160,10 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     }
   }
 
+  fun setSmartFrostedFallback(enabled: Boolean) {
+    viewModelScope.launch { repository.setSmartFrostedFallback(enabled) }
+  }
+
   fun setGestureTypingEnabled(enabled: Boolean) {
     viewModelScope.launch { repository.setGestureTypingEnabled(enabled) }
   }

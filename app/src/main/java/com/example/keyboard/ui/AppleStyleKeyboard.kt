@@ -5,6 +5,7 @@ import android.view.HapticFeedbackConstants
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
@@ -233,6 +234,7 @@ fun AppleStyleKeyboard(
   controller: GlideKeyController,
   settings: KeyboardSettings,
   isSystemDark: Boolean,
+  isHardwareBlurActive: Boolean = true,
   onCycleLanguage: ((Int) -> Unit)? = null,
   onGlobeLongPress: (() -> Unit)? = null,
   onSwitchSystemKeyboard: (() -> Unit)? = null,
@@ -249,7 +251,23 @@ fun AppleStyleKeyboard(
     controller.syncLanguage(activeLanguage, settings)
   }
 
-  val theme = rememberResolvedKeyboardTheme(settings = settings, isSystemDark = isSystemDark)
+  val transparency = settings.keyboardTransparency
+  val useAcrylicFallback =
+    settings.frostedBlurEnabled && settings.smartFrostedFallbackEnabled && !isHardwareBlurActive && transparency > 0.01f
+
+  val baseTheme = rememberResolvedKeyboardTheme(settings = settings, isSystemDark = isSystemDark)
+  val theme = if (useAcrylicFallback) {
+    baseTheme.copy(
+      showKeyBorder = true,
+      keyBorderColor =
+        if (baseTheme.showKeyBorder) baseTheme.keyBorderColor
+        else if (baseTheme.isDark) 0x33FFFFFF else 0x24000000,
+      showKeyShadow = true,
+    )
+  } else {
+    baseTheme
+  }
+
   val keyboardFontFamily = rememberKeyboardFontFamily(settings)
   val context = LocalContext.current
   val soundPlayer = remember(context) { KeyClickSoundPlayer.getInstance(context) }
@@ -272,8 +290,13 @@ fun AppleStyleKeyboard(
   val mainLayerHeight =
     keyHeight * 4 + rowGap * 3 + 6.dp + (if (settings.showSuggestionStrip) stripHeight else 4.dp)
 
-  val transparency = settings.keyboardTransparency
-  val trayAlpha = (1f - transparency * 0.90f).coerceIn(0.15f, 1f)
+  val trayAlpha =
+    if (useAcrylicFallback) {
+      // Optical frosted diffusion floor: retains subtle translucency without sharp text bleed-through
+      (1f - transparency * 0.28f).coerceIn(0.80f, 0.96f)
+    } else {
+      (1f - transparency * 0.90f).coerceIn(0.15f, 1f)
+    }
   val charScale = settings.characterSizeScale.coerceIn(0.75f, 1.35f)
 
   fun performTapFeedback(
@@ -310,6 +333,33 @@ fun AppleStyleKeyboard(
               Color(theme.backgroundSecondaryColor).copy(alpha = trayAlpha),
             )
           )
+        )
+        .then(
+          if (useAcrylicFallback) {
+            Modifier.drawWithContent {
+              drawContent()
+              // Subtle top frosted specular highlight line
+              drawLine(
+                color = Color.White.copy(alpha = if (theme.isDark) 0.14f else 0.32f),
+                start = Offset(0f, 0f),
+                end = Offset(size.width, 0f),
+                strokeWidth = 1.dp.toPx(),
+              )
+              // Soft top-to-bottom frosted specular sheen overlay
+              drawRect(
+                brush = Brush.verticalGradient(
+                  colors = listOf(
+                    Color.White.copy(alpha = if (theme.isDark) 0.06f else 0.16f),
+                    Color.Transparent,
+                  ),
+                  startY = 0f,
+                  endY = size.height * 0.45f,
+                )
+              )
+            }
+          } else {
+            Modifier
+          }
         )
         .then(bottomInsetsModifier)
         .padding(

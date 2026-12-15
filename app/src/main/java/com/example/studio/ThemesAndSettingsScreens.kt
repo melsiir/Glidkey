@@ -41,6 +41,7 @@ import androidx.compose.material.icons.outlined.ColorLens
 import androidx.compose.material.icons.outlined.Gesture
 import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.TextFields
 import androidx.compose.material.icons.outlined.Tune
@@ -253,8 +254,10 @@ fun ThemesScreen(
         FrostedBlurCard(
           transparency = settings.keyboardTransparency,
           frostedBlurEnabled = settings.frostedBlurEnabled,
+          smartFrostedFallbackEnabled = settings.smartFrostedFallbackEnabled,
           onTransparencyChange = { viewModel.setKeyboardTransparency(it) },
           onFrostedBlurChange = { viewModel.setFrostedBlurEnabled(it) },
+          onSmartFallbackChange = { viewModel.setSmartFrostedFallback(it) },
         )
       }
 
@@ -1545,8 +1548,10 @@ fun SettingsScreen(
         FrostedBlurCard(
           transparency = settings.keyboardTransparency,
           frostedBlurEnabled = settings.frostedBlurEnabled,
+          smartFrostedFallbackEnabled = settings.smartFrostedFallbackEnabled,
           onTransparencyChange = { viewModel.setKeyboardTransparency(it) },
           onFrostedBlurChange = { viewModel.setFrostedBlurEnabled(it) },
+          onSmartFallbackChange = { viewModel.setSmartFrostedFallback(it) },
         )
       }
 
@@ -1559,8 +1564,10 @@ fun SettingsScreen(
 private fun FrostedBlurCard(
   transparency: Float,
   frostedBlurEnabled: Boolean,
+  smartFrostedFallbackEnabled: Boolean = true,
   onTransparencyChange: (Float) -> Unit,
   onFrostedBlurChange: (Boolean) -> Unit,
+  onSmartFallbackChange: ((Boolean) -> Unit)? = null,
 ) {
   val context = LocalContext.current
   val wm = remember(context) {
@@ -1593,12 +1600,60 @@ private fun FrostedBlurCard(
       Build.VERSION.SDK_INT < Build.VERSION_CODES.S ->
         "Live background blur requires Android 12 or newer"
       !systemBlurEnabled ->
-        "System cross-window blur is disabled (check Battery Saver or Display settings)"
+        if (smartFrostedFallbackEnabled) {
+          "Cross-window blur restricted by OS — Frosted Acrylic Fallback active"
+        } else {
+          "Cross-window blur restricted by OS (clear transparency only)"
+        }
       else ->
         "Blur content behind the keyboard when transparency is enabled"
     }
 
   SettingsCard(title = "Frosted Glass & Blur", icon = Icons.Outlined.BlurOn) {
+    // Device hardware capability chip
+    Surface(
+      shape = RoundedCornerShape(12.dp),
+      color =
+        if (systemBlurEnabled) {
+          MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+        } else {
+          MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f)
+        },
+      modifier = Modifier.fillMaxWidth(),
+    ) {
+      Row(
+        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Icon(
+          imageVector =
+            if (systemBlurEnabled) Icons.Outlined.AutoAwesome else Icons.Outlined.Layers,
+          contentDescription = null,
+          tint =
+            if (systemBlurEnabled) MaterialTheme.colorScheme.primary
+            else MaterialTheme.colorScheme.secondary,
+          modifier = Modifier.size(20.dp),
+        )
+        Column {
+          Text(
+            text =
+              if (systemBlurEnabled) "Hardware Status: Native Blur Supported"
+              else "Device Mode: Frosted Acrylic Active",
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+          )
+          Text(
+            text =
+              if (systemBlurEnabled) "GPU supports live cross-window Gaussian blur"
+              else "Samsung OS restricts live cross-window blur — using optical acrylic diffusion & window scrim",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
+      }
+    }
+
     ToggleRow(
       title = "iOS Frosted Blur",
       subtitle = blurSubtitle,
@@ -1606,6 +1661,18 @@ private fun FrostedBlurCard(
       onCheckedChange = onFrostedBlurChange,
       testTag = "toggle_frosted_blur",
     )
+
+    if (onSmartFallbackChange != null) {
+      HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+
+      ToggleRow(
+        title = "Smart Acrylic Fallback",
+        subtitle = "Provides milky glass diffusion, window scrim, and key outlines on devices without hardware blur",
+        checked = smartFrostedFallbackEnabled,
+        onCheckedChange = onSmartFallbackChange,
+        testTag = "toggle_smart_frosted_fallback",
+      )
+    }
 
     HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
 
@@ -1631,7 +1698,9 @@ private fun FrostedBlurCard(
         text =
           when {
             transparency <= 0.01f -> "Solid iOS tray (0% transparency)"
-            frostedBlurEnabled -> "Translucent frosted glass effect active"
+            frostedBlurEnabled && systemBlurEnabled -> "Native cross-window Gaussian blur active"
+            frostedBlurEnabled && smartFrostedFallbackEnabled -> "Frosted Acrylic milky glass fallback active (anti-clash contrast)"
+            frostedBlurEnabled -> "Clear tinted transparency (blur restricted by device)"
             else -> "Clear tinted transparency (blur off)"
           },
         style = MaterialTheme.typography.labelMedium,

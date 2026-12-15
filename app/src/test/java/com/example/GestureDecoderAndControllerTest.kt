@@ -385,6 +385,8 @@ class GestureDecoderAndControllerTest {
     assertEquals(8f, defaults.copy(keyPaddingDp = 8f).keyPaddingDp, 0.001f)
     assertEquals(1.0f, defaults.keyboardHeightScale, 0.001f)
     assertEquals(1.2f, defaults.copy(keyboardHeightScale = 1.2f).keyboardHeightScale, 0.001f)
+    assertTrue(defaults.smartFrostedFallbackEnabled)
+    assertFalse(defaults.copy(smartFrostedFallbackEnabled = false).smartFrostedFallbackEnabled)
   }
 
   @Test
