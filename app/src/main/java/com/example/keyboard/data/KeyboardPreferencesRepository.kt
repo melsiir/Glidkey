@@ -9,9 +9,11 @@ import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.keyboard.theme.GlobeKeyAction
 import com.example.keyboard.theme.KeyPopupAnimation
 import com.example.keyboard.theme.KeyboardSettings
 import com.example.keyboard.theme.KeyboardThemePresets
+import com.example.keyboard.theme.SpaceSwipeAction
 import com.example.keyboard.theme.ThemeAppearanceMode
 import com.example.keyboard.theme.TrailStyle
 import kotlinx.coroutines.flow.Flow
@@ -47,6 +49,8 @@ class KeyboardPreferencesRepository(private val context: Context) {
     val SHOW_SUGGESTION_STRIP = booleanPreferencesKey("show_suggestion_strip")
     val KEYBOARD_TRANSPARENCY = floatPreferencesKey("keyboard_transparency")
     val FROSTED_BLUR_ENABLED = booleanPreferencesKey("frosted_blur_enabled")
+    val SPACE_SWIPE_ACTION = stringPreferencesKey("space_swipe_action")
+    val GLOBE_KEY_ACTION = stringPreferencesKey("globe_key_action")
   }
 
   val settingsFlow: Flow<KeyboardSettings> =
@@ -92,6 +96,12 @@ class KeyboardPreferencesRepository(private val context: Context) {
         showSuggestionStrip = prefs[Keys.SHOW_SUGGESTION_STRIP] ?: true,
         keyboardTransparency = (prefs[Keys.KEYBOARD_TRANSPARENCY] ?: 0f).coerceIn(0f, 0.7f),
         frostedBlurEnabled = prefs[Keys.FROSTED_BLUR_ENABLED] ?: true,
+        spaceSwipeAction =
+          prefs[Keys.SPACE_SWIPE_ACTION]?.let { runCatching { SpaceSwipeAction.valueOf(it) }.getOrNull() }
+            ?: SpaceSwipeAction.CURSOR_CONTROL,
+        globeKeyAction =
+          prefs[Keys.GLOBE_KEY_ACTION]?.let { runCatching { GlobeKeyAction.valueOf(it) }.getOrNull() }
+            ?: GlobeKeyAction.SWITCH_LANGUAGE,
       )
     }
 
@@ -111,22 +121,26 @@ class KeyboardPreferencesRepository(private val context: Context) {
       prefs[Keys.APPEARANCE_MODE] =
         if (nextDark) ThemeAppearanceMode.DARK.name else ThemeAppearanceMode.LIGHT.name
       val currentTheme = prefs[Keys.SELECTED_THEME_ID] ?: KeyboardThemePresets.IOS_LIGHT_ID
-      if (currentTheme == KeyboardThemePresets.CUSTOM_ID) {
-        prefs[Keys.CUSTOM_DARK_BASE] = nextDark
-        if (nextDark) {
-          prefs[Keys.CUSTOM_BG_COLOR] = 0xFF1C1C1EL
-          prefs[Keys.CUSTOM_KEY_COLOR] = 0xFF3A3A3CL
-          prefs[Keys.CUSTOM_SPECIAL_KEY_COLOR] = 0xFF2C2C2EL
-          prefs[Keys.CUSTOM_TEXT_COLOR] = 0xFFFFFFFFL
-        } else {
-          prefs[Keys.CUSTOM_BG_COLOR] = 0xFFE5EAF2L
-          prefs[Keys.CUSTOM_KEY_COLOR] = 0xFFFFFFFFL
-          prefs[Keys.CUSTOM_SPECIAL_KEY_COLOR] = 0xFFC5CEE0L
-          prefs[Keys.CUSTOM_TEXT_COLOR] = 0xFF111827L
+      when (currentTheme) {
+        KeyboardThemePresets.MATERIAL_YOU_ID -> Unit
+        KeyboardThemePresets.CUSTOM_ID -> {
+          prefs[Keys.CUSTOM_DARK_BASE] = nextDark
+          if (nextDark) {
+            prefs[Keys.CUSTOM_BG_COLOR] = 0xFF1C1C1EL
+            prefs[Keys.CUSTOM_KEY_COLOR] = 0xFF3A3A3CL
+            prefs[Keys.CUSTOM_SPECIAL_KEY_COLOR] = 0xFF2C2C2EL
+            prefs[Keys.CUSTOM_TEXT_COLOR] = 0xFFFFFFFFL
+          } else {
+            prefs[Keys.CUSTOM_BG_COLOR] = 0xFFE5EAF2L
+            prefs[Keys.CUSTOM_KEY_COLOR] = 0xFFFFFFFFL
+            prefs[Keys.CUSTOM_SPECIAL_KEY_COLOR] = 0xFFC5CEE0L
+            prefs[Keys.CUSTOM_TEXT_COLOR] = 0xFF111827L
+          }
         }
-      } else {
-        prefs[Keys.SELECTED_THEME_ID] =
-          if (nextDark) KeyboardThemePresets.IOS_DARK_ID else KeyboardThemePresets.IOS_LIGHT_ID
+        else -> {
+          prefs[Keys.SELECTED_THEME_ID] =
+            if (nextDark) KeyboardThemePresets.IOS_DARK_ID else KeyboardThemePresets.IOS_LIGHT_ID
+        }
       }
     }
   }
@@ -244,5 +258,13 @@ class KeyboardPreferencesRepository(private val context: Context) {
 
   suspend fun setFrostedBlurEnabled(enabled: Boolean) {
     context.glideKeyDataStore.edit { it[Keys.FROSTED_BLUR_ENABLED] = enabled }
+  }
+
+  suspend fun setSpaceSwipeAction(action: SpaceSwipeAction) {
+    context.glideKeyDataStore.edit { it[Keys.SPACE_SWIPE_ACTION] = action.name }
+  }
+
+  suspend fun setGlobeKeyAction(action: GlobeKeyAction) {
+    context.glideKeyDataStore.edit { it[Keys.GLOBE_KEY_ACTION] = action.name }
   }
 }

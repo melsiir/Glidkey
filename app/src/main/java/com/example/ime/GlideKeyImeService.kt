@@ -50,6 +50,8 @@ import com.example.keyboard.engine.ImeInputTarget
 import com.example.keyboard.engine.KeyboardLanguage
 import com.example.keyboard.engine.WordDictionary
 import com.example.keyboard.theme.KeyboardSettings
+import com.example.keyboard.theme.KeyboardThemePresets
+import com.example.keyboard.theme.rememberResolvedKeyboardTheme
 import com.example.keyboard.ui.AppleStyleKeyboard
 import com.example.ui.theme.GlideKeyStudioTheme
 import kotlinx.coroutines.CoroutineScope
@@ -137,8 +139,9 @@ class GlideKeyImeService :
         val settings by repository.settingsFlow.collectAsState(initial = KeyboardSettings())
         latestSettings = settings
         val systemDark = isSystemInDarkTheme()
-        val activeTheme = settings.resolveActiveTheme(systemDark)
+        val activeTheme = rememberResolvedKeyboardTheme(settings = settings, isSystemDark = systemDark)
         val effectiveDark = activeTheme.isDark
+        val useDynamicStudio = settings.selectedThemeId == KeyboardThemePresets.MATERIAL_YOU_ID
 
         var systemBlurEnabled by remember {
           mutableStateOf(
@@ -171,7 +174,7 @@ class GlideKeyImeService :
           )
         }
 
-        GlideKeyStudioTheme(darkTheme = effectiveDark) {
+        GlideKeyStudioTheme(darkTheme = effectiveDark, dynamicColor = useDynamicStudio) {
           val bottomAndSideInsets =
             Modifier.windowInsetsPadding(
               WindowInsets.navigationBars
@@ -184,8 +187,9 @@ class GlideKeyImeService :
             controller = controller,
             settings = settings,
             isSystemDark = systemDark,
-            onCycleLanguage = { cycleLanguage(settings) },
+            onCycleLanguage = { delta -> cycleLanguage(settings, delta) },
             onGlobeLongPress = { switchKeyboard() },
+            onSwitchSystemKeyboard = { switchKeyboard() },
             bottomInsetsModifier = bottomAndSideInsets,
           )
         }
@@ -228,7 +232,13 @@ class GlideKeyImeService :
 
   override fun onFinishInputView(finishingInput: Boolean) {
     super.onFinishInputView(finishingInput)
+    controller.onInputSessionEnded()
     lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
+  }
+
+  override fun onWindowHidden() {
+    super.onWindowHidden()
+    controller.onInputSessionEnded()
   }
 
   override fun onDestroy() {
@@ -290,14 +300,16 @@ class GlideKeyImeService :
     }
   }
 
-  private fun cycleLanguage(settings: KeyboardSettings) {
+  private fun cycleLanguage(settings: KeyboardSettings, delta: Int = 1) {
     val enabled = settings.enabledLanguageCodes.ifEmpty { listOf("en", "ar") }
     if (enabled.size <= 1) {
       switchKeyboard()
       return
     }
-    val idx = enabled.indexOf(settings.activeLanguageCode)
-    val nextCode = enabled[(idx + 1) % enabled.size]
+    val idx = enabled.indexOf(settings.activeLanguageCode).coerceAtLeast(0)
+    val step = if (delta >= 0) 1 else -1
+    val nextIdx = ((idx + step) % enabled.size + enabled.size) % enabled.size
+    val nextCode = enabled[nextIdx]
     serviceScope.launch { repository.setActiveLanguage(nextCode) }
   }
 

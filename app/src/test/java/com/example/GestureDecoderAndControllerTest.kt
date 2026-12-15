@@ -222,4 +222,75 @@ class GestureDecoderAndControllerTest {
     assertEquals("hellotest", target.state.value.text)
     assertEquals(5, target.state.value.selection)
   }
+
+  @Test
+  fun materialYouThemeResolvesDynamicPaletteAndFallbacks() {
+    val lightFallback =
+      KeyboardSettings(
+        selectedThemeId = KeyboardThemePresets.MATERIAL_YOU_ID,
+        appearanceMode = ThemeAppearanceMode.LIGHT,
+      ).resolveActiveTheme(systemDark = true, dynamicPalette = null)
+    assertEquals(KeyboardThemePresets.MATERIAL_YOU_ID, lightFallback.id)
+    assertFalse(lightFallback.isDark)
+
+    val darkFallback =
+      KeyboardSettings(
+        selectedThemeId = KeyboardThemePresets.MATERIAL_YOU_ID,
+        appearanceMode = ThemeAppearanceMode.DARK,
+      ).resolveActiveTheme(systemDark = false, dynamicPalette = null)
+    assertEquals(KeyboardThemePresets.MATERIAL_YOU_ID, darkFallback.id)
+    assertTrue(darkFallback.isDark)
+
+    val customPalette =
+      com.example.keyboard.theme.DynamicKeyboardPalette(
+        isDark = true,
+        primary = 0xFFD0BCFFL,
+        onPrimary = 0xFF381E72L,
+        primaryContainer = 0xFF4F378BL,
+        onPrimaryContainer = 0xFFEADDFFL,
+        secondaryContainer = 0xFF4A4458L,
+        onSecondaryContainer = 0xFFE8DEF8L,
+        surface = 0xFF141218L,
+        onSurface = 0xFFE6E0E9L,
+        surfaceVariant = 0xFF49454FL,
+        onSurfaceVariant = 0xFFCAC4D0L,
+        surfaceContainer = 0xFF211F26L,
+        surfaceContainerHigh = 0xFF2B2930L,
+      )
+    val resolvedDynamic =
+      KeyboardSettings(
+        selectedThemeId = KeyboardThemePresets.MATERIAL_YOU_ID,
+        appearanceMode = ThemeAppearanceMode.AUTO,
+      ).resolveActiveTheme(systemDark = false, dynamicPalette = customPalette)
+    assertEquals(KeyboardThemePresets.MATERIAL_YOU_ID, resolvedDynamic.id)
+    assertTrue(resolvedDynamic.isDark)
+    assertEquals(0xFFD0BCFFL, resolvedDynamic.accentColor)
+    assertEquals(0xFF381E72L, resolvedDynamic.onAccentColor)
+    assertEquals(0xFF4A4458L, resolvedDynamic.specialKeyColor)
+  }
+
+  @Test
+  fun controllerInputSessionEndedCancelsActiveRepeatsAndResetsGestureState() {
+    val enDict = loadDictionary("english_words.txt")
+    val target = SandboxInputTarget()
+    val controller = GlideKeyController(enDict, target)
+    val settings = KeyboardSettings()
+    val layout = KeyLayoutCoords.appleQwertyNormalized()
+
+    assertTrue(controller.isInputActive)
+    val initialToken = controller.gestureCancelToken.value
+
+    controller.onGestureComplete(simulateSwipePath("hello", layout), layout, settings)
+    assertTrue(controller.uiState.value.lastCommittedWasGesture)
+
+    controller.onInputSessionEnded()
+    assertFalse(controller.isInputActive)
+    assertEquals(initialToken + 1, controller.gestureCancelToken.value)
+    assertFalse(controller.uiState.value.lastCommittedWasGesture)
+    assertEquals(0, controller.uiState.value.lastGestureWordLength)
+
+    controller.configureForEditor(isNumeric = false, actionType = ImeActionType.DONE, settings = settings)
+    assertTrue(controller.isInputActive)
+    assertEquals(ImeActionType.DONE, controller.uiState.value.imeActionType)
+  }
 }

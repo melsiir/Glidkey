@@ -9,6 +9,17 @@ enum class ThemeAppearanceMode(val label: String) {
   DARK("Always Dark"),
 }
 
+enum class SpaceSwipeAction(val label: String, val subtitle: String) {
+  CURSOR_CONTROL("Cursor Control", "Slide on spacebar to move cursor"),
+  SWITCH_LANGUAGE("Switch Language", "Swipe spacebar left/right to switch language"),
+  SWITCH_KEYBOARD("Switch Keyboard", "Swipe spacebar to change system keyboard"),
+}
+
+enum class GlobeKeyAction(val label: String, val subtitle: String) {
+  SWITCH_LANGUAGE("Switch Language", "Tap globe to switch language (hold for picker)"),
+  SWITCH_KEYBOARD("Switch Keyboard", "Tap globe to switch system keyboard"),
+}
+
 enum class TrailStyle(val label: String, val subtitle: String) {
   CLASSIC_RIBBON("Silk Ribbon", "Smooth tapered Apple-style glide path"),
   NEON_GLOW("Neon Glow", "Luminous multi-pass glowing stroke"),
@@ -21,6 +32,22 @@ enum class KeyPopupAnimation(val label: String) {
   SUBTLE_SCALE("Subtle Fade"),
   NONE("Instant"),
 }
+
+data class DynamicKeyboardPalette(
+  val isDark: Boolean,
+  val primary: Long,
+  val onPrimary: Long,
+  val primaryContainer: Long,
+  val onPrimaryContainer: Long,
+  val secondaryContainer: Long,
+  val onSecondaryContainer: Long,
+  val surface: Long,
+  val onSurface: Long,
+  val surfaceVariant: Long,
+  val onSurfaceVariant: Long,
+  val surfaceContainer: Long,
+  val surfaceContainerHigh: Long,
+)
 
 data class KeyboardThemeSpec(
   val id: String,
@@ -37,6 +64,7 @@ data class KeyboardThemeSpec(
   val specialKeyPressedColor: Long,
   val specialKeyTextColor: Long,
   val accentColor: Long,
+  val onAccentColor: Long = 0xFFFFFFFFL,
   val suggestionBarBg: Long,
   val suggestionTextColor: Long,
   val suggestionHighlightColor: Long,
@@ -74,6 +102,8 @@ data class KeyboardSettings(
   val showSuggestionStrip: Boolean = true,
   val keyboardTransparency: Float = 0f,
   val frostedBlurEnabled: Boolean = true,
+  val spaceSwipeAction: SpaceSwipeAction = SpaceSwipeAction.CURSOR_CONTROL,
+  val globeKeyAction: GlobeKeyAction = GlobeKeyAction.SWITCH_LANGUAGE,
 ) {
   fun resolveEffectiveDark(systemDark: Boolean): Boolean {
     return when (appearanceMode) {
@@ -83,11 +113,28 @@ data class KeyboardSettings(
     }
   }
 
-  fun resolveActiveTheme(systemDark: Boolean): KeyboardThemeSpec {
+  fun resolveActiveTheme(
+    systemDark: Boolean,
+    dynamicPalette: DynamicKeyboardPalette? = null,
+  ): KeyboardThemeSpec {
+    val wantDark = resolveEffectiveDark(systemDark)
+    if (selectedThemeId == KeyboardThemePresets.MATERIAL_YOU_ID) {
+      val base =
+        if (dynamicPalette != null) {
+          KeyboardThemePresets.fromDynamicPalette(dynamicPalette)
+        } else {
+          if (wantDark) KeyboardThemePresets.materialYouFallbackDark
+          else KeyboardThemePresets.materialYouFallbackLight
+        }
+      return base.copy(
+        keyCornerRadiusDp = keyCornerRadiusDp,
+        showKeyShadow = showKeyShadows,
+        showKeyBorder = showKeyBorders,
+      )
+    }
     if (selectedThemeId == KeyboardThemePresets.CUSTOM_ID) {
       return buildCustomTheme()
     }
-    val wantDark = resolveEffectiveDark(systemDark)
     val effectiveId =
       when {
         appearanceMode == ThemeAppearanceMode.LIGHT && selectedThemeId == KeyboardThemePresets.IOS_DARK_ID ->
@@ -122,6 +169,7 @@ data class KeyboardSettings(
     val shadowCol = if (isDark) 0xFF050507 else blendArgb(customBackgroundColor, 0xFF000000, 0.35f)
     val suggestionBg = blendArgb(customBackgroundColor, if (isDark) 0xFF000000 else 0xFFFFFFFF, 0.05f)
     val suggestionText = if (bgLum < 0.45f) 0xFFF3F4F6 else 0xFF1F2937
+    val accentLum = Color(customAccentColor).luminance()
 
     return KeyboardThemeSpec(
       id = KeyboardThemePresets.CUSTOM_ID,
@@ -138,6 +186,7 @@ data class KeyboardSettings(
       specialKeyPressedColor = pressedSpecial,
       specialKeyTextColor = if (Color(customSpecialKeyColor).luminance() < 0.45f) 0xFFF9FAFB else 0xFF111827,
       accentColor = customAccentColor,
+      onAccentColor = if (accentLum > 0.55f) 0xFF111827 else 0xFFFFFFFF,
       suggestionBarBg = suggestionBg,
       suggestionTextColor = suggestionText,
       suggestionHighlightColor = customAccentColor,
@@ -168,11 +217,109 @@ data class KeyboardSettings(
 object KeyboardThemePresets {
   const val IOS_LIGHT_ID = "ios_light"
   const val IOS_DARK_ID = "ios_dark"
+  const val MATERIAL_YOU_ID = "material_you"
   const val MIDNIGHT_OLED_ID = "midnight_oled"
   const val MATCHA_SAGE_ID = "matcha_sage"
   const val SUNSET_CORAL_ID = "sunset_coral"
   const val CYBER_MINT_ID = "cyber_mint"
   const val CUSTOM_ID = "custom"
+
+  fun fromDynamicPalette(palette: DynamicKeyboardPalette): KeyboardThemeSpec {
+    val isDark = palette.isDark
+    val bgPrimary = mixColorLong(palette.surfaceContainer, palette.surfaceVariant, 0.45f)
+    val bgSecondary = mixColorLong(bgPrimary, if (isDark) 0xFF000000L else palette.primaryContainer, if (isDark) 0.14f else 0.12f)
+    val keyBg = if (isDark) palette.surfaceContainerHigh else palette.surface
+    val keyPressed = mixColorLong(keyBg, palette.primary, 0.18f)
+    val specialBg = palette.secondaryContainer
+    val specialPressed = mixColorLong(specialBg, palette.primary, 0.22f)
+    val shadowCol = if (isDark) 0xFF050507L else mixColorLong(palette.surfaceVariant, 0xFF000000L, 0.34f)
+    val suggestionBg = mixColorLong(bgPrimary, palette.surface, 0.2f)
+    val popupBg = if (isDark) palette.surfaceContainerHigh else palette.surface
+
+    return KeyboardThemeSpec(
+      id = MATERIAL_YOU_ID,
+      name = "Material You (Dynamic)",
+      subtitle = "Adapts to your Android wallpaper & system theme",
+      isDark = isDark,
+      backgroundColor = bgPrimary,
+      backgroundSecondaryColor = bgSecondary,
+      keyColor = keyBg,
+      keyPressedColor = keyPressed,
+      keyTextColor = palette.onSurface,
+      keyShadowColor = shadowCol,
+      specialKeyColor = specialBg,
+      specialKeyPressedColor = specialPressed,
+      specialKeyTextColor = palette.onSecondaryContainer,
+      accentColor = palette.primary,
+      onAccentColor = palette.onPrimary,
+      suggestionBarBg = suggestionBg,
+      suggestionTextColor = palette.onSurface,
+      suggestionHighlightColor = palette.primary,
+      popupBgColor = popupBg,
+      popupTextColor = palette.onSurface,
+      keyBorderColor = if (isDark) 0x22FFFFFFL else 0x1A000000L,
+    )
+  }
+
+  val materialYouFallbackLight =
+    KeyboardThemeSpec(
+      id = MATERIAL_YOU_ID,
+      name = "Material You (Dynamic)",
+      subtitle = "Adapts to your Android wallpaper & system theme",
+      isDark = false,
+      backgroundColor = 0xFFE8EDF5,
+      backgroundSecondaryColor = 0xFFDCE4F2,
+      keyColor = 0xFFFCFDFE,
+      keyPressedColor = 0xFFDCE6FA,
+      keyTextColor = 0xFF191C20,
+      keyShadowColor = 0xFF98A3B5,
+      specialKeyColor = 0xFFD5E3FF,
+      specialKeyPressedColor = 0xFFB8CEFB,
+      specialKeyTextColor = 0xFF0D1D3A,
+      accentColor = 0xFF285EA7,
+      onAccentColor = 0xFFFFFFFF,
+      suggestionBarBg = 0xFFEDF1F8,
+      suggestionTextColor = 0xFF191C20,
+      suggestionHighlightColor = 0xFF285EA7,
+      popupBgColor = 0xFFFCFDFE,
+      popupTextColor = 0xFF191C20,
+    )
+
+  val materialYouFallbackDark =
+    KeyboardThemeSpec(
+      id = MATERIAL_YOU_ID,
+      name = "Material You (Dynamic)",
+      subtitle = "Adapts to your Android wallpaper & system theme",
+      isDark = true,
+      backgroundColor = 0xFF181C22,
+      backgroundSecondaryColor = 0xFF12151A,
+      keyColor = 0xFF2B313B,
+      keyPressedColor = 0xFF3E4959,
+      keyTextColor = 0xFFE2E5EC,
+      keyShadowColor = 0xFF06080B,
+      specialKeyColor = 0xFF364458,
+      specialKeyPressedColor = 0xFF475A74,
+      specialKeyTextColor = 0xFFD6E4FF,
+      accentColor = 0xFFA6C8FF,
+      onAccentColor = 0xFF062E6F,
+      suggestionBarBg = 0xFF1E232B,
+      suggestionTextColor = 0xFFE2E5EC,
+      suggestionHighlightColor = 0xFFA6C8FF,
+      popupBgColor = 0xFF353D49,
+      popupTextColor = 0xFFE2E5EC,
+    )
+
+  private fun mixColorLong(base: Long, overlay: Long, ratio: Float): Long {
+    val c1 = Color(base)
+    val c2 = Color(overlay)
+    val r = (c1.red * (1f - ratio) + c2.red * ratio).coerceIn(0f, 1f)
+    val g = (c1.green * (1f - ratio) + c2.green * ratio).coerceIn(0f, 1f)
+    val b = (c1.blue * (1f - ratio) + c2.blue * ratio).coerceIn(0f, 1f)
+    val ri = (r * 255).toInt() and 0xFF
+    val gi = (g * 255).toInt() and 0xFF
+    val bi = (b * 255).toInt() and 0xFF
+    return (0xFF000000L or (ri.toLong() shl 16) or (gi.toLong() shl 8) or bi.toLong())
+  }
 
   val iosLight =
     KeyboardThemeSpec(

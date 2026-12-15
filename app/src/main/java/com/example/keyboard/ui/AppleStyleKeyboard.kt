@@ -32,7 +32,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -42,12 +41,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -67,11 +64,15 @@ import com.example.keyboard.engine.KeyPoint
 import com.example.keyboard.engine.KeyboardLanguage
 import com.example.keyboard.engine.KeyboardLayer
 import com.example.keyboard.engine.ShiftState
+import com.example.keyboard.theme.GlobeKeyAction
 import com.example.keyboard.theme.KeyboardSettings
 import com.example.keyboard.theme.KeyboardThemeSpec
+import com.example.keyboard.theme.SpaceSwipeAction
+import com.example.keyboard.theme.rememberResolvedKeyboardTheme
 import com.example.ui.theme.InterFamily
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
@@ -196,12 +197,14 @@ fun AppleStyleKeyboard(
   controller: GlideKeyController,
   settings: KeyboardSettings,
   isSystemDark: Boolean,
-  onCycleLanguage: (() -> Unit)? = null,
+  onCycleLanguage: ((Int) -> Unit)? = null,
   onGlobeLongPress: (() -> Unit)? = null,
+  onSwitchSystemKeyboard: (() -> Unit)? = null,
   bottomInsetsModifier: Modifier = Modifier,
   modifier: Modifier = Modifier,
 ) {
   val uiState by controller.uiState.collectAsState()
+  val cancelToken by controller.gestureCancelToken.collectAsState()
   val activeLanguage = remember(settings.activeLanguageCode) {
     KeyboardLanguage.fromCode(settings.activeLanguageCode)
   }
@@ -210,7 +213,7 @@ fun AppleStyleKeyboard(
     controller.syncLanguage(activeLanguage, settings)
   }
 
-  val theme = remember(settings, isSystemDark) { settings.resolveActiveTheme(isSystemDark) }
+  val theme = rememberResolvedKeyboardTheme(settings = settings, isSystemDark = isSystemDark)
   val view = LocalView.current
   val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
 
@@ -254,6 +257,8 @@ fun AppleStyleKeyboard(
           theme = theme,
           totalHeight = mainLayerHeight,
           transparency = transparency,
+          cancelToken = cancelToken,
+          isInputActive = { controller.isInputActive },
           onEmojiClick = { emoji ->
             performHaptic()
             controller.onEmojiSelected(emoji)
@@ -275,6 +280,8 @@ fun AppleStyleKeyboard(
           keyHeight = numPadKeyHeight,
           rowGap = rowGap,
           transparency = transparency,
+          cancelToken = cancelToken,
+          isInputActive = { controller.isInputActive },
           onCharacterTap = { ch ->
             performHaptic()
             controller.onCharacterTap(ch, settings)
@@ -327,6 +334,7 @@ fun AppleStyleKeyboard(
                 rowGap = rowGap,
                 numRowHeight = numRowHeight,
                 transparency = transparency,
+                cancelToken = cancelToken,
                 onHaptic = ::performHaptic,
               )
             }
@@ -340,6 +348,7 @@ fun AppleStyleKeyboard(
                 keyHeight = keyHeight,
                 rowGap = rowGap,
                 transparency = transparency,
+                cancelToken = cancelToken,
                 onHaptic = ::performHaptic,
               )
             }
@@ -354,14 +363,23 @@ fun AppleStyleKeyboard(
             } else {
               if (activeLanguage == KeyboardLanguage.ARABIC) "١٢٣" else "123"
             }
+          val showGlobeButton =
+            settings.enabledLanguageCodes.size > 1 ||
+              settings.globeKeyAction == GlobeKeyAction.SWITCH_KEYBOARD ||
+              onGlobeLongPress != null ||
+              onSwitchSystemKeyboard != null
 
           BottomControlRow(
             language = activeLanguage,
+            enabledLanguageCount = settings.enabledLanguageCodes.size,
             actionType = uiState.imeActionType,
             leftLabel = leftSwitchLabel,
-            showGlobe = settings.enabledLanguageCodes.size > 1 || onGlobeLongPress != null,
+            showGlobe = showGlobeButton,
+            spaceSwipeAction = settings.spaceSwipeAction,
+            globeKeyAction = settings.globeKeyAction,
             keyHeight = keyHeight,
             transparency = transparency,
+            cancelToken = cancelToken,
             onLeftSwitch = {
               performHaptic()
               controller.setLayer(
@@ -374,9 +392,13 @@ fun AppleStyleKeyboard(
             },
             onGlobeClick = {
               performHaptic()
-              onCycleLanguage?.invoke()
+              if (settings.globeKeyAction == GlobeKeyAction.SWITCH_KEYBOARD) {
+                (onSwitchSystemKeyboard ?: onGlobeLongPress)?.invoke()
+              } else {
+                onCycleLanguage?.invoke(1)
+              }
             },
-            onGlobeLongPress = onGlobeLongPress,
+            onGlobeLongPress = onGlobeLongPress ?: onSwitchSystemKeyboard,
             onSpaceTap = {
               performHaptic()
               controller.onSpaceTap(settings)
@@ -384,6 +406,14 @@ fun AppleStyleKeyboard(
             onSpaceTrackpadStep = { delta ->
               performHaptic()
               controller.onSpaceTrackpadMove(delta)
+            },
+            onSpaceSwipeLanguage = { delta ->
+              performHaptic()
+              onCycleLanguage?.invoke(delta)
+            },
+            onSpaceSwipeKeyboard = {
+              performHaptic()
+              (onSwitchSystemKeyboard ?: onGlobeLongPress)?.invoke()
             },
             onEnterTap = {
               performHaptic()
@@ -408,19 +438,15 @@ private fun QwertyGridOnly(
   rowGap: Dp,
   numRowHeight: Dp,
   transparency: Float,
+  cancelToken: Int,
   onHaptic: () -> Unit,
 ) {
   val density = LocalDensity.current
   val scope = rememberCoroutineScope()
   val layoutSpec = remember(language) { layoutForLanguage(language) }
 
-  var gridCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+  val bounds = remember { KeyBoundsTracker() }
   var gridWidthPx by remember { mutableFloatStateOf(0f) }
-  val keyRects = remember { mutableStateMapOf<String, Rect>() }
-
-  LaunchedEffect(language, settings.showNumberRow) {
-    keyRects.clear()
-  }
 
   var pressedKeyId by remember { mutableStateOf<String?>(null) }
   var hoveredLetterId by remember { mutableStateOf<String?>(null) }
@@ -453,11 +479,12 @@ private fun QwertyGridOnly(
     keyId.length == 1 && keyId[0].isDigit()
 
   fun buildMeasuredLayout(): KeyLayoutCoords {
+    bounds.recomputeAll()
     val centers = HashMap<Char, KeyPoint>(36)
     var sumW = 0f
     var sumH = 0f
     var count = 0
-    keyRects.entries.forEach { (id, rect) ->
+    bounds.rects.entries.forEach { (id, rect) ->
       if (id.length == 1 && id[0].isLetter()) {
         centers[id[0]] = KeyPoint(rect.center.x, rect.center.y)
         sumW += rect.width
@@ -473,48 +500,26 @@ private fun QwertyGridOnly(
     )
   }
 
-  fun findKeyAt(pos: Offset): String? {
-    keyRects.entries.forEach { (id, rect) ->
-      if (rect.contains(pos)) return id
-    }
-    var bestId: String? = null
-    var bestDist = Float.MAX_VALUE
-    keyRects.entries.forEach { (id, rect) ->
-      val dx = pos.x - rect.center.x
-      val dy = pos.y - rect.center.y
-      val d = dx * dx + dy * dy
-      if (d < bestDist) {
-        bestDist = d
-        bestId = id
-      }
-    }
-    return if (bestDist < (with(density) { 44.dp.toPx() }).let { it * it }) bestId else null
-  }
+  val maxHitDistPx = with(density) { 44.dp.toPx() }
 
   fun Modifier.trackKeyBounds(keyId: String): Modifier =
-    this.onGloballyPositioned { coords ->
-      val root = gridCoords
-      if (root != null && root.isAttached && coords.isAttached) {
-        val pos = root.localPositionOf(coords, Offset.Zero)
-        keyRects[keyId] = Rect(pos, Size(coords.size.width.toFloat(), coords.size.height.toFloat()))
-      }
-    }
+    this.onGloballyPositioned { coords -> bounds.updateChild(keyId, coords) }
 
   Box(
     modifier = Modifier
       .fillMaxWidth()
       .onGloballyPositioned { coords ->
-        gridCoords = coords
+        bounds.updateRoot(coords)
         gridWidthPx = coords.size.width.toFloat()
       }
-      .pointerInput(settings.gestureTypingEnabled, language) {
+      .pointerInput(settings.gestureTypingEnabled, language, cancelToken) {
         val touchSlopPx = with(density) { 14.dp.toPx() }
         val accentCellPx = with(density) { 38.dp.toPx() }
 
         awaitEachGesture {
           val down = awaitFirstDown(requireUnconsumed = false)
           val startPos = down.position
-          val startKey = findKeyAt(startPos) ?: return@awaitEachGesture
+          val startKey = bounds.findKeyAt(startPos, maxHitDistPx) ?: return@awaitEachGesture
 
           fadeJob?.cancel()
           trailPoints.clear()
@@ -536,152 +541,156 @@ private fun QwertyGridOnly(
           var isSwiping = false
           var longPressTriggered = false
           var lastDecodeTime = 0L
+          var longPressJob: Job? = null
 
-          val longPressJob =
-            scope.launch {
-              delay(380L)
-              if (!isSwiping) {
-                longPressTriggered = true
-                if (startKey == KEY_BACKSPACE) {
-                  while (true) {
-                    onHaptic()
-                    controller.onBackspaceTap(currentSettings)
-                    delay(70L)
-                  }
-                } else if (isLetterKey) {
-                  val alts = ACCENT_ALTERNATES[startKey]
-                  if (alts != null) {
-                    val formatted =
-                      if (!currentLanguage.hasShiftCase || currentShift == ShiftState.OFF) alts
-                      else alts.map { it.uppercase() }
-                    accentOptions = formatted
-                    accentBaseRect = keyRects[startKey]
-                    accentSelectedIndex = 0
-                    popupKeyId = null
-                    onHaptic()
+          try {
+            longPressJob =
+              scope.launch {
+                delay(380L)
+                if (!isSwiping && isActive && controller.isInputActive) {
+                  longPressTriggered = true
+                  if (startKey == KEY_BACKSPACE) {
+                    while (isActive && controller.isInputActive) {
+                      onHaptic()
+                      controller.onBackspaceTap(currentSettings)
+                      delay(70L)
+                    }
+                  } else if (isLetterKey) {
+                    val alts = ACCENT_ALTERNATES[startKey]
+                    if (alts != null) {
+                      val formatted =
+                        if (!currentLanguage.hasShiftCase || currentShift == ShiftState.OFF) alts
+                        else alts.map { it.uppercase() }
+                      accentOptions = formatted
+                      accentBaseRect = bounds.rects[startKey]
+                      accentSelectedIndex = 0
+                      popupKeyId = null
+                      onHaptic()
+                    }
                   }
                 }
               }
+
+            if (isLetterKey && currentSettings.gestureTypingEnabled) {
+              trailPoints.add(TrailSample(startPos, System.currentTimeMillis()))
             }
 
-          if (isLetterKey && currentSettings.gestureTypingEnabled) {
-            trailPoints.add(TrailSample(startPos, System.currentTimeMillis()))
-          }
+            while (true) {
+              val event = awaitPointerEvent(PointerEventPass.Main)
+              val change = event.changes.firstOrNull { it.id == down.id } ?: break
 
-          while (true) {
-            val event = awaitPointerEvent(PointerEventPass.Main)
-            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+              if (!change.pressed) {
+                longPressJob.cancel()
+                change.consume()
 
-            if (!change.pressed) {
-              longPressJob.cancel()
-              change.consume()
-
-              when {
-                isSwiping -> {
-                  val keyPts = trailPoints.map { KeyPoint(it.offset.x, it.offset.y) }
-                  val committed =
-                    controller.onGestureComplete(
-                      path = keyPts,
-                      layout = buildMeasuredLayout(),
-                      settings = currentSettings,
-                    )
-                  if (committed != null) onHaptic()
-                  fadeJob =
-                    scope.launch {
-                      trailFadeAlpha.animateTo(0f, tween(durationMillis = 260))
-                      trailPoints.clear()
-                    }
-                }
-                accentOptions != null -> {
-                  val picked = accentOptions?.getOrNull(accentSelectedIndex)
-                  if (picked != null) {
-                    controller.onCharacterTap(picked, currentSettings)
+                when {
+                  isSwiping -> {
+                    val keyPts = trailPoints.map { KeyPoint(it.offset.x, it.offset.y) }
+                    val committed =
+                      controller.onGestureComplete(
+                        path = keyPts,
+                        layout = buildMeasuredLayout(),
+                        settings = currentSettings,
+                      )
+                    if (committed != null) onHaptic()
+                    fadeJob =
+                      scope.launch {
+                        trailFadeAlpha.animateTo(0f, tween(durationMillis = 260))
+                        trailPoints.clear()
+                      }
                   }
-                }
-                longPressTriggered && startKey == KEY_BACKSPACE -> Unit
-                else -> {
-                  val releaseKey = findKeyAt(change.position) ?: startKey
-                  when (releaseKey) {
-                    KEY_SHIFT -> {
-                      onHaptic()
-                      controller.onShiftTapped()
+                  accentOptions != null -> {
+                    val picked = accentOptions?.getOrNull(accentSelectedIndex)
+                    if (picked != null) {
+                      controller.onCharacterTap(picked, currentSettings)
                     }
-                    KEY_BACKSPACE -> {
-                      onHaptic()
-                      controller.onBackspaceTap(currentSettings)
-                    }
-                    else -> {
-                      val charToCommit =
-                        if (isLetterKeyId(releaseKey) || isDigitKeyId(releaseKey)) releaseKey
-                        else if (isLetterKey || isDigitKey) startKey
-                        else null
-                      if (charToCommit != null) {
-                        controller.onCharacterTap(charToCommit, currentSettings)
+                  }
+                  longPressTriggered && startKey == KEY_BACKSPACE -> Unit
+                  else -> {
+                    val releaseKey = bounds.findKeyAt(change.position, maxHitDistPx) ?: startKey
+                    when (releaseKey) {
+                      KEY_SHIFT -> {
+                        onHaptic()
+                        controller.onShiftTapped()
+                      }
+                      KEY_BACKSPACE -> {
+                        onHaptic()
+                        controller.onBackspaceTap(currentSettings)
+                      }
+                      else -> {
+                        val charToCommit =
+                          if (isLetterKeyId(releaseKey) || isDigitKeyId(releaseKey)) releaseKey
+                          else if (isLetterKey || isDigitKey) startKey
+                          else null
+                        if (charToCommit != null) {
+                          controller.onCharacterTap(charToCommit, currentSettings)
+                        }
                       }
                     }
                   }
                 }
+                break
               }
 
-              pressedKeyId = null
-              hoveredLetterId = null
-              popupKeyId = null
-              accentOptions = null
-              accentBaseRect = null
-              break
-            }
-
-            val currPos = change.position
-            if (accentOptions != null) {
-              val base = accentBaseRect
-              val opts = accentOptions
-              if (base != null && opts != null) {
-                val barWidth = opts.size * accentCellPx
-                val barLeft =
-                  (base.center.x - barWidth / 2f)
-                    .coerceIn(6f, (gridWidthPx - barWidth - 6f).coerceAtLeast(6f))
-                val idx = ((currPos.x - barLeft) / accentCellPx).toInt().coerceIn(0, opts.lastIndex)
-                accentSelectedIndex = idx
+              val currPos = change.position
+              if (accentOptions != null) {
+                val base = accentBaseRect
+                val opts = accentOptions
+                if (base != null && opts != null) {
+                  val barWidth = opts.size * accentCellPx
+                  val barLeft =
+                    (base.center.x - barWidth / 2f)
+                      .coerceIn(6f, (gridWidthPx - barWidth - 6f).coerceAtLeast(6f))
+                  val idx = ((currPos.x - barLeft) / accentCellPx).toInt().coerceIn(0, opts.lastIndex)
+                  accentSelectedIndex = idx
+                }
+                change.consume()
+                continue
               }
-              change.consume()
-              continue
-            }
 
-            val distFromStart = (currPos - startPos).getDistance()
-            if (!isSwiping &&
-              isLetterKey &&
-              currentSettings.gestureTypingEnabled &&
-              !longPressTriggered &&
-              distFromStart > touchSlopPx
-            ) {
-              isSwiping = true
-              longPressJob.cancel()
-              popupKeyId = null
-              pressedKeyId = null
-            }
-
-            if (isSwiping) {
-              change.consume()
-              val now = System.currentTimeMillis()
-              val lastOffset = trailPoints.lastOrNull()?.offset
-              if (lastOffset == null || (currPos - lastOffset).getDistance() >= 4f) {
-                trailPoints.add(TrailSample(currPos, now))
+              val distFromStart = (currPos - startPos).getDistance()
+              if (!isSwiping &&
+                isLetterKey &&
+                currentSettings.gestureTypingEnabled &&
+                !longPressTriggered &&
+                distFromStart > touchSlopPx
+              ) {
+                isSwiping = true
+                longPressJob.cancel()
+                popupKeyId = null
+                pressedKeyId = null
               }
-              val over = findKeyAt(currPos)
-              hoveredLetterId = if (over != null && isLetterKeyId(over)) over else null
 
-              if (now - lastDecodeTime > 55L && trailPoints.size >= 4) {
-                lastDecodeTime = now
-                val keyPts = trailPoints.map { KeyPoint(it.offset.x, it.offset.y) }
-                controller.onGestureUpdate(keyPts, buildMeasuredLayout(), currentSettings)
-              }
-            } else if (!longPressTriggered && (isLetterKey || isDigitKey)) {
-              val over = findKeyAt(currPos)
-              if (over != null && (isLetterKeyId(over) || isDigitKeyId(over))) {
-                pressedKeyId = over
-                popupKeyId = over
+              if (isSwiping) {
+                change.consume()
+                val now = System.currentTimeMillis()
+                val lastOffset = trailPoints.lastOrNull()?.offset
+                if (lastOffset == null || (currPos - lastOffset).getDistance() >= 4f) {
+                  trailPoints.add(TrailSample(currPos, now))
+                }
+                val over = bounds.findKeyAt(currPos, maxHitDistPx)
+                hoveredLetterId = if (over != null && isLetterKeyId(over)) over else null
+
+                if (now - lastDecodeTime > 55L && trailPoints.size >= 4) {
+                  lastDecodeTime = now
+                  val keyPts = trailPoints.map { KeyPoint(it.offset.x, it.offset.y) }
+                  controller.onGestureUpdate(keyPts, buildMeasuredLayout(), currentSettings)
+                }
+              } else if (!longPressTriggered && (isLetterKey || isDigitKey)) {
+                val over = bounds.findKeyAt(currPos, maxHitDistPx)
+                if (over != null && (isLetterKeyId(over) || isDigitKeyId(over))) {
+                  pressedKeyId = over
+                  popupKeyId = over
+                }
               }
             }
+          } finally {
+            longPressJob?.cancel()
+            pressedKeyId = null
+            hoveredLetterId = null
+            popupKeyId = null
+            accentOptions = null
+            accentBaseRect = null
           }
         }
       },
@@ -859,7 +868,7 @@ private fun QwertyGridOnly(
     }
 
     val activePopup = popupKeyId
-    val popupRect = activePopup?.let { keyRects[it] }
+    val popupRect = activePopup?.let { bounds.rects[it] }
     if (settings.keyPopupEnabled && activePopup != null && popupRect != null && accentOptions == null) {
       Box(modifier = Modifier.zIndex(10f)) {
         KeyPopupBubble(
@@ -899,6 +908,7 @@ private fun SymbolsGridOnly(
   keyHeight: Dp,
   rowGap: Dp,
   transparency: Float,
+  cancelToken: Int,
   onHaptic: () -> Unit,
 ) {
   val density = LocalDensity.current
@@ -918,58 +928,29 @@ private fun SymbolsGridOnly(
       else -> SYMBOLS_123_ROW_3_LATIN
     }
 
-  var gridCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+  val bounds = remember { KeyBoundsTracker() }
   var gridWidthPx by remember { mutableFloatStateOf(0f) }
-  val keyRects = remember { mutableStateMapOf<String, Rect>() }
   var pressedKeyId by remember { mutableStateOf<String?>(null) }
   var popupKeyId by remember { mutableStateOf<String?>(null) }
 
-  LaunchedEffect(language, isExtended) {
-    keyRects.clear()
-  }
-
   val currentSettings by rememberUpdatedState(settings)
   val currentIsExtended by rememberUpdatedState(isExtended)
-
-  fun findKeyAt(pos: Offset): String? {
-    keyRects.entries.forEach { (id, rect) ->
-      if (rect.contains(pos)) return id
-    }
-    var bestId: String? = null
-    var bestDist = Float.MAX_VALUE
-    val maxDistSq = with(density) { 44.dp.toPx() }.let { it * it }
-    keyRects.entries.forEach { (id, rect) ->
-      val dx = pos.x - rect.center.x
-      val dy = pos.y - rect.center.y
-      val d = dx * dx + dy * dy
-      if (d < bestDist) {
-        bestDist = d
-        bestId = id
-      }
-    }
-    return if (bestDist <= maxDistSq) bestId else null
-  }
+  val maxDistPx = with(density) { 44.dp.toPx() }
 
   fun Modifier.trackSymHit(id: String): Modifier =
-    this.onGloballyPositioned { coords ->
-      val root = gridCoords
-      if (root != null && root.isAttached && coords.isAttached) {
-        val pos = root.localPositionOf(coords, Offset.Zero)
-        keyRects[id] = Rect(pos, Size(coords.size.width.toFloat(), coords.size.height.toFloat()))
-      }
-    }
+    this.onGloballyPositioned { coords -> bounds.updateChild(id, coords) }
 
   Box(
     modifier = Modifier
       .fillMaxWidth()
       .onGloballyPositioned { coords ->
-        gridCoords = coords
+        bounds.updateRoot(coords)
         gridWidthPx = coords.size.width.toFloat()
       }
-      .pointerInput(Unit) {
+      .pointerInput(cancelToken) {
         awaitEachGesture {
           val down = awaitFirstDown(requireUnconsumed = false)
-          val startKey = findKeyAt(down.position) ?: return@awaitEachGesture
+          val startKey = bounds.findKeyAt(down.position, maxDistPx) ?: return@awaitEachGesture
           down.consume()
 
           pressedKeyId = startKey
@@ -978,49 +959,52 @@ private fun SymbolsGridOnly(
           onHaptic()
 
           var longPressTriggered = false
-          val longJob =
+          var longJob: Job? = null
+          try {
             if (startKey == KEY_BACKSPACE) {
-              scope.launch {
-                delay(380L)
-                longPressTriggered = true
-                while (true) {
-                  onHaptic()
-                  controller.onBackspaceTap(currentSettings)
-                  delay(70L)
-                }
-              }
-            } else {
-              null
-            }
-
-          while (true) {
-            val event = awaitPointerEvent(PointerEventPass.Main)
-            val change = event.changes.firstOrNull { it.id == down.id } ?: break
-            if (!change.pressed) {
-              longJob?.cancel()
-              change.consume()
-              pressedKeyId = null
-              popupKeyId = null
-              if (!longPressTriggered) {
-                val target = findKeyAt(change.position) ?: startKey
-                when (target) {
-                  KEY_SYM_MODE -> {
-                    onHaptic()
-                    controller.setLayer(
-                      if (currentIsExtended) KeyboardLayer.SYMBOLS_123 else KeyboardLayer.SYMBOLS_EXT
-                    )
-                  }
-                  KEY_BACKSPACE -> {
+              longJob =
+                scope.launch {
+                  delay(380L)
+                  longPressTriggered = true
+                  while (isActive && controller.isInputActive) {
                     onHaptic()
                     controller.onBackspaceTap(currentSettings)
-                  }
-                  else -> {
-                    controller.onCharacterTap(target, currentSettings)
+                    delay(70L)
                   }
                 }
-              }
-              break
             }
+
+            while (true) {
+              val event = awaitPointerEvent(PointerEventPass.Main)
+              val change = event.changes.firstOrNull { it.id == down.id } ?: break
+              if (!change.pressed) {
+                longJob?.cancel()
+                change.consume()
+                if (!longPressTriggered) {
+                  val target = bounds.findKeyAt(change.position, maxDistPx) ?: startKey
+                  when (target) {
+                    KEY_SYM_MODE -> {
+                      onHaptic()
+                      controller.setLayer(
+                        if (currentIsExtended) KeyboardLayer.SYMBOLS_123 else KeyboardLayer.SYMBOLS_EXT
+                      )
+                    }
+                    KEY_BACKSPACE -> {
+                      onHaptic()
+                      controller.onBackspaceTap(currentSettings)
+                    }
+                    else -> {
+                      controller.onCharacterTap(target, currentSettings)
+                    }
+                  }
+                }
+                break
+              }
+            }
+          } finally {
+            longJob?.cancel()
+            pressedKeyId = null
+            popupKeyId = null
           }
         }
       },
@@ -1104,7 +1088,7 @@ private fun SymbolsGridOnly(
     }
 
     val activePopup = popupKeyId
-    val popupRect = activePopup?.let { keyRects[it] }
+    val popupRect = activePopup?.let { bounds.rects[it] }
     if (settings.keyPopupEnabled && activePopup != null && popupRect != null) {
       Box(modifier = Modifier.zIndex(10f)) {
         KeyPopupBubble(
@@ -1155,31 +1139,38 @@ private fun SymbolVisualRow(
 @Composable
 private fun BottomControlRow(
   language: KeyboardLanguage,
+  enabledLanguageCount: Int,
   actionType: ImeActionType,
   leftLabel: String,
   showGlobe: Boolean,
+  spaceSwipeAction: SpaceSwipeAction,
+  globeKeyAction: GlobeKeyAction,
   keyHeight: Dp,
   transparency: Float,
+  cancelToken: Int,
   onLeftSwitch: () -> Unit,
   onEmojiClick: () -> Unit,
   onGlobeClick: () -> Unit,
   onGlobeLongPress: (() -> Unit)?,
   onSpaceTap: () -> Unit,
   onSpaceTrackpadStep: (Int) -> Unit,
+  onSpaceSwipeLanguage: (Int) -> Unit,
+  onSpaceSwipeKeyboard: () -> Unit,
   onEnterTap: () -> Unit,
   theme: KeyboardThemeSpec,
 ) {
   val density = LocalDensity.current
   val scope = rememberCoroutineScope()
   val stepPx = with(density) { 14.dp.toPx() }
+  val switchSwipeThresholdPx = with(density) { 26.dp.toPx() }
+  val maxCtrlDistPx = with(density) { 36.dp.toPx() }
   val isActionHighlighted = actionType != ImeActionType.RETURN
 
-  var rowCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
-  val hitRects = remember { mutableStateMapOf<String, Rect>() }
+  val bounds = remember { KeyBoundsTracker() }
   var pressedCtrl by remember { mutableStateOf<String?>(null) }
 
   LaunchedEffect(showGlobe) {
-    if (!showGlobe) hitRects.remove(CTRL_GLOBE)
+    if (!showGlobe) bounds.remove(CTRL_GLOBE)
   }
 
   val currentLeftSwitch by rememberUpdatedState(onLeftSwitch)
@@ -1188,105 +1179,112 @@ private fun BottomControlRow(
   val currentGlobeLong by rememberUpdatedState(onGlobeLongPress)
   val currentSpaceTap by rememberUpdatedState(onSpaceTap)
   val currentTrackpadStep by rememberUpdatedState(onSpaceTrackpadStep)
+  val currentSwipeLang by rememberUpdatedState(onSpaceSwipeLanguage)
+  val currentSwipeKeyboard by rememberUpdatedState(onSpaceSwipeKeyboard)
   val currentEnterTap by rememberUpdatedState(onEnterTap)
-
-  fun findCtrlAt(pos: Offset): String? {
-    hitRects.entries.forEach { (id, rect) ->
-      if (rect.contains(pos)) return id
-    }
-    var bestId: String? = null
-    var bestDist = Float.MAX_VALUE
-    val maxDistSq = with(density) { 36.dp.toPx() }.let { it * it }
-    hitRects.entries.forEach { (id, rect) ->
-      val dx = pos.x - rect.center.x
-      val dy = pos.y - rect.center.y
-      val d = dx * dx + dy * dy
-      if (d < bestDist) {
-        bestDist = d
-        bestId = id
-      }
-    }
-    return if (bestDist <= maxDistSq) bestId else null
-  }
+  val currentSpaceSwipeAction by rememberUpdatedState(spaceSwipeAction)
 
   fun Modifier.trackCtrl(id: String): Modifier =
-    this.onGloballyPositioned { coords ->
-      val root = rowCoords
-      if (root != null && root.isAttached && coords.isAttached) {
-        val pos = root.localPositionOf(coords, Offset.Zero)
-        hitRects[id] = Rect(pos, Size(coords.size.width.toFloat(), coords.size.height.toFloat()))
-      }
-    }
+    this.onGloballyPositioned { coords -> bounds.updateChild(id, coords) }
 
   Row(
     modifier = Modifier
       .fillMaxWidth()
       .height(keyHeight)
-      .onGloballyPositioned { rowCoords = it }
-      .pointerInput(Unit) {
+      .onGloballyPositioned { bounds.updateRoot(it) }
+      .pointerInput(cancelToken, spaceSwipeAction, globeKeyAction) {
         val touchSlopPx = with(density) { 10.dp.toPx() }
         awaitEachGesture {
           val down = awaitFirstDown(requireUnconsumed = false)
-          val startCtrl = findCtrlAt(down.position) ?: return@awaitEachGesture
+          val startCtrl = bounds.findKeyAt(down.position, maxCtrlDistPx) ?: return@awaitEachGesture
           down.consume()
           pressedCtrl = startCtrl
 
           val startX = down.position.x
           var lastStepX = startX
           var isDraggingSpace = false
+          var hasTriggeredSpaceSwitch = false
           var longGlobeTriggered = false
+          var globeLongJob: Job? = null
 
-          val globeLongJob =
+          try {
             if (startCtrl == CTRL_GLOBE && currentGlobeLong != null) {
-              scope.launch {
-                delay(420L)
-                longGlobeTriggered = true
-                pressedCtrl = null
-                currentGlobeLong?.invoke()
-              }
-            } else {
-              null
-            }
-
-          while (true) {
-            val event = awaitPointerEvent(PointerEventPass.Main)
-            val change = event.changes.firstOrNull { it.id == down.id } ?: break
-
-            if (!change.pressed) {
-              globeLongJob?.cancel()
-              change.consume()
-              pressedCtrl = null
-              if (!isDraggingSpace && !longGlobeTriggered) {
-                val target =
-                  if (startCtrl == CTRL_SPACE) CTRL_SPACE
-                  else (findCtrlAt(change.position) ?: startCtrl)
-                when (target) {
-                  CTRL_LEFT_SWITCH -> currentLeftSwitch()
-                  CTRL_EMOJI -> currentEmojiClick()
-                  CTRL_GLOBE -> currentGlobeClick()
-                  CTRL_SPACE -> currentSpaceTap()
-                  CTRL_ENTER -> currentEnterTap()
+              globeLongJob =
+                scope.launch {
+                  delay(420L)
+                  longGlobeTriggered = true
+                  pressedCtrl = null
+                  currentGlobeLong?.invoke()
                 }
-              }
-              break
             }
 
-            if (startCtrl == CTRL_SPACE) {
-              val currX = change.position.x
-              if (!isDraggingSpace && abs(currX - startX) > touchSlopPx) {
-                isDraggingSpace = true
-                lastStepX = currX
-              }
-              if (isDraggingSpace) {
+            while (true) {
+              val event = awaitPointerEvent(PointerEventPass.Main)
+              val change = event.changes.firstOrNull { it.id == down.id } ?: break
+
+              if (!change.pressed) {
+                globeLongJob?.cancel()
                 change.consume()
-                val delta = currX - lastStepX
-                if (abs(delta) >= stepPx) {
-                  val steps = (delta / stepPx).toInt()
-                  lastStepX += steps * stepPx
-                  currentTrackpadStep(steps)
+                if (!isDraggingSpace && !longGlobeTriggered) {
+                  val target =
+                    if (startCtrl == CTRL_SPACE) CTRL_SPACE
+                    else (bounds.findKeyAt(change.position, maxCtrlDistPx) ?: startCtrl)
+                  when (target) {
+                    CTRL_LEFT_SWITCH -> currentLeftSwitch()
+                    CTRL_EMOJI -> currentEmojiClick()
+                    CTRL_GLOBE -> currentGlobeClick()
+                    CTRL_SPACE -> currentSpaceTap()
+                    CTRL_ENTER -> currentEnterTap()
+                  }
+                }
+                break
+              }
+
+              if (startCtrl == CTRL_SPACE) {
+                val currX = change.position.x
+                val totalDx = currX - startX
+                when (currentSpaceSwipeAction) {
+                  SpaceSwipeAction.CURSOR_CONTROL -> {
+                    if (!isDraggingSpace && abs(totalDx) > touchSlopPx) {
+                      isDraggingSpace = true
+                      lastStepX = currX
+                    }
+                    if (isDraggingSpace) {
+                      change.consume()
+                      val delta = currX - lastStepX
+                      if (abs(delta) >= stepPx) {
+                        val steps = (delta / stepPx).toInt()
+                        lastStepX += steps * stepPx
+                        currentTrackpadStep(steps)
+                      }
+                    }
+                  }
+                  SpaceSwipeAction.SWITCH_LANGUAGE -> {
+                    if (!isDraggingSpace && abs(totalDx) > touchSlopPx) {
+                      isDraggingSpace = true
+                    }
+                    if (!hasTriggeredSpaceSwitch && abs(totalDx) >= switchSwipeThresholdPx) {
+                      hasTriggeredSpaceSwitch = true
+                      change.consume()
+                      currentSwipeLang(if (totalDx > 0f) 1 else -1)
+                    }
+                  }
+                  SpaceSwipeAction.SWITCH_KEYBOARD -> {
+                    if (!isDraggingSpace && abs(totalDx) > touchSlopPx) {
+                      isDraggingSpace = true
+                    }
+                    if (!hasTriggeredSpaceSwitch && abs(totalDx) >= switchSwipeThresholdPx) {
+                      hasTriggeredSpaceSwitch = true
+                      change.consume()
+                      currentSwipeKeyboard()
+                    }
+                  }
                 }
               }
             }
+          } finally {
+            globeLongJob?.cancel()
+            pressedCtrl = null
           }
         }
       },
@@ -1341,12 +1339,21 @@ private fun BottomControlRow(
       ) {
         Icon(
           imageVector = Icons.Outlined.Language,
-          contentDescription = "Switch language",
+          contentDescription = "Switch language or keyboard",
           tint = Color(theme.specialKeyTextColor),
           modifier = Modifier.size(if (keyHeight < 38.dp) 17.dp else 20.dp),
         )
       }
     }
+
+    val spaceLabel =
+      when {
+        spaceSwipeAction == SpaceSwipeAction.SWITCH_LANGUAGE && enabledLanguageCount > 1 ->
+          "‹ ${language.nativeName} ›"
+        spaceSwipeAction == SpaceSwipeAction.SWITCH_KEYBOARD ->
+          "‹ ${language.nativeName} ›"
+        else -> language.nativeName
+      }
 
     AppleKeycap(
       label = "",
@@ -1361,7 +1368,7 @@ private fun BottomControlRow(
         .testTag("key_space"),
     ) {
       Text(
-        text = language.nativeName,
+        text = spaceLabel,
         color = Color(theme.keyTextColor).copy(alpha = 0.58f),
         fontFamily = InterFamily,
         fontWeight = FontWeight.Normal,
@@ -1385,7 +1392,7 @@ private fun BottomControlRow(
       DynamicEnterKeyContent(
         actionType = actionType,
         tint =
-          if (isActionHighlighted) Color.White
+          if (isActionHighlighted) Color(theme.onAccentColor)
           else Color(theme.specialKeyTextColor),
       )
     }

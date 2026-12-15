@@ -73,6 +73,7 @@ import androidx.compose.ui.unit.sp
 import com.example.keyboard.engine.ImeActionType
 import com.example.keyboard.engine.KeyboardLanguage
 import com.example.keyboard.engine.KeyboardLayer
+import com.example.keyboard.theme.rememberResolvedKeyboardTheme
 import com.example.keyboard.ui.AppleStyleKeyboard
 
 @Composable
@@ -86,7 +87,7 @@ fun PlaygroundScreen(
   val composer by viewModel.sandboxTarget.state.collectAsState()
   val keyboardUiState by viewModel.keyboardController.uiState.collectAsState()
   val systemDark = isSystemInDarkTheme()
-  val activeTheme = remember(settings, systemDark) { settings.resolveActiveTheme(systemDark) }
+  val activeTheme = rememberResolvedKeyboardTheme(settings = settings, isSystemDark = systemDark)
   val activeLanguage = remember(settings.activeLanguageCode) {
     KeyboardLanguage.fromCode(settings.activeLanguageCode)
   }
@@ -254,7 +255,7 @@ fun PlaygroundScreen(
                 ) {
                   Text(
                     text = msg,
-                    color = Color.White,
+                    color = Color(activeTheme.onAccentColor),
                     style = MaterialTheme.typography.bodyMedium,
                   )
                 }
@@ -373,7 +374,7 @@ fun PlaygroundScreen(
               Icon(
                 imageVector = Icons.AutoMirrored.Rounded.Send,
                 contentDescription = "Send message",
-                tint = Color.White,
+                tint = Color(activeTheme.onAccentColor),
                 modifier = Modifier.size(18.dp),
               )
             }
@@ -409,8 +410,12 @@ fun PlaygroundScreen(
         controller = viewModel.keyboardController,
         settings = settings,
         isSystemDark = systemDark,
-        onCycleLanguage = { viewModel.cycleActiveLanguage() },
+        onCycleLanguage = { delta -> viewModel.cycleActiveLanguage(delta) },
         onGlobeLongPress = {
+          val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+          imm?.showInputMethodPicker()
+        },
+        onSwitchSystemKeyboard = {
           val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
           imm?.showInputMethodPicker()
         },

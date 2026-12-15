@@ -181,7 +181,11 @@ class ImeInputTarget(
 
   override fun deleteSelection() {
     val ic = connectionProvider() ?: return
-    ic.commitText("", 1)
+    // Finish composing and send native KEYCODE_DEL so EditText, Samsung Notes,
+    // WebView, and Compose editors all immediately delete the entire highlighted text.
+    ic.finishComposingText()
+    ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DEL))
+    ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DEL))
   }
 
   override fun commitText(text: String) {
@@ -192,11 +196,11 @@ class ImeInputTarget(
     if (count <= 0) return
     val ic = connectionProvider() ?: return
     if (hasSelection()) {
-      ic.commitText("", 1)
+      deleteSelection()
       return
     }
     if (count == 1) {
-      // KEYCODE_DEL handles active selections in custom editors as well as emoji/surrogate clusters.
+      ic.finishComposingText()
       ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DEL))
       ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DEL))
     } else {
@@ -263,14 +267,34 @@ class GlideKeyController(
   private val _uiState = MutableStateFlow(KeyboardUiState())
   val uiState: StateFlow<KeyboardUiState> = _uiState.asStateFlow()
 
+  private val _gestureCancelToken = MutableStateFlow(0)
+  val gestureCancelToken: StateFlow<Int> = _gestureCancelToken.asStateFlow()
+
+  @Volatile
+  var isInputActive: Boolean = true
+    private set
+
   private var lastShiftTapTimeMs: Long = 0L
   private var lastSpaceTapTimeMs: Long = 0L
+
+  fun onInputSessionEnded() {
+    isInputActive = false
+    _gestureCancelToken.update { it + 1 }
+    _uiState.update {
+      it.copy(
+        liveSwipeCandidate = null,
+        lastGestureWordLength = 0,
+        lastCommittedWasGesture = false,
+      )
+    }
+  }
 
   fun configureForEditor(
     isNumeric: Boolean,
     actionType: ImeActionType,
     settings: KeyboardSettings,
   ) {
+    isInputActive = true
     val targetLayer = if (isNumeric) KeyboardLayer.NUMBER_PAD else KeyboardLayer.QWERTY
     _uiState.update {
       it.copy(
@@ -278,6 +302,8 @@ class GlideKeyController(
         isNumericField = isNumeric,
         imeActionType = actionType,
         liveSwipeCandidate = null,
+        lastGestureWordLength = 0,
+        lastCommittedWasGesture = false,
       )
     }
     syncAutoCapitalization(settings)

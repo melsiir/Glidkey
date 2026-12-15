@@ -81,7 +81,9 @@ import com.example.keyboard.theme.KeyPopupAnimation
 import com.example.keyboard.theme.KeyboardThemeSpec
 import com.example.keyboard.theme.TrailStyle
 import com.example.ui.theme.InterFamily
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -89,6 +91,77 @@ data class TrailSample(
   val offset: Offset,
   val timestampMs: Long,
 )
+
+class KeyBoundsTracker {
+  private var rootCoords: LayoutCoordinates? = null
+  private val childCoords = HashMap<String, LayoutCoordinates>()
+  val rects = HashMap<String, Rect>()
+
+  fun updateRoot(coords: LayoutCoordinates) {
+    rootCoords = coords
+    recomputeAll()
+  }
+
+  fun updateChild(id: String, coords: LayoutCoordinates) {
+    childCoords[id] = coords
+    val root = rootCoords
+    if (root != null && root.isAttached && coords.isAttached) {
+      val pos = root.localPositionOf(coords, Offset.Zero)
+      rects[id] = Rect(pos, Size(coords.size.width.toFloat(), coords.size.height.toFloat()))
+    }
+  }
+
+  fun remove(id: String) {
+    childCoords.remove(id)
+    rects.remove(id)
+  }
+
+  fun removePrefix(prefix: String) {
+    childCoords.keys.removeAll { it.startsWith(prefix) }
+    rects.keys.removeAll { it.startsWith(prefix) }
+  }
+
+  fun clear() {
+    childCoords.clear()
+    rects.clear()
+  }
+
+  fun recomputeAll() {
+    val root = rootCoords ?: return
+    if (!root.isAttached) return
+    val iterator = childCoords.entries.iterator()
+    while (iterator.hasNext()) {
+      val (id, coords) = iterator.next()
+      if (coords.isAttached) {
+        val pos = root.localPositionOf(coords, Offset.Zero)
+        rects[id] = Rect(pos, Size(coords.size.width.toFloat(), coords.size.height.toFloat()))
+      } else {
+        iterator.remove()
+        rects.remove(id)
+      }
+    }
+  }
+
+  fun findKeyAt(pos: Offset, maxDistPx: Float): String? {
+    if (rects.isEmpty()) recomputeAll()
+    rects.entries.forEach { (id, rect) ->
+      if (rect.contains(pos)) return id
+    }
+    var bestId: String? = null
+    var bestDist = Float.MAX_VALUE
+    val maxDistSq = maxDistPx * maxDistPx
+    rects.entries.forEach { (id, rect) ->
+      val dx = pos.x - rect.center.x
+      val dy = pos.y - rect.center.y
+      val d = dx * dx + dy * dy
+      if (d < bestDist) {
+        bestDist = d
+        bestId = id
+      }
+    }
+    return if (bestDist <= maxDistSq) bestId else null
+  }
+}
 
 @Composable
 fun AppleShiftIcon(
@@ -473,15 +546,14 @@ fun SuggestionStrip(
   val bgAlpha = (1f - transparency * 0.74f).coerceIn(0.26f, 1f)
   val currentSlots by rememberUpdatedState(slots)
   val currentOnClick by rememberUpdatedState(onSuggestionClick)
-  var stripCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
-  val slotRects = remember { mutableStateMapOf<Int, Rect>() }
+  val bounds = remember { KeyBoundsTracker() }
 
   Row(
     modifier = modifier
       .fillMaxWidth()
       .height(stripHeight)
       .background(Color(theme.suggestionBarBg).copy(alpha = bgAlpha))
-      .onGloballyPositioned { stripCoords = it }
+      .onGloballyPositioned { bounds.updateRoot(it) }
       .pointerInput(Unit) {
         awaitEachGesture {
           val down = awaitFirstDown(requireUnconsumed = false)
@@ -492,7 +564,8 @@ fun SuggestionStrip(
             if (!change.pressed) {
               change.consume()
               val pos = change.position
-              val hitIdx = slotRects.entries.firstOrNull { (_, r) -> r.contains(pos) }?.key
+              bounds.recomputeAll()
+              val hitIdx = bounds.rects.entries.firstOrNull { (_, r) -> r.contains(pos) }?.key?.toIntOrNull()
               val word = hitIdx?.let { currentSlots.getOrNull(it) }.orEmpty()
               if (word.isNotBlank()) {
                 currentOnClick(word)
@@ -511,13 +584,7 @@ fun SuggestionStrip(
         modifier = Modifier
           .weight(1f)
           .fillMaxHeight()
-          .onGloballyPositioned { coords ->
-            val root = stripCoords
-            if (root != null && root.isAttached && coords.isAttached) {
-              val pos = root.localPositionOf(coords, Offset.Zero)
-              slotRects[index] = Rect(pos, Size(coords.size.width.toFloat(), coords.size.height.toFloat()))
-            }
-          }
+          .onGloballyPositioned { bounds.updateChild(index.toString(), it) }
           .clip(RoundedCornerShape(7.dp))
           .background(
             if (isCenter && liveSwipeWord != null) {
@@ -587,7 +654,7 @@ fun AppleKeycap(
   val textColor =
     when {
       customTextColor != null -> customTextColor
-      isHighlighted -> Color.White
+      isHighlighted -> Color(theme.onAccentColor)
       isSpecial -> Color(theme.specialKeyTextColor)
       else -> Color(theme.keyTextColor)
     }
@@ -679,7 +746,7 @@ private val EMOJI_CATEGORIES = listOf(
     "👍", "👎", "👏", "🙌", "🤝", "🙏", "✌️",
     "🤞", "🤟", "🤘", "👌", "🤌", "👋", "🫶",
     "💪", "☝️", "👆", "👇", "👈", "👉", "✍️",
-    "🫡", "🫶", "🖐️", "✋", "👊", "✊", "🫂",
+    "🫡", "🫲", "🖐️", "✋", "👊", "✊", "🫂",
   ),
   "Hearts" to listOf(
     "❤️", "🧡", "💛", "💚", "💙", "💜", "🖤",
@@ -710,6 +777,8 @@ fun EmojiKeyboardLayer(
   theme: KeyboardThemeSpec,
   totalHeight: Dp,
   transparency: Float,
+  cancelToken: Int = 0,
+  isInputActive: () -> Boolean = { true },
   onEmojiClick: (String) -> Unit,
   onBackToAbc: () -> Unit,
   onBackspace: () -> Unit,
@@ -720,97 +789,74 @@ fun EmojiKeyboardLayer(
   var selectedCategory by remember { mutableIntStateOf(0) }
   val emojis = EMOJI_CATEGORIES[selectedCategory].second
   val emojiRows = remember(selectedCategory) { emojis.chunked(7) }
+  val compactHeight = totalHeight < 210.dp
 
-  var gridCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
-  val hitRects = remember { mutableStateMapOf<String, Rect>() }
+  val bounds = remember { KeyBoundsTracker() }
   var pressedId by remember { mutableStateOf<String?>(null) }
 
   LaunchedEffect(selectedCategory) {
-    hitRects.keys.removeAll { it.startsWith("em_") }
+    bounds.removePrefix("em_")
   }
 
   val currentOnEmoji by rememberUpdatedState(onEmojiClick)
   val currentOnBack by rememberUpdatedState(onBackToAbc)
   val currentOnBackspace by rememberUpdatedState(onBackspace)
-
-  fun findHitAt(pos: Offset): String? {
-    hitRects.entries.forEach { (id, rect) ->
-      if (rect.contains(pos)) return id
-    }
-    var bestId: String? = null
-    var bestDist = Float.MAX_VALUE
-    val maxDistSq = with(density) { 42.dp.toPx() }.let { it * it }
-    hitRects.entries.forEach { (id, rect) ->
-      val dx = pos.x - rect.center.x
-      val dy = pos.y - rect.center.y
-      val d = dx * dx + dy * dy
-      if (d < bestDist) {
-        bestDist = d
-        bestId = id
-      }
-    }
-    return if (bestDist <= maxDistSq) bestId else null
-  }
-
-  fun Modifier.trackEmojiHit(id: String): Modifier =
-    this.onGloballyPositioned { coords ->
-      val root = gridCoords
-      if (root != null && root.isAttached && coords.isAttached) {
-        val pos = root.localPositionOf(coords, Offset.Zero)
-        hitRects[id] = Rect(pos, Size(coords.size.width.toFloat(), coords.size.height.toFloat()))
-      }
-    }
+  val currentIsInputActive by rememberUpdatedState(isInputActive)
 
   Box(
     modifier = modifier
       .fillMaxWidth()
       .height(totalHeight)
       .padding(horizontal = 6.dp, vertical = 4.dp)
-      .onGloballyPositioned { gridCoords = it }
-      .pointerInput(Unit) {
+      .onGloballyPositioned { bounds.updateRoot(it) }
+      .pointerInput(cancelToken) {
+        val maxDistPx = with(density) { 42.dp.toPx() }
         awaitEachGesture {
           val down = awaitFirstDown(requireUnconsumed = false)
-          val startHit = findHitAt(down.position) ?: return@awaitEachGesture
+          val startHit = bounds.findKeyAt(down.position, maxDistPx) ?: return@awaitEachGesture
           down.consume()
           pressedId = startHit
 
-          val repeatJob =
+          var repeatJob: Job? = null
+          try {
             if (startHit == EMOJI_BACKSPACE) {
-              scope.launch {
-                delay(380L)
-                while (true) {
-                  currentOnBackspace()
-                  delay(70L)
-                }
-              }
-            } else {
-              null
-            }
-
-          while (true) {
-            val event = awaitPointerEvent(PointerEventPass.Main)
-            val change = event.changes.firstOrNull { it.id == down.id } ?: break
-            if (!change.pressed) {
-              repeatJob?.cancel()
-              change.consume()
-              pressedId = null
-              val target = findHitAt(change.position) ?: startHit
-              when {
-                target == EMOJI_BACK_ABC -> currentOnBack()
-                target == EMOJI_BACKSPACE -> currentOnBackspace()
-                target.startsWith(EMOJI_CAT_PREFIX) -> {
-                  val idx = target.removePrefix(EMOJI_CAT_PREFIX).toIntOrNull()
-                  if (idx != null && idx in EMOJI_CATEGORIES.indices) {
-                    selectedCategory = idx
+              repeatJob =
+                scope.launch {
+                  delay(380L)
+                  while (isActive && currentIsInputActive()) {
+                    currentOnBackspace()
+                    delay(70L)
                   }
                 }
-                target.startsWith("em_") -> {
-                  val emoji = target.removePrefix("em_")
-                  if (emoji.isNotEmpty()) currentOnEmoji(emoji)
-                }
-              }
-              break
             }
+
+            while (true) {
+              val event = awaitPointerEvent(PointerEventPass.Main)
+              val change = event.changes.firstOrNull { it.id == down.id } ?: break
+              if (!change.pressed) {
+                repeatJob?.cancel()
+                change.consume()
+                val target = bounds.findKeyAt(change.position, maxDistPx) ?: startHit
+                when {
+                  target == EMOJI_BACK_ABC -> currentOnBack()
+                  target == EMOJI_BACKSPACE -> currentOnBackspace()
+                  target.startsWith(EMOJI_CAT_PREFIX) -> {
+                    val idx = target.removePrefix(EMOJI_CAT_PREFIX).toIntOrNull()
+                    if (idx != null && idx in EMOJI_CATEGORIES.indices) {
+                      selectedCategory = idx
+                    }
+                  }
+                  target.startsWith("em_") -> {
+                    val emoji = target.removePrefix("em_")
+                    if (emoji.isNotEmpty()) currentOnEmoji(emoji)
+                  }
+                }
+                break
+              }
+            }
+          } finally {
+            repeatJob?.cancel()
+            pressedId = null
           }
         }
       },
@@ -820,7 +866,7 @@ fun EmojiKeyboardLayer(
       Row(
         modifier = Modifier
           .fillMaxWidth()
-          .height(32.dp),
+          .height(if (compactHeight) 26.dp else 32.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically,
       ) {
@@ -830,8 +876,8 @@ fun EmojiKeyboardLayer(
           Box(
             modifier = Modifier
               .weight(1f)
-              .height(28.dp)
-              .trackEmojiHit(catId)
+              .height(if (compactHeight) 24.dp else 28.dp)
+              .onGloballyPositioned { bounds.updateChild(catId, it) }
               .clip(RoundedCornerShape(14.dp))
               .background(
                 if (selected) Color(theme.accentColor).copy(alpha = 0.20f)
@@ -843,7 +889,7 @@ fun EmojiKeyboardLayer(
             Text(
               text = title,
               fontFamily = InterFamily,
-              fontSize = 11.5.sp,
+              fontSize = if (compactHeight) 10.5.sp else 11.5.sp,
               fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
               maxLines = 1,
               overflow = TextOverflow.Ellipsis,
@@ -860,24 +906,24 @@ fun EmojiKeyboardLayer(
         modifier = Modifier
           .weight(1f)
           .fillMaxWidth()
-          .padding(vertical = 4.dp),
+          .padding(vertical = if (compactHeight) 2.dp else 4.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
       ) {
-        emojiRows.forEachIndexed { rowIdx, rowEmojis ->
+        emojiRows.forEach { rowEmojis ->
           Row(
             modifier = Modifier
               .weight(1f)
               .fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(2.dp),
           ) {
-            rowEmojis.forEachIndexed { colIdx, emoji ->
+            rowEmojis.forEach { emoji ->
               val id = "em_$emoji"
               val isPressed = pressedId == id
               Box(
                 modifier = Modifier
                   .weight(1f)
                   .fillMaxHeight()
-                  .trackEmojiHit(id)
+                  .onGloballyPositioned { bounds.updateChild(id, it) }
                   .clip(RoundedCornerShape(8.dp))
                   .background(
                     if (isPressed) Color(theme.keyPressedColor).copy(alpha = 0.75f)
@@ -885,18 +931,18 @@ fun EmojiKeyboardLayer(
                   ),
                 contentAlignment = Alignment.Center,
               ) {
-                Text(text = emoji, fontSize = 23.sp)
+                Text(text = emoji, fontSize = if (compactHeight) 18.sp else 23.sp)
               }
             }
           }
         }
       }
 
-      // Bottom ABC + Category Label + Backspace Bar
+      // Bottom ABC + Backspace Bar
       Row(
         modifier = Modifier
           .fillMaxWidth()
-          .height(42.dp)
+          .height(if (compactHeight) 34.dp else 42.dp)
           .padding(top = 2.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -905,7 +951,7 @@ fun EmojiKeyboardLayer(
           modifier = Modifier
             .width(78.dp)
             .fillMaxHeight()
-            .trackEmojiHit(EMOJI_BACK_ABC)
+            .onGloballyPositioned { bounds.updateChild(EMOJI_BACK_ABC, it) }
             .testTag("emoji_back_abc"),
         ) {
           AppleKeycap(
@@ -913,7 +959,7 @@ fun EmojiKeyboardLayer(
             isSpecial = true,
             isPressed = pressedId == EMOJI_BACK_ABC,
             theme = theme,
-            fontSizeSp = 15f,
+            fontSizeSp = if (compactHeight) 13.5f else 15f,
             transparency = transparency,
             modifier = Modifier.fillMaxSize(),
           )
@@ -923,7 +969,7 @@ fun EmojiKeyboardLayer(
           modifier = Modifier
             .width(62.dp)
             .fillMaxHeight()
-            .trackEmojiHit(EMOJI_BACKSPACE)
+            .onGloballyPositioned { bounds.updateChild(EMOJI_BACKSPACE, it) }
             .testTag("emoji_backspace"),
         ) {
           AppleKeycap(
@@ -967,6 +1013,8 @@ fun NumberPadLayer(
   keyHeight: Dp,
   rowGap: Dp,
   transparency: Float,
+  cancelToken: Int = 0,
+  isInputActive: () -> Boolean = { true },
   onCharacterTap: (String) -> Unit,
   onBackspaceTap: () -> Unit,
   onActionTap: () -> Unit,
@@ -974,42 +1022,14 @@ fun NumberPadLayer(
 ) {
   val density = LocalDensity.current
   val scope = rememberCoroutineScope()
-  var padCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
-  val hitRects = remember { mutableStateMapOf<String, Rect>() }
+  val bounds = remember { KeyBoundsTracker() }
   var pressedKey by remember { mutableStateOf<String?>(null) }
 
   val currentOnChar by rememberUpdatedState(onCharacterTap)
   val currentOnBackspace by rememberUpdatedState(onBackspaceTap)
   val currentOnAction by rememberUpdatedState(onActionTap)
   val currentOnAbc by rememberUpdatedState(onSwitchToAbc)
-
-  fun findKeyAt(pos: Offset): String? {
-    hitRects.entries.forEach { (id, rect) ->
-      if (rect.contains(pos)) return id
-    }
-    var bestId: String? = null
-    var bestDist = Float.MAX_VALUE
-    val maxDistSq = with(density) { 44.dp.toPx() }.let { it * it }
-    hitRects.entries.forEach { (id, rect) ->
-      val dx = pos.x - rect.center.x
-      val dy = pos.y - rect.center.y
-      val d = dx * dx + dy * dy
-      if (d < bestDist) {
-        bestDist = d
-        bestId = id
-      }
-    }
-    return if (bestDist <= maxDistSq) bestId else null
-  }
-
-  fun Modifier.trackNumHit(id: String): Modifier =
-    this.onGloballyPositioned { coords ->
-      val root = padCoords
-      if (root != null && root.isAttached && coords.isAttached) {
-        val pos = root.localPositionOf(coords, Offset.Zero)
-        hitRects[id] = Rect(pos, Size(coords.size.width.toFloat(), coords.size.height.toFloat()))
-      }
-    }
+  val currentIsInputActive by rememberUpdatedState(isInputActive)
 
   val digitRows = listOf(
     listOf("1", "2", "3", "-"),
@@ -1022,57 +1042,63 @@ fun NumberPadLayer(
     modifier = Modifier
       .fillMaxWidth()
       .padding(horizontal = 6.dp, vertical = 4.dp)
-      .onGloballyPositioned { padCoords = it }
-      .pointerInput(Unit) {
+      .onGloballyPositioned { bounds.updateRoot(it) }
+      .pointerInput(cancelToken) {
+        val maxDistPx = with(density) { 44.dp.toPx() }
         awaitEachGesture {
           val down = awaitFirstDown(requireUnconsumed = false)
-          val startKey = findKeyAt(down.position) ?: return@awaitEachGesture
+          val startKey = bounds.findKeyAt(down.position, maxDistPx) ?: return@awaitEachGesture
           down.consume()
           pressedKey = startKey
           var longTriggered = false
 
-          val longJob =
-            when (startKey) {
-              "__DEL__" -> {
-                scope.launch {
-                  delay(380L)
-                  longTriggered = true
-                  while (true) {
-                    currentOnBackspace()
-                    delay(70L)
+          var longJob: Job? = null
+          try {
+            longJob =
+              when (startKey) {
+                "__DEL__" -> {
+                  scope.launch {
+                    delay(380L)
+                    longTriggered = true
+                    while (isActive && currentIsInputActive()) {
+                      currentOnBackspace()
+                      delay(70L)
+                    }
                   }
                 }
-              }
-              "0", "*", "__ACTION__" -> {
-                scope.launch {
-                  delay(420L)
-                  longTriggered = true
-                  when (startKey) {
-                    "0" -> currentOnChar("+")
-                    "*", "__ACTION__" -> currentOnAbc()
+                "0", "*", "__ACTION__" -> {
+                  scope.launch {
+                    delay(420L)
+                    longTriggered = true
+                    when (startKey) {
+                      "0" -> currentOnChar("+")
+                      "*", "__ACTION__" -> currentOnAbc()
+                    }
                   }
                 }
+                else -> null
               }
-              else -> null
-            }
 
-          while (true) {
-            val event = awaitPointerEvent(PointerEventPass.Main)
-            val change = event.changes.firstOrNull { it.id == down.id } ?: break
-            if (!change.pressed) {
-              longJob?.cancel()
-              change.consume()
-              pressedKey = null
-              if (!longTriggered) {
-                val target = findKeyAt(change.position) ?: startKey
-                when (target) {
-                  "__DEL__" -> currentOnBackspace()
-                  "__ACTION__" -> currentOnAction()
-                  else -> currentOnChar(target)
+            while (true) {
+              val event = awaitPointerEvent(PointerEventPass.Main)
+              val change = event.changes.firstOrNull { it.id == down.id } ?: break
+              if (!change.pressed) {
+                longJob?.cancel()
+                change.consume()
+                if (!longTriggered) {
+                  val target = bounds.findKeyAt(change.position, maxDistPx) ?: startKey
+                  when (target) {
+                    "__DEL__" -> currentOnBackspace()
+                    "__ACTION__" -> currentOnAction()
+                    else -> currentOnChar(target)
+                  }
                 }
+                break
               }
-              break
             }
+          } finally {
+            longJob?.cancel()
+            pressedKey = null
           }
         }
       },
@@ -1095,7 +1121,7 @@ fun NumberPadLayer(
                   modifier = Modifier
                     .weight(0.85f)
                     .fillMaxHeight()
-                    .trackNumHit("__DEL__")
+                    .onGloballyPositioned { bounds.updateChild("__DEL__", it) }
                     .testTag("numpad_backspace"),
                 ) {
                   AppleKeycap(
@@ -1122,7 +1148,7 @@ fun NumberPadLayer(
                   modifier = Modifier
                     .weight(0.85f)
                     .fillMaxHeight()
-                    .trackNumHit("__ACTION__")
+                    .onGloballyPositioned { bounds.updateChild("__ACTION__", it) }
                     .testTag("numpad_action"),
                 ) {
                   AppleKeycap(
@@ -1134,7 +1160,10 @@ fun NumberPadLayer(
                     transparency = transparency,
                     modifier = Modifier.fillMaxSize(),
                   ) {
-                    DynamicEnterKeyContent(actionType = effectiveAction, tint = Color.White)
+                    DynamicEnterKeyContent(
+                      actionType = effectiveAction,
+                      tint = Color(theme.onAccentColor),
+                    )
                   }
                 }
               }
@@ -1146,7 +1175,7 @@ fun NumberPadLayer(
                   modifier = Modifier
                     .weight(weight)
                     .fillMaxHeight()
-                    .trackNumHit(item)
+                    .onGloballyPositioned { bounds.updateChild(item, it) }
                     .testTag("numpad_$item"),
                 ) {
                   AppleKeycap(

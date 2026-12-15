@@ -37,8 +37,9 @@ import androidx.compose.material.icons.outlined.ColorLens
 import androidx.compose.material.icons.outlined.Gesture
 import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.Tune
-import androidx.compose.material.icons.outlined.Vibration
+import androidx.compose.material.icons.outlined.Wallpaper
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -70,12 +71,16 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.keyboard.engine.KeyboardLanguage
+import com.example.keyboard.theme.GlobeKeyAction
 import com.example.keyboard.theme.KeyPopupAnimation
 import com.example.keyboard.theme.KeyboardSettings
 import com.example.keyboard.theme.KeyboardThemePresets
 import com.example.keyboard.theme.KeyboardThemeSpec
+import com.example.keyboard.theme.SpaceSwipeAction
 import com.example.keyboard.theme.ThemeAppearanceMode
 import com.example.keyboard.theme.TrailStyle
+import com.example.keyboard.theme.rememberDynamicKeyboardPalette
+import com.example.keyboard.theme.rememberResolvedKeyboardTheme
 import com.example.ui.theme.InterFamily
 import kotlin.math.roundToInt
 
@@ -132,7 +137,14 @@ fun ThemesScreen(
 ) {
   val settings by viewModel.settings.collectAsState()
   val systemDark = isSystemInDarkTheme()
-  val activeTheme = remember(settings, systemDark) { settings.resolveActiveTheme(systemDark) }
+  val wantDark = settings.resolveEffectiveDark(systemDark)
+  val dynamicPalette = rememberDynamicKeyboardPalette(isDark = wantDark)
+  val materialYouSpec = remember(wantDark, dynamicPalette) {
+    if (dynamicPalette != null) KeyboardThemePresets.fromDynamicPalette(dynamicPalette)
+    else if (wantDark) KeyboardThemePresets.materialYouFallbackDark
+    else KeyboardThemePresets.materialYouFallbackLight
+  }
+  val activeTheme = rememberResolvedKeyboardTheme(settings = settings, isSystemDark = systemDark)
 
   Box(
     modifier = modifier.fillMaxSize(),
@@ -219,6 +231,15 @@ fun ThemesScreen(
           frostedBlurEnabled = settings.frostedBlurEnabled,
           onTransparencyChange = { viewModel.setKeyboardTransparency(it) },
           onFrostedBlurChange = { viewModel.setFrostedBlurEnabled(it) },
+        )
+      }
+
+      // Material You (Dynamic System Colors) Card
+      item {
+        MaterialYouThemeCard(
+          previewSpec = materialYouSpec,
+          selected = settings.selectedThemeId == KeyboardThemePresets.MATERIAL_YOU_ID,
+          onClick = { viewModel.selectTheme(KeyboardThemePresets.MATERIAL_YOU_ID) },
         )
       }
 
@@ -411,7 +432,7 @@ private fun LiveThemePreviewCard(
           ) {
             Text(
               text = trailStyle.label,
-              color = Color.White,
+              color = Color(theme.onAccentColor),
               fontSize = 11.sp,
               fontWeight = FontWeight.SemiBold,
             )
@@ -455,7 +476,7 @@ private fun LiveThemePreviewCard(
               ) {
                 Text(
                   text = "return",
-                  color = Color.White,
+                  color = Color(theme.onAccentColor),
                   fontFamily = InterFamily,
                   fontSize = 11.sp,
                   fontWeight = FontWeight.SemiBold,
@@ -625,6 +646,116 @@ private fun ThemePresetCard(
         maxLines = 2,
         overflow = TextOverflow.Ellipsis,
       )
+    }
+  }
+}
+
+@Composable
+private fun MaterialYouThemeCard(
+  previewSpec: KeyboardThemeSpec,
+  selected: Boolean,
+  onClick: () -> Unit,
+) {
+  Surface(
+    shape = RoundedCornerShape(18.dp),
+    color = MaterialTheme.colorScheme.surface,
+    tonalElevation = if (selected) 3.dp else 1.dp,
+    modifier = Modifier
+      .fillMaxWidth()
+      .clip(RoundedCornerShape(18.dp))
+      .border(
+        width = if (selected) 2.dp else 1.dp,
+        color =
+          if (selected) MaterialTheme.colorScheme.primary
+          else MaterialTheme.colorScheme.outline.copy(alpha = 0.45f),
+        shape = RoundedCornerShape(18.dp),
+      )
+      .clickable(onClick = onClick)
+      .testTag("theme_card_material_you"),
+  ) {
+    Row(
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(14.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+      Box(
+        modifier = Modifier
+          .width(88.dp)
+          .height(54.dp)
+          .clip(RoundedCornerShape(12.dp))
+          .background(Color(previewSpec.backgroundColor))
+          .padding(7.dp),
+      ) {
+        Row(
+          modifier = Modifier.fillMaxSize(),
+          horizontalArrangement = Arrangement.spacedBy(4.dp),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Box(
+            modifier = Modifier
+              .weight(1f)
+              .height(26.dp)
+              .clip(RoundedCornerShape(6.dp))
+              .background(Color(previewSpec.keyColor)),
+          )
+          Box(
+            modifier = Modifier
+              .weight(1f)
+              .height(26.dp)
+              .clip(RoundedCornerShape(6.dp))
+              .background(Color(previewSpec.specialKeyColor)),
+          )
+          Box(
+            modifier = Modifier
+              .weight(1f)
+              .height(26.dp)
+              .clip(RoundedCornerShape(6.dp))
+              .background(Color(previewSpec.accentColor)),
+          )
+        }
+      }
+
+      Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+          Icon(
+            imageVector = Icons.Outlined.Wallpaper,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(17.dp),
+          )
+          Text(
+            text = "Material You (Dynamic)",
+            style = MaterialTheme.typography.titleMedium,
+          )
+        }
+        Text(
+          text = "Adapts keycaps, tray, and accents from your Android system theme like Gboard",
+          style = MaterialTheme.typography.labelMedium,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+      }
+
+      if (selected) {
+        Box(
+          modifier = Modifier
+            .size(24.dp)
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.primary),
+          contentAlignment = Alignment.Center,
+        ) {
+          Icon(
+            imageVector = Icons.Outlined.Check,
+            contentDescription = "Selected",
+            tint = MaterialTheme.colorScheme.onPrimary,
+            modifier = Modifier.size(15.dp),
+          )
+        }
+      }
     }
   }
 }
@@ -915,6 +1046,75 @@ fun SettingsScreen(
                 modifier = Modifier.testTag("toggle_lang_${lang.code}"),
               )
             }
+          }
+        }
+      }
+
+      // Keyboard & Language Switching Section
+      item {
+        SettingsCard(title = "Keyboard & Language Switching", icon = Icons.Outlined.SwapHoriz) {
+          Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Globe Button (🌐) Tap", style = MaterialTheme.typography.labelLarge)
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+              GlobeKeyAction.entries.forEach { action ->
+                FilterChip(
+                  selected = settings.globeKeyAction == action,
+                  onClick = { viewModel.setGlobeKeyAction(action) },
+                  label = {
+                    Text(
+                      text = action.label,
+                      fontSize = 12.sp,
+                      maxLines = 1,
+                      overflow = TextOverflow.Ellipsis,
+                    )
+                  },
+                  modifier = Modifier
+                    .weight(1f)
+                    .testTag("globe_action_${action.name.lowercase()}"),
+                )
+              }
+            }
+            Text(
+              text = settings.globeKeyAction.subtitle,
+              style = MaterialTheme.typography.labelMedium,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          }
+
+          HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+
+          Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Swipe on Spacebar", style = MaterialTheme.typography.labelLarge)
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+              SpaceSwipeAction.entries.forEach { action ->
+                FilterChip(
+                  selected = settings.spaceSwipeAction == action,
+                  onClick = { viewModel.setSpaceSwipeAction(action) },
+                  label = {
+                    Text(
+                      text = action.label,
+                      fontSize = 11.sp,
+                      maxLines = 1,
+                      overflow = TextOverflow.Ellipsis,
+                    )
+                  },
+                  modifier = Modifier
+                    .weight(1f)
+                    .testTag("space_swipe_${action.name.lowercase()}"),
+                )
+              }
+            }
+            Text(
+              text = settings.spaceSwipeAction.subtitle,
+              style = MaterialTheme.typography.labelMedium,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
           }
         }
       }

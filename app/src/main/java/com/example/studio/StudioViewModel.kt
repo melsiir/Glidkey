@@ -13,8 +13,10 @@ import com.example.keyboard.engine.GlideKeyController
 import com.example.keyboard.engine.ImeActionType
 import com.example.keyboard.engine.SandboxInputTarget
 import com.example.keyboard.engine.WordDictionary
+import com.example.keyboard.theme.GlobeKeyAction
 import com.example.keyboard.theme.KeyPopupAnimation
 import com.example.keyboard.theme.KeyboardSettings
+import com.example.keyboard.theme.SpaceSwipeAction
 import com.example.keyboard.theme.ThemeAppearanceMode
 import com.example.keyboard.theme.TrailStyle
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -97,11 +99,13 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     viewModelScope.launch { repository.setAppearanceMode(mode) }
   }
 
-  fun cycleActiveLanguage() {
+  fun cycleActiveLanguage(delta: Int = 1) {
     val current = settings.value
     val enabled = current.enabledLanguageCodes.ifEmpty { listOf("en", "ar") }
-    val idx = enabled.indexOf(current.activeLanguageCode)
-    val nextCode = enabled[(idx + 1) % enabled.size]
+    val idx = enabled.indexOf(current.activeLanguageCode).coerceAtLeast(0)
+    val step = if (delta >= 0) 1 else -1
+    val nextIdx = ((idx + step) % enabled.size + enabled.size) % enabled.size
+    val nextCode = enabled[nextIdx]
     viewModelScope.launch { repository.setActiveLanguage(nextCode) }
   }
 
@@ -185,5 +189,13 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
   fun setShowSuggestionStrip(enabled: Boolean) {
     viewModelScope.launch { repository.setShowSuggestionStrip(enabled) }
+  }
+
+  fun setSpaceSwipeAction(action: SpaceSwipeAction) {
+    viewModelScope.launch { repository.setSpaceSwipeAction(action) }
+  }
+
+  fun setGlobeKeyAction(action: GlobeKeyAction) {
+    viewModelScope.launch { repository.setGlobeKeyAction(action) }
   }
 }
