@@ -59,10 +59,12 @@ jobs:
             KEY_PW="$SECRET_KEY_PASSWORD"
             echo "Using repository release keystore secret"
           else
-            STORE_PW="test_store_pass_123"
-            KEY_PW="test_key_pass_123"
+            STORE_PW="testpass123"
+            KEY_PW="testpass123"
+            rm -f "$KEYSTORE_FILE"
             keytool -genkeypair -v \
               -keystore "$KEYSTORE_FILE" \
+              -storetype PKCS12 \
               -alias upload \
               -keyalg RSA \
               -keysize 2048 \
