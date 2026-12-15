@@ -51,6 +51,8 @@ data class KeyboardThemeSpec(
 data class KeyboardSettings(
   val selectedThemeId: String = KeyboardThemePresets.IOS_LIGHT_ID,
   val appearanceMode: ThemeAppearanceMode = ThemeAppearanceMode.AUTO,
+  val enabledLanguageCodes: List<String> = listOf("en", "ar"),
+  val activeLanguageCode: String = "en",
   val customUseDarkBase: Boolean = false,
   val customBackgroundColor: Long = 0xFFE5EAF2,
   val customKeyColor: Long = 0xFFFFFFFF,
@@ -71,19 +73,28 @@ data class KeyboardSettings(
   val showNumberRow: Boolean = false,
   val showSuggestionStrip: Boolean = true,
 ) {
+  fun resolveEffectiveDark(systemDark: Boolean): Boolean {
+    return when (appearanceMode) {
+      ThemeAppearanceMode.LIGHT -> false
+      ThemeAppearanceMode.DARK -> true
+      ThemeAppearanceMode.AUTO -> systemDark
+    }
+  }
+
   fun resolveActiveTheme(systemDark: Boolean): KeyboardThemeSpec {
     if (selectedThemeId == KeyboardThemePresets.CUSTOM_ID) {
       return buildCustomTheme()
     }
+    val wantDark = resolveEffectiveDark(systemDark)
     val effectiveId =
       when {
         appearanceMode == ThemeAppearanceMode.LIGHT && selectedThemeId == KeyboardThemePresets.IOS_DARK_ID ->
           KeyboardThemePresets.IOS_LIGHT_ID
         appearanceMode == ThemeAppearanceMode.DARK && selectedThemeId == KeyboardThemePresets.IOS_LIGHT_ID ->
           KeyboardThemePresets.IOS_DARK_ID
-        appearanceMode == ThemeAppearanceMode.AUTO && systemDark && selectedThemeId == KeyboardThemePresets.IOS_LIGHT_ID ->
+        appearanceMode == ThemeAppearanceMode.AUTO && wantDark && selectedThemeId == KeyboardThemePresets.IOS_LIGHT_ID ->
           KeyboardThemePresets.IOS_DARK_ID
-        appearanceMode == ThemeAppearanceMode.AUTO && !systemDark && selectedThemeId == KeyboardThemePresets.IOS_DARK_ID ->
+        appearanceMode == ThemeAppearanceMode.AUTO && !wantDark && selectedThemeId == KeyboardThemePresets.IOS_DARK_ID ->
           KeyboardThemePresets.IOS_LIGHT_ID
         else -> selectedThemeId
       }

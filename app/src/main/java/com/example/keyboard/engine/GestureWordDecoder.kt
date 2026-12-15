@@ -183,12 +183,20 @@ class GestureWordDecoder(private val dictionary: WordDictionary) {
     layout: KeyLayoutCoords = KeyLayoutCoords.appleQwertyNormalized(),
     capitalizeFirst: Boolean = false,
     maxResults: Int = 3,
+    language: KeyboardLanguage = KeyboardLanguage.ENGLISH,
   ): List<String> {
     if (prefix.isBlank()) {
       val prev = previousWord?.lowercase()?.trim()
-      val bigrams = BIGRAM_SUGGESTIONS[prev] ?: DEFAULT_START_WORDS
+      val bigrams =
+        when (language) {
+          KeyboardLanguage.ARABIC -> ARABIC_BIGRAMS[prev] ?: ARABIC_DEFAULT_WORDS
+          KeyboardLanguage.FRENCH -> listOf("Bonjour", "Merci", "Oui")
+          KeyboardLanguage.SPANISH -> listOf("Hola", "Gracias", "Bien")
+          KeyboardLanguage.GERMAN -> listOf("Hallo", "Danke", "Gut")
+          KeyboardLanguage.ENGLISH -> BIGRAM_SUGGESTIONS[prev] ?: DEFAULT_START_WORDS
+        }
       return bigrams.take(maxResults).map { word ->
-        if (capitalizeFirst && word.isNotEmpty() && word != "I") {
+        if (language.hasShiftCase && capitalizeFirst && word.isNotEmpty() && word != "I") {
           word.replaceFirstChar { it.uppercaseChar() }
         } else {
           word
@@ -197,8 +205,8 @@ class GestureWordDecoder(private val dictionary: WordDictionary) {
     }
 
     val cleanPrefix = prefix.lowercase()
-    val isUpperPrefix = prefix.firstOrNull()?.isUpperCase() == true
-    val isAllCaps = prefix.length > 1 && prefix.all { it.isUpperCase() }
+    val isUpperPrefix = language.hasShiftCase && prefix.firstOrNull()?.isUpperCase() == true
+    val isAllCaps = language.hasShiftCase && prefix.length > 1 && prefix.all { it.isUpperCase() }
 
     val scored = ArrayList<ScoredCandidate>(32)
 
@@ -214,7 +222,6 @@ class GestureWordDecoder(private val dictionary: WordDictionary) {
         scored.add(ScoredCandidate(entry.word, lenPenalty + freqCost))
         continue
       }
-      // Typo correction if length is within +-1 of prefix (for words >= 2 chars)
       if (cleanPrefix.length >= 2 && kotlin.math.abs(w.length - cleanPrefix.length) <= 1) {
         val editCost = weightedEditDistance(cleanPrefix, w, layout)
         if (editCost <= 1.35f) {
@@ -229,12 +236,12 @@ class GestureWordDecoder(private val dictionary: WordDictionary) {
     val results = ArrayList<String>(maxResults)
     val seen = HashSet<String>()
 
-    // Always include raw typed word first if not exact match? Keep smart predictions cleanly:
     for (item in scored) {
       val formatted =
         when {
           isAllCaps -> item.word.uppercase()
-          isUpperPrefix || capitalizeFirst -> item.word.replaceFirstChar { it.uppercaseChar() }
+          isUpperPrefix || (language.hasShiftCase && capitalizeFirst) ->
+            item.word.replaceFirstChar { it.uppercaseChar() }
           else -> item.word
         }
       if (seen.add(formatted.lowercase())) {
@@ -243,7 +250,6 @@ class GestureWordDecoder(private val dictionary: WordDictionary) {
       }
     }
 
-    // Ensure typed prefix itself is available as fallback if fewer than 3 suggestions
     if (results.isEmpty()) {
       results.add(prefix)
     }
@@ -334,6 +340,22 @@ class GestureWordDecoder(private val dictionary: WordDictionary) {
         "need" to listOf("to", "help", "some"),
         "what" to listOf("is", "are", "do"),
         "hello" to listOf("world", "there", "friend"),
+      )
+
+    private val ARABIC_DEFAULT_WORDS = listOf("مرحبا", "السلام", "شكرا")
+
+    private val ARABIC_BIGRAMS =
+      mapOf(
+        "السلام" to listOf("عليكم", "ورحمة", "و"),
+        "صباح" to listOf("الخير", "النور", "سعيد"),
+        "مساء" to listOf("الخير", "النور", "سعيد"),
+        "كيف" to listOf("حالك", "الحال", "الأخبار"),
+        "الحمد" to listOf("لله", "على", "دائما"),
+        "شكرا" to listOf("جزيلا", "لك", "على"),
+        "أهلا" to listOf("وسهلا", "بك", "مرحبا"),
+        "إن" to listOf("شاء", "الله", "كان"),
+        "شاء" to listOf("الله", "في", "العمل"),
+        "لوحة" to listOf("المفاتيح", "رائعة", "سلسة"),
       )
 
     fun dist(a: KeyPoint, b: KeyPoint): Float = hypot(a.x - b.x, a.y - b.y)

@@ -24,6 +24,8 @@ class KeyboardPreferencesRepository(private val context: Context) {
   private object Keys {
     val SELECTED_THEME_ID = stringPreferencesKey("selected_theme_id")
     val APPEARANCE_MODE = stringPreferencesKey("appearance_mode")
+    val ENABLED_LANGUAGES = stringPreferencesKey("enabled_languages")
+    val ACTIVE_LANGUAGE = stringPreferencesKey("active_language")
     val CUSTOM_DARK_BASE = booleanPreferencesKey("custom_dark_base")
     val CUSTOM_BG_COLOR = longPreferencesKey("custom_bg_color")
     val CUSTOM_KEY_COLOR = longPreferencesKey("custom_key_color")
@@ -47,11 +49,22 @@ class KeyboardPreferencesRepository(private val context: Context) {
 
   val settingsFlow: Flow<KeyboardSettings> =
     context.glideKeyDataStore.data.map { prefs ->
+      val enabledLangs =
+        prefs[Keys.ENABLED_LANGUAGES]
+          ?.split(",")
+          ?.map { it.trim() }
+          ?.filter { it.isNotEmpty() }
+          ?.ifEmpty { listOf("en", "ar") }
+          ?: listOf("en", "ar")
+      val activeLang = prefs[Keys.ACTIVE_LANGUAGE]?.takeIf { it in enabledLangs } ?: enabledLangs.first()
+
       KeyboardSettings(
         selectedThemeId = prefs[Keys.SELECTED_THEME_ID] ?: KeyboardThemePresets.IOS_LIGHT_ID,
         appearanceMode =
           prefs[Keys.APPEARANCE_MODE]?.let { runCatching { ThemeAppearanceMode.valueOf(it) }.getOrNull() }
             ?: ThemeAppearanceMode.AUTO,
+        enabledLanguageCodes = enabledLangs,
+        activeLanguageCode = activeLang,
         customUseDarkBase = prefs[Keys.CUSTOM_DARK_BASE] ?: false,
         customBackgroundColor = prefs[Keys.CUSTOM_BG_COLOR] ?: 0xFFE5EAF2,
         customKeyColor = prefs[Keys.CUSTOM_KEY_COLOR] ?: 0xFFFFFFFF,
@@ -79,11 +92,77 @@ class KeyboardPreferencesRepository(private val context: Context) {
     }
 
   suspend fun selectTheme(themeId: String) {
-    context.glideKeyDataStore.edit { it[Keys.SELECTED_THEME_ID] = themeId }
+    context.glideKeyDataStore.edit { prefs ->
+      prefs[Keys.SELECTED_THEME_ID] = themeId
+      when (themeId) {
+        KeyboardThemePresets.IOS_LIGHT_ID -> prefs[Keys.APPEARANCE_MODE] = ThemeAppearanceMode.LIGHT.name
+        KeyboardThemePresets.IOS_DARK_ID -> prefs[Keys.APPEARANCE_MODE] = ThemeAppearanceMode.DARK.name
+      }
+    }
+  }
+
+  suspend fun toggleLightDark(currentlyDark: Boolean) {
+    context.glideKeyDataStore.edit { prefs ->
+      val nextDark = !currentlyDark
+      prefs[Keys.APPEARANCE_MODE] =
+        if (nextDark) ThemeAppearanceMode.DARK.name else ThemeAppearanceMode.LIGHT.name
+      val currentTheme = prefs[Keys.SELECTED_THEME_ID] ?: KeyboardThemePresets.IOS_LIGHT_ID
+      if (currentTheme == KeyboardThemePresets.CUSTOM_ID) {
+        prefs[Keys.CUSTOM_DARK_BASE] = nextDark
+        if (nextDark) {
+          prefs[Keys.CUSTOM_BG_COLOR] = 0xFF1C1C1EL
+          prefs[Keys.CUSTOM_KEY_COLOR] = 0xFF3A3A3CL
+          prefs[Keys.CUSTOM_SPECIAL_KEY_COLOR] = 0xFF2C2C2EL
+          prefs[Keys.CUSTOM_TEXT_COLOR] = 0xFFFFFFFFL
+        } else {
+          prefs[Keys.CUSTOM_BG_COLOR] = 0xFFE5EAF2L
+          prefs[Keys.CUSTOM_KEY_COLOR] = 0xFFFFFFFFL
+          prefs[Keys.CUSTOM_SPECIAL_KEY_COLOR] = 0xFFC5CEE0L
+          prefs[Keys.CUSTOM_TEXT_COLOR] = 0xFF111827L
+        }
+      } else {
+        prefs[Keys.SELECTED_THEME_ID] =
+          if (nextDark) KeyboardThemePresets.IOS_DARK_ID else KeyboardThemePresets.IOS_LIGHT_ID
+      }
+    }
   }
 
   suspend fun setAppearanceMode(mode: ThemeAppearanceMode) {
     context.glideKeyDataStore.edit { it[Keys.APPEARANCE_MODE] = mode.name }
+  }
+
+  suspend fun setActiveLanguage(code: String) {
+    context.glideKeyDataStore.edit { prefs ->
+      val current =
+        prefs[Keys.ENABLED_LANGUAGES]?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }
+          ?: listOf("en", "ar")
+      if (code !in current) {
+        prefs[Keys.ENABLED_LANGUAGES] = (current + code).joinToString(",")
+      }
+      prefs[Keys.ACTIVE_LANGUAGE] = code
+    }
+  }
+
+  suspend fun toggleLanguageEnabled(code: String) {
+    context.glideKeyDataStore.edit { prefs ->
+      val current =
+        prefs[Keys.ENABLED_LANGUAGES]?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }
+          ?.toMutableList()
+          ?: mutableListOf("en", "ar")
+
+      if (code in current) {
+        if (current.size > 1) {
+          current.remove(code)
+        }
+      } else {
+        current.add(code)
+      }
+      prefs[Keys.ENABLED_LANGUAGES] = current.joinToString(",")
+      val active = prefs[Keys.ACTIVE_LANGUAGE] ?: current.first()
+      if (active !in current) {
+        prefs[Keys.ACTIVE_LANGUAGE] = current.first()
+      }
+    }
   }
 
   suspend fun updateCustomPalette(

@@ -7,6 +7,7 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
+import android.view.inputmethod.InputMethodSubtype
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
@@ -32,10 +33,16 @@ import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.example.keyboard.data.KeyboardPreferencesRepository
 import com.example.keyboard.engine.GlideKeyController
 import com.example.keyboard.engine.ImeInputTarget
+import com.example.keyboard.engine.KeyboardLanguage
 import com.example.keyboard.engine.WordDictionary
 import com.example.keyboard.theme.KeyboardSettings
 import com.example.keyboard.ui.AppleStyleKeyboard
 import com.example.ui.theme.GlideKeyStudioTheme
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 
 class GlideKeyImeService :
   InputMethodService(),
@@ -46,6 +53,7 @@ class GlideKeyImeService :
   private val lifecycleRegistry = LifecycleRegistry(this)
   private val store = ViewModelStore()
   private val savedStateRegistryController = SavedStateRegistryController.create(this)
+  private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
   override val lifecycle: Lifecycle get() = lifecycleRegistry
   override val viewModelStore: ViewModelStore get() = store
@@ -62,13 +70,16 @@ class GlideKeyImeService :
     lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
 
     repository = KeyboardPreferencesRepository(applicationContext)
-    val dictionary = WordDictionary.getInstance(applicationContext)
     val imeTarget =
       ImeInputTarget(
         connectionProvider = { currentInputConnection },
         onPerformEnter = { performEnterAction() },
       )
-    controller = GlideKeyController(dictionary, imeTarget)
+    controller =
+      GlideKeyController(
+        dictionaryProvider = { lang -> WordDictionary.getInstance(applicationContext, lang) },
+        inputTarget = imeTarget,
+      )
   }
 
   override fun onCreateInputView(): View {
@@ -90,8 +101,9 @@ class GlideKeyImeService :
         val settings by repository.settingsFlow.collectAsState(initial = KeyboardSettings())
         latestSettings = settings
         val systemDark = isSystemInDarkTheme()
+        val effectiveDark = settings.resolveEffectiveDark(systemDark)
 
-        GlideKeyStudioTheme(darkTheme = systemDark) {
+        GlideKeyStudioTheme(darkTheme = effectiveDark) {
           Box(
             modifier = Modifier
               .fillMaxWidth()
@@ -101,7 +113,8 @@ class GlideKeyImeService :
               controller = controller,
               settings = settings,
               isSystemDark = systemDark,
-              onGlobeClick = { switchKeyboard() },
+              onCycleLanguage = { cycleLanguage(settings) },
+              onGlobeLongPress = { switchKeyboard() },
             )
           }
         }
@@ -115,15 +128,41 @@ class GlideKeyImeService :
     controller.syncAutoCapitalization(latestSettings)
   }
 
+  override fun onCurrentInputMethodSubtypeChanged(newSubtype: InputMethodSubtype?) {
+    super.onCurrentInputMethodSubtypeChanged(newSubtype)
+    val locale = newSubtype?.locale ?: return
+    val lang =
+      when {
+        locale.startsWith("ar") -> KeyboardLanguage.ARABIC
+        locale.startsWith("fr") -> KeyboardLanguage.FRENCH
+        locale.startsWith("es") -> KeyboardLanguage.SPANISH
+        locale.startsWith("de") -> KeyboardLanguage.GERMAN
+        else -> KeyboardLanguage.ENGLISH
+      }
+    serviceScope.launch { repository.setActiveLanguage(lang.code) }
+  }
+
   override fun onFinishInputView(finishingInput: Boolean) {
     super.onFinishInputView(finishingInput)
     lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
   }
 
   override fun onDestroy() {
+    serviceScope.cancel()
     lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
     store.clear()
     super.onDestroy()
+  }
+
+  private fun cycleLanguage(settings: KeyboardSettings) {
+    val enabled = settings.enabledLanguageCodes.ifEmpty { listOf("en", "ar") }
+    if (enabled.size <= 1) {
+      switchKeyboard()
+      return
+    }
+    val idx = enabled.indexOf(settings.activeLanguageCode)
+    val nextCode = enabled[(idx + 1) % enabled.size]
+    serviceScope.launch { repository.setActiveLanguage(nextCode) }
   }
 
   private fun performEnterAction() {

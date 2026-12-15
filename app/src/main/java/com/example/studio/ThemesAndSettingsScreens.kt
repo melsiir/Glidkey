@@ -35,6 +35,7 @@ import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.ColorLens
 import androidx.compose.material.icons.outlined.Gesture
 import androidx.compose.material.icons.outlined.Keyboard
+import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Vibration
 import androidx.compose.material3.FilterChip
@@ -46,6 +47,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -58,11 +60,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.keyboard.engine.KeyboardLanguage
 import com.example.keyboard.theme.KeyPopupAnimation
 import com.example.keyboard.theme.KeyboardSettings
 import com.example.keyboard.theme.KeyboardThemePresets
@@ -326,13 +331,14 @@ private fun LiveThemePreviewCard(
     label = "trail_progress",
   )
 
-  Surface(
-    shape = RoundedCornerShape(22.dp),
-    tonalElevation = 2.dp,
-    modifier = Modifier
-      .fillMaxWidth()
-      .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f), RoundedCornerShape(22.dp)),
-  ) {
+  CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+    Surface(
+      shape = RoundedCornerShape(22.dp),
+      tonalElevation = 2.dp,
+      modifier = Modifier
+        .fillMaxWidth()
+        .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f), RoundedCornerShape(22.dp)),
+    ) {
     Box(
       modifier = Modifier
         .fillMaxWidth()
@@ -444,6 +450,7 @@ private fun LiveThemePreviewCard(
         }
       }
     }
+  }
   }
 }
 
@@ -794,6 +801,69 @@ fun SettingsScreen(
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
+        }
+      }
+
+      // Languages Section
+      item {
+        SettingsCard(title = "Keyboard Languages", icon = Icons.Outlined.Language) {
+          Text(
+            text = "Enable languages to cycle with the 🌐 Globe key",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+          KeyboardLanguage.entries.forEachIndexed { idx, lang ->
+            if (idx > 0) {
+              HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+            }
+            val isEnabled = lang.code in settings.enabledLanguageCodes
+            val isActive = lang.code == settings.activeLanguageCode
+            Row(
+              modifier = Modifier
+                .fillMaxWidth()
+                .clickable { viewModel.setActiveLanguage(lang.code) }
+                .padding(vertical = 4.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+              Column(modifier = Modifier.weight(1f)) {
+                Row(
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                  Text(
+                    text = "${lang.displayName} (${lang.nativeName})",
+                    style = MaterialTheme.typography.bodyLarge,
+                  )
+                  if (isActive) {
+                    Box(
+                      modifier = Modifier
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
+                        .padding(horizontal = 8.dp, vertical = 2.dp),
+                    ) {
+                      Text(
+                        text = "Active",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                      )
+                    }
+                  }
+                }
+                Text(
+                  text = if (isActive) "Currently active keyboard layout" else "Tap row to switch now",
+                  style = MaterialTheme.typography.labelMedium,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+              }
+              Switch(
+                checked = isEnabled,
+                onCheckedChange = { viewModel.toggleLanguageEnabled(lang.code) },
+                enabled = !(isEnabled && settings.enabledLanguageCodes.size <= 1),
+                modifier = Modifier.testTag("toggle_lang_${lang.code}"),
+              )
+            }
+          }
         }
       }
 

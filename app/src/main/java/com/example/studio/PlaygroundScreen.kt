@@ -41,6 +41,7 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.Gesture
 import androidx.compose.material.icons.outlined.Keyboard
+import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material3.FilledTonalButton
@@ -67,7 +68,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.keyboard.theme.KeyboardThemePresets
+import com.example.keyboard.engine.KeyboardLanguage
 import com.example.keyboard.ui.AppleStyleKeyboard
 
 @Composable
@@ -81,6 +82,9 @@ fun PlaygroundScreen(
   val composer by viewModel.sandboxTarget.state.collectAsState()
   val systemDark = isSystemInDarkTheme()
   val activeTheme = remember(settings, systemDark) { settings.resolveActiveTheme(systemDark) }
+  val activeLanguage = remember(settings.activeLanguageCode) {
+    KeyboardLanguage.fromCode(settings.activeLanguageCode)
+  }
 
   val listState = rememberLazyListState()
   LaunchedEffect(composer.submittedMessages.size) {
@@ -100,7 +104,6 @@ fun PlaygroundScreen(
     modifier = modifier.fillMaxSize(),
     horizontalAlignment = Alignment.CenterHorizontally,
   ) {
-    // Top Studio Header & Composer Area (centered max width on tablets)
     Column(
       modifier = Modifier
         .weight(1f)
@@ -110,7 +113,6 @@ fun PlaygroundScreen(
     ) {
       Spacer(modifier = Modifier.height(8.dp))
 
-      // Top bar with Quick Light/Dark Toggle & IME Setup Pill
       Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -133,18 +135,41 @@ fun PlaygroundScreen(
           horizontalArrangement = Arrangement.spacedBy(8.dp),
           verticalAlignment = Alignment.CenterVertically,
         ) {
-          // Quick toggle between iOS Light and iOS Dark
+          // Quick Language Switcher Pill
           Surface(
             shape = CircleShape,
             color = MaterialTheme.colorScheme.surfaceVariant,
             modifier = Modifier
               .clip(CircleShape)
-              .clickable {
-                val targetId =
-                  if (activeTheme.isDark) KeyboardThemePresets.IOS_LIGHT_ID
-                  else KeyboardThemePresets.IOS_DARK_ID
-                viewModel.selectTheme(targetId)
-              }
+              .clickable { viewModel.cycleActiveLanguage() }
+              .testTag("quick_language_toggle"),
+          ) {
+            Row(
+              modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+              Icon(
+                imageVector = Icons.Outlined.Language,
+                contentDescription = "Switch language",
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(17.dp),
+              )
+              Text(
+                text = activeLanguage.nativeName,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+              )
+            }
+          }
+
+          // Quick Light / Dark Toggle Pill (fixes Bug 1)
+          Surface(
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surfaceVariant,
+            modifier = Modifier
+              .clip(CircleShape)
+              .clickable { viewModel.toggleLightDark(activeTheme.isDark) }
               .testTag("quick_theme_toggle"),
           ) {
             Row(
@@ -172,7 +197,6 @@ fun PlaygroundScreen(
 
       Spacer(modifier = Modifier.height(10.dp))
 
-      // System Keyboard Activation Banner
       ImeSetupBanner(
         imeStatus = imeStatus,
         onOpenSettings = {
@@ -186,7 +210,6 @@ fun PlaygroundScreen(
 
       Spacer(modifier = Modifier.height(10.dp))
 
-      // Conversation / Notes Sandbox
       Surface(
         shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surface,
@@ -234,7 +257,6 @@ fun PlaygroundScreen(
             }
           }
 
-          // Quick gesture hint chips
           Row(
             modifier = Modifier
               .fillMaxWidth()
@@ -244,15 +266,18 @@ fun PlaygroundScreen(
           ) {
             HintChip(
               icon = Icons.Outlined.Gesture,
-              label = "Swipe across keys to glide",
+              label =
+                if (activeLanguage == KeyboardLanguage.ARABIC) "اسحب على الأحرف للكتابة السريعة"
+                else "Swipe across keys to glide",
             )
             HintChip(
               icon = Icons.Outlined.SwapHoriz,
-              label = "Drag Spacebar to move cursor",
+              label =
+                if (activeLanguage == KeyboardLanguage.ARABIC) "اسحب المسافة لتحريك المؤشر"
+                else "Drag Spacebar to move cursor",
             )
           }
 
-          // Live Input Composer Box (driven directly by embedded GlideKey)
           Row(
             modifier = Modifier
               .fillMaxWidth()
@@ -269,7 +294,9 @@ fun PlaygroundScreen(
             Box(modifier = Modifier.weight(1f)) {
               if (composer.text.isEmpty()) {
                 Text(
-                  text = "Tap or swipe on the keyboard below...",
+                  text =
+                    if (activeLanguage == KeyboardLanguage.ARABIC) "اكتب أو اسحب هنا..."
+                    else "Tap or swipe on the keyboard below...",
                   style = MaterialTheme.typography.bodyMedium,
                   color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -335,7 +362,6 @@ fun PlaygroundScreen(
       Spacer(modifier = Modifier.height(8.dp))
     }
 
-    // Embedded Live GlideKey Keyboard
     Box(
       modifier = Modifier
         .fillMaxWidth()
@@ -345,7 +371,11 @@ fun PlaygroundScreen(
         controller = viewModel.keyboardController,
         settings = settings,
         isSystemDark = systemDark,
-        onGlobeClick = null,
+        onCycleLanguage = { viewModel.cycleActiveLanguage() },
+        onGlobeLongPress = {
+          val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+          imm?.showInputMethodPicker()
+        },
       )
     }
   }
@@ -400,8 +430,8 @@ private fun ImeSetupBanner(
             text =
               when {
                 imeStatus.isSelected -> "Ready in Messages, Search & all apps"
-                imeStatus.isEnabled -> "Tap Switch to activate system-wide"
-                else -> "Enable in Android Keyboard Settings"
+                imeStatus.isEnabled -> "Tap Switch to choose GlideKey Keyboard"
+                else -> "Open Keyboard Settings -> Manage keyboards -> GlideKey"
               },
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,

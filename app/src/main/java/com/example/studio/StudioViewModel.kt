@@ -31,10 +31,13 @@ data class ImeStatus(
 class StudioViewModel(application: Application) : AndroidViewModel(application) {
 
   private val repository = KeyboardPreferencesRepository(application)
-  private val dictionary = WordDictionary.getInstance(application)
 
   val sandboxTarget = SandboxInputTarget()
-  val keyboardController = GlideKeyController(dictionary, sandboxTarget)
+  val keyboardController =
+    GlideKeyController(
+      dictionaryProvider = { lang -> WordDictionary.getInstance(application, lang) },
+      inputTarget = sandboxTarget,
+    )
 
   val settings: StateFlow<KeyboardSettings> =
     repository.settingsFlow.stateIn(
@@ -53,11 +56,18 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
   fun refreshImeStatus() {
     val ctx = getApplication<Application>()
     val imm = ctx.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
-    val expectedId = ComponentName(ctx, GlideKeyImeService::class.java).flattenToShortString()
-    val enabled = imm?.enabledInputMethodList?.any { it.id == expectedId } == true
+    val component = ComponentName(ctx, GlideKeyImeService::class.java)
+    val shortId = component.flattenToShortString()
+    val fullId = component.flattenToString()
+
+    val enabled =
+      imm?.enabledInputMethodList?.any {
+        it.id == shortId || it.id == fullId || it.packageName == ctx.packageName
+      } == true
+
     val defaultIme =
       Settings.Secure.getString(ctx.contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)
-    val selected = defaultIme == expectedId
+    val selected = defaultIme == shortId || defaultIme == fullId
     _imeStatus.value = ImeStatus(isEnabled = enabled, isSelected = selected)
   }
 
@@ -65,8 +75,28 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     viewModelScope.launch { repository.selectTheme(themeId) }
   }
 
+  fun toggleLightDark(currentlyDark: Boolean) {
+    viewModelScope.launch { repository.toggleLightDark(currentlyDark) }
+  }
+
   fun setAppearanceMode(mode: ThemeAppearanceMode) {
     viewModelScope.launch { repository.setAppearanceMode(mode) }
+  }
+
+  fun cycleActiveLanguage() {
+    val current = settings.value
+    val enabled = current.enabledLanguageCodes.ifEmpty { listOf("en", "ar") }
+    val idx = enabled.indexOf(current.activeLanguageCode)
+    val nextCode = enabled[(idx + 1) % enabled.size]
+    viewModelScope.launch { repository.setActiveLanguage(nextCode) }
+  }
+
+  fun setActiveLanguage(code: String) {
+    viewModelScope.launch { repository.setActiveLanguage(code) }
+  }
+
+  fun toggleLanguageEnabled(code: String) {
+    viewModelScope.launch { repository.toggleLanguageEnabled(code) }
   }
 
   fun updateCustomPalette(

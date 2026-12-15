@@ -1,4 +1,5 @@
 <resources>
     <string name="app_name">GlideKey</string>
     <string name="ime_name">GlideKey Keyboard</string>
+    <string name="label_subtype_generic">%s</string>
 </resources>

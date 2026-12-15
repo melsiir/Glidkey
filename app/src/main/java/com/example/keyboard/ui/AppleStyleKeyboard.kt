@@ -6,11 +6,9 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -20,7 +18,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Backspace
 import androidx.compose.material.icons.automirrored.rounded.KeyboardReturn
@@ -31,6 +28,7 @@ import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -55,15 +53,18 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.example.keyboard.engine.GlideKeyController
 import com.example.keyboard.engine.KeyLayoutCoords
 import com.example.keyboard.engine.KeyPoint
+import com.example.keyboard.engine.KeyboardLanguage
 import com.example.keyboard.engine.KeyboardLayer
 import com.example.keyboard.engine.ShiftState
 import com.example.keyboard.theme.KeyboardSettings
@@ -74,20 +75,80 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
-private val QWERTY_ROW_1 = listOf("q", "w", "e", "r", "t", "y", "u", "i", "o", "p")
-private val QWERTY_ROW_2 = listOf("a", "s", "d", "f", "g", "h", "j", "k", "l")
-private val QWERTY_ROW_3 = listOf("z", "x", "c", "v", "b", "n", "m")
+private data class LetterRowsSpec(
+  val row1: List<String>,
+  val row2: List<String>,
+  val row3: List<String>,
+  val hasShiftKey: Boolean,
+  val row2SidePaddingDp: Int,
+  val keyFontSizeSp: Float,
+)
+
+private fun layoutForLanguage(language: KeyboardLanguage): LetterRowsSpec {
+  return when (language) {
+    KeyboardLanguage.ENGLISH ->
+      LetterRowsSpec(
+        row1 = listOf("q", "w", "e", "r", "t", "y", "u", "i", "o", "p"),
+        row2 = listOf("a", "s", "d", "f", "g", "h", "j", "k", "l"),
+        row3 = listOf("z", "x", "c", "v", "b", "n", "m"),
+        hasShiftKey = true,
+        row2SidePaddingDp = 16,
+        keyFontSizeSp = 21f,
+      )
+    KeyboardLanguage.ARABIC ->
+      LetterRowsSpec(
+        row1 = listOf("ض", "ص", "ث", "ق", "ف", "غ", "ع", "ه", "خ", "ح", "ج", "د"),
+        row2 = listOf("ش", "س", "ي", "ب", "ل", "ا", "ت", "ن", "م", "ك", "ط"),
+        row3 = listOf("ذ", "ئ", "ء", "ؤ", "ر", "ى", "ة", "و", "ز", "ظ"),
+        hasShiftKey = false,
+        row2SidePaddingDp = 8,
+        keyFontSizeSp = 18.5f,
+      )
+    KeyboardLanguage.FRENCH ->
+      LetterRowsSpec(
+        row1 = listOf("a", "z", "e", "r", "t", "y", "u", "i", "o", "p"),
+        row2 = listOf("q", "s", "d", "f", "g", "h", "j", "k", "l", "m"),
+        row3 = listOf("w", "x", "c", "v", "b", "n"),
+        hasShiftKey = true,
+        row2SidePaddingDp = 0,
+        keyFontSizeSp = 21f,
+      )
+    KeyboardLanguage.SPANISH ->
+      LetterRowsSpec(
+        row1 = listOf("q", "w", "e", "r", "t", "y", "u", "i", "o", "p"),
+        row2 = listOf("a", "s", "d", "f", "g", "h", "j", "k", "l", "ñ"),
+        row3 = listOf("z", "x", "c", "v", "b", "n", "m"),
+        hasShiftKey = true,
+        row2SidePaddingDp = 0,
+        keyFontSizeSp = 21f,
+      )
+    KeyboardLanguage.GERMAN ->
+      LetterRowsSpec(
+        row1 = listOf("q", "w", "e", "r", "t", "z", "u", "i", "o", "p"),
+        row2 = listOf("a", "s", "d", "f", "g", "h", "j", "k", "l"),
+        row3 = listOf("y", "x", "c", "v", "b", "n", "m"),
+        hasShiftKey = true,
+        row2SidePaddingDp = 16,
+        keyFontSizeSp = 21f,
+      )
+  }
+}
+
 private val NUMBER_ROW = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0")
 
 private val SYMBOLS_123_ROW_1 = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0")
-private val SYMBOLS_123_ROW_2 = listOf("-", "/", ":", ";", "(", ")", "$", "&", "@", "\"")
-private val SYMBOLS_123_ROW_3 = listOf(".", ",", "?", "!", "'")
+private val SYMBOLS_123_ROW_2_LATIN = listOf("-", "/", ":", ";", "(", ")", "$", "&", "@", "\"")
+private val SYMBOLS_123_ROW_3_LATIN = listOf(".", ",", "?", "!", "'")
+
+private val SYMBOLS_123_ROW_2_ARABIC = listOf("-", "/", ":", "؛", "(", ")", "ريال", "&", "@", "\"")
+private val SYMBOLS_123_ROW_3_ARABIC = listOf(".", "،", "؟", "!", "'")
 
 private val SYMBOLS_EXT_ROW_1 = listOf("[", "]", "{", "}", "#", "%", "^", "*", "+", "=")
 private val SYMBOLS_EXT_ROW_2 = listOf("_", "\\", "|", "~", "<", ">", "€", "£", "¥", "•")
 private val SYMBOLS_EXT_ROW_3 = listOf(".", ",", "?", "!", "'")
 
 private val ACCENT_ALTERNATES = mapOf(
+  // Latin accents
   "a" to listOf("a", "à", "á", "â", "ä", "æ", "@"),
   "e" to listOf("e", "è", "é", "ê", "ë", "3"),
   "i" to listOf("i", "ì", "í", "î", "ï", "8"),
@@ -103,6 +164,18 @@ private val ACCENT_ALTERNATES = mapOf(
   "r" to listOf("r", "4"),
   "t" to listOf("t", "5"),
   "p" to listOf("p", "0"),
+  // Arabic letter variants & diacritics
+  "ا" to listOf("ا", "أ", "إ", "آ", "ٱ"),
+  "ل" to listOf("ل", "لا", "لأ", "لإ", "لآ"),
+  "و" to listOf("و", "ؤ"),
+  "ي" to listOf("ي", "ى", "ئ"),
+  "ه" to listOf("ه", "ة"),
+  "ت" to listOf("ت", "ة"),
+  "ك" to listOf("ك", "گ"),
+  "ف" to listOf("ف", "ڤ"),
+  "ج" to listOf("ج", "چ"),
+  "ء" to listOf("ء", "أ", "إ", "ؤ", "ئ"),
+  "ذ" to listOf("ذ", "َ", "ُ", "ِ", "ّ", "ْ", "ً", "ٌ", "ٍ"),
 )
 
 private const val KEY_SHIFT = "__shift__"
@@ -113,10 +186,19 @@ fun AppleStyleKeyboard(
   controller: GlideKeyController,
   settings: KeyboardSettings,
   isSystemDark: Boolean,
-  onGlobeClick: (() -> Unit)? = null,
+  onCycleLanguage: (() -> Unit)? = null,
+  onGlobeLongPress: (() -> Unit)? = null,
   modifier: Modifier = Modifier,
 ) {
   val uiState by controller.uiState.collectAsState()
+  val activeLanguage = remember(settings.activeLanguageCode) {
+    KeyboardLanguage.fromCode(settings.activeLanguageCode)
+  }
+
+  LaunchedEffect(activeLanguage) {
+    controller.syncLanguage(activeLanguage, settings)
+  }
+
   val theme = remember(settings, isSystemDark) { settings.resolveActiveTheme(isSystemDark) }
   val view = LocalView.current
 
@@ -126,67 +208,75 @@ fun AppleStyleKeyboard(
     }
   }
 
-  Column(
-    modifier = modifier
-      .fillMaxWidth()
-      .background(
-        Brush.verticalGradient(
-          colors = listOf(Color(theme.backgroundColor), Color(theme.backgroundSecondaryColor))
+  // Force LTR physical coordinate direction on the entire keyboard so keys,
+  // shift/backspace/enter placement, and key popup offsets never invert in Arabic/RTL locales!
+  CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+    Column(
+      modifier = modifier
+        .fillMaxWidth()
+        .background(
+          Brush.verticalGradient(
+            colors = listOf(Color(theme.backgroundColor), Color(theme.backgroundSecondaryColor))
+          )
         )
-      )
-      .padding(bottom = 6.dp),
-  ) {
-    if (settings.showSuggestionStrip && uiState.layer != KeyboardLayer.EMOJI) {
-      SuggestionStrip(
-        suggestions = uiState.suggestions,
-        liveSwipeWord = uiState.liveSwipeCandidate,
-        theme = theme,
-        onSuggestionClick = { word ->
-          performHaptic()
-          controller.onSuggestionTapped(word, settings)
-        },
-      )
-    } else {
-      Spacer(modifier = Modifier.height(6.dp))
-    }
+        .padding(bottom = 6.dp),
+    ) {
+      if (settings.showSuggestionStrip && uiState.layer != KeyboardLayer.EMOJI) {
+        SuggestionStrip(
+          suggestions = uiState.suggestions,
+          liveSwipeWord = uiState.liveSwipeCandidate,
+          theme = theme,
+          onSuggestionClick = { word ->
+            performHaptic()
+            controller.onSuggestionTapped(word, settings)
+          },
+        )
+      } else {
+        Spacer(modifier = Modifier.height(6.dp))
+      }
 
-    when (uiState.layer) {
-      KeyboardLayer.QWERTY -> {
-        QwertyLayer(
-          controller = controller,
-          uiStateShift = uiState.shiftState,
-          settings = settings,
-          theme = theme,
-          onHaptic = ::performHaptic,
-          onGlobeClick = onGlobeClick,
-        )
-      }
-      KeyboardLayer.SYMBOLS_123, KeyboardLayer.SYMBOLS_EXT -> {
-        SymbolsLayer(
-          isExtended = uiState.layer == KeyboardLayer.SYMBOLS_EXT,
-          controller = controller,
-          settings = settings,
-          theme = theme,
-          onHaptic = ::performHaptic,
-          onGlobeClick = onGlobeClick,
-        )
-      }
-      KeyboardLayer.EMOJI -> {
-        EmojiKeyboardLayer(
-          theme = theme,
-          onEmojiClick = { emoji ->
-            performHaptic()
-            controller.onEmojiSelected(emoji)
-          },
-          onBackToAbc = {
-            performHaptic()
-            controller.setLayer(KeyboardLayer.QWERTY)
-          },
-          onBackspace = {
-            performHaptic()
-            controller.onBackspaceTap(settings)
-          },
-        )
+      when (uiState.layer) {
+        KeyboardLayer.QWERTY -> {
+          QwertyLayer(
+            language = activeLanguage,
+            controller = controller,
+            uiStateShift = uiState.shiftState,
+            settings = settings,
+            theme = theme,
+            onHaptic = ::performHaptic,
+            onCycleLanguage = onCycleLanguage,
+            onGlobeLongPress = onGlobeLongPress,
+          )
+        }
+        KeyboardLayer.SYMBOLS_123, KeyboardLayer.SYMBOLS_EXT -> {
+          SymbolsLayer(
+            language = activeLanguage,
+            isExtended = uiState.layer == KeyboardLayer.SYMBOLS_EXT,
+            controller = controller,
+            settings = settings,
+            theme = theme,
+            onHaptic = ::performHaptic,
+            onCycleLanguage = onCycleLanguage,
+            onGlobeLongPress = onGlobeLongPress,
+          )
+        }
+        KeyboardLayer.EMOJI -> {
+          EmojiKeyboardLayer(
+            theme = theme,
+            onEmojiClick = { emoji ->
+              performHaptic()
+              controller.onEmojiSelected(emoji)
+            },
+            onBackToAbc = {
+              performHaptic()
+              controller.setLayer(KeyboardLayer.QWERTY)
+            },
+            onBackspace = {
+              performHaptic()
+              controller.onBackspaceTap(settings)
+            },
+          )
+        }
       }
     }
   }
@@ -194,19 +284,26 @@ fun AppleStyleKeyboard(
 
 @Composable
 private fun QwertyLayer(
+  language: KeyboardLanguage,
   controller: GlideKeyController,
   uiStateShift: ShiftState,
   settings: KeyboardSettings,
   theme: KeyboardThemeSpec,
   onHaptic: () -> Unit,
-  onGlobeClick: (() -> Unit)?,
+  onCycleLanguage: (() -> Unit)?,
+  onGlobeLongPress: (() -> Unit)?,
 ) {
   val density = LocalDensity.current
   val scope = rememberCoroutineScope()
+  val layoutSpec = remember(language) { layoutForLanguage(language) }
 
   var gridCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
   var gridWidthPx by remember { mutableFloatStateOf(0f) }
   val keyRects = remember { mutableStateMapOf<String, Rect>() }
+
+  LaunchedEffect(language) {
+    keyRects.clear()
+  }
 
   var pressedKeyId by remember { mutableStateOf<String?>(null) }
   var hoveredLetterId by remember { mutableStateOf<String?>(null) }
@@ -222,19 +319,22 @@ private fun QwertyLayer(
 
   val currentSettings by rememberUpdatedState(settings)
   val currentShift by rememberUpdatedState(uiStateShift)
+  val currentLanguage by rememberUpdatedState(language)
 
-  fun displayLabel(lower: String): String =
-    if (currentShift == ShiftState.OFF) lower else lower.uppercase()
+  fun displayLabel(key: String): String =
+    if (!currentLanguage.hasShiftCase || currentShift == ShiftState.OFF) key else key.uppercase()
+
+  fun isLetterKeyId(keyId: String): Boolean =
+    keyId.length == 1 && keyId[0].isLetter()
 
   fun buildMeasuredLayout(): KeyLayoutCoords {
-    val centers = HashMap<Char, KeyPoint>(26)
+    val centers = HashMap<Char, KeyPoint>(36)
     var sumW = 0f
     var sumH = 0f
     var count = 0
-    for (ch in 'a'..'z') {
-      val rect = keyRects[ch.toString()]
-      if (rect != null) {
-        centers[ch] = KeyPoint(rect.center.x, rect.center.y)
+    keyRects.entries.forEach { (id, rect) ->
+      if (id.length == 1 && id[0].isLetter()) {
+        centers[id[0]] = KeyPoint(rect.center.x, rect.center.y)
         sumW += rect.width
         sumH += rect.height
         count++
@@ -243,7 +343,7 @@ private fun QwertyLayer(
     if (centers.isEmpty()) return KeyLayoutCoords.appleQwertyNormalized()
     return KeyLayoutCoords(
       centers = centers,
-      keyWidth = (sumW / count.coerceAtLeast(1)).coerceAtLeast(24f),
+      keyWidth = (sumW / count.coerceAtLeast(1)).coerceAtLeast(20f),
       keyHeight = (sumH / count.coerceAtLeast(1)).coerceAtLeast(24f),
     )
   }
@@ -252,7 +352,6 @@ private fun QwertyLayer(
     keyRects.entries.forEach { (id, rect) ->
       if (rect.contains(pos)) return id
     }
-    // Nearest key fallback within forgiving margin
     var bestId: String? = null
     var bestDist = Float.MAX_VALUE
     keyRects.entries.forEach { (id, rect) ->
@@ -292,7 +391,6 @@ private fun QwertyLayer(
       )
     }
 
-    // 3-row interactive QWERTY grid with unified gesture + tap + long-press overlay
     Box(
       modifier = Modifier
         .fillMaxWidth()
@@ -300,7 +398,7 @@ private fun QwertyLayer(
           gridCoords = coords
           gridWidthPx = coords.size.width.toFloat()
         }
-        .pointerInput(settings.gestureTypingEnabled) {
+        .pointerInput(settings.gestureTypingEnabled, language) {
           val touchSlopPx = with(density) { 14.dp.toPx() }
           val accentCellPx = with(density) { 38.dp.toPx() }
 
@@ -317,7 +415,7 @@ private fun QwertyLayer(
             hoveredLetterId = null
             accentOptions = null
 
-            val isLetterKey = startKey.length == 1 && startKey[0] in 'a'..'z'
+            val isLetterKey = isLetterKeyId(startKey)
             if (isLetterKey) {
               popupKeyId = startKey
               onHaptic()
@@ -344,7 +442,8 @@ private fun QwertyLayer(
                     val alts = ACCENT_ALTERNATES[startKey]
                     if (alts != null) {
                       val formatted =
-                        if (currentShift == ShiftState.OFF) alts else alts.map { it.uppercase() }
+                        if (!currentLanguage.hasShiftCase || currentShift == ShiftState.OFF) alts
+                        else alts.map { it.uppercase() }
                       accentOptions = formatted
                       accentBaseRect = keyRects[startKey]
                       accentSelectedIndex = 0
@@ -405,7 +504,7 @@ private fun QwertyLayer(
                       }
                       else -> {
                         val charToCommit =
-                          if (releaseKey.length == 1 && releaseKey[0] in 'a'..'z') releaseKey
+                          if (isLetterKeyId(releaseKey)) releaseKey
                           else if (isLetterKey) startKey
                           else null
                         if (charToCommit != null) {
@@ -461,7 +560,7 @@ private fun QwertyLayer(
                   trailPoints.add(TrailSample(currPos, now))
                 }
                 val over = findKeyAt(currPos)
-                hoveredLetterId = if (over != null && over.length == 1 && over[0] in 'a'..'z') over else null
+                hoveredLetterId = if (over != null && isLetterKeyId(over)) over else null
 
                 if (now - lastDecodeTime > 55L && trailPoints.size >= 4) {
                   lastDecodeTime = now
@@ -470,7 +569,7 @@ private fun QwertyLayer(
                 }
               } else if (!longPressTriggered && isLetterKey) {
                 val over = findKeyAt(currPos)
-                if (over != null && over.length == 1 && over[0] in 'a'..'z') {
+                if (over != null && isLetterKeyId(over)) {
                   pressedKeyId = over
                   popupKeyId = over
                 }
@@ -479,24 +578,27 @@ private fun QwertyLayer(
           }
         },
     ) {
+      val rowGap = if (layoutSpec.row1.size > 10) 3.5.dp else 5.dp
+
       Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp),
       ) {
-        // Row 1: Q W E R T Y U I O P
+        // Row 1
         Row(
           modifier = Modifier
             .fillMaxWidth()
             .height(46.dp),
-          horizontalArrangement = Arrangement.spacedBy(5.dp),
+          horizontalArrangement = Arrangement.spacedBy(rowGap),
         ) {
-          QWERTY_ROW_1.forEach { key ->
+          layoutSpec.row1.forEach { key ->
             val isActive = pressedKeyId == key || hoveredLetterId == key
             AppleKeycap(
               label = displayLabel(key),
               isSpecial = false,
               isPressed = isActive,
               theme = theme,
+              fontSizeSp = layoutSpec.keyFontSizeSp,
               modifier = Modifier
                 .weight(1f)
                 .fillMaxHeight()
@@ -506,21 +608,22 @@ private fun QwertyLayer(
           }
         }
 
-        // Row 2: A S D F G H J K L (classic Apple 0.5 key side indent)
+        // Row 2
         Row(
           modifier = Modifier
             .fillMaxWidth()
             .height(46.dp)
-            .padding(horizontal = 16.dp),
-          horizontalArrangement = Arrangement.spacedBy(5.dp),
+            .padding(horizontal = layoutSpec.row2SidePaddingDp.dp),
+          horizontalArrangement = Arrangement.spacedBy(rowGap),
         ) {
-          QWERTY_ROW_2.forEach { key ->
+          layoutSpec.row2.forEach { key ->
             val isActive = pressedKeyId == key || hoveredLetterId == key
             AppleKeycap(
               label = displayLabel(key),
               isSpecial = false,
               isPressed = isActive,
               theme = theme,
+              fontSizeSp = layoutSpec.keyFontSizeSp,
               modifier = Modifier
                 .weight(1f)
                 .fillMaxHeight()
@@ -530,48 +633,51 @@ private fun QwertyLayer(
           }
         }
 
-        // Row 3: [Shift] Z X C V B N M [Backspace]
+        // Row 3: [Optional Shift] + row3 letters + [Backspace]
         Row(
           modifier = Modifier
             .fillMaxWidth()
             .height(46.dp),
-          horizontalArrangement = Arrangement.spacedBy(5.dp),
+          horizontalArrangement = Arrangement.spacedBy(rowGap),
         ) {
-          val shiftActive = uiStateShift != ShiftState.OFF
-          AppleKeycap(
-            label = "",
-            isSpecial = true,
-            isPressed = pressedKeyId == KEY_SHIFT,
-            isHighlighted = uiStateShift == ShiftState.CAPS_LOCK,
-            theme = theme,
-            modifier = Modifier
-              .weight(1.38f)
-              .fillMaxHeight()
-              .trackKeyBounds(KEY_SHIFT)
-              .testTag("key_shift"),
-          ) {
-            Icon(
-              imageVector =
-                if (shiftActive) Icons.Filled.KeyboardCapslock
-                else Icons.Outlined.KeyboardCapslock,
-              contentDescription = "Shift",
-              tint =
-                when {
-                  uiStateShift == ShiftState.CAPS_LOCK -> Color.White
-                  shiftActive -> Color(theme.accentColor)
-                  else -> Color(theme.specialKeyTextColor)
-                },
-              modifier = Modifier.size(21.dp),
-            )
+          if (layoutSpec.hasShiftKey) {
+            val shiftActive = uiStateShift != ShiftState.OFF
+            AppleKeycap(
+              label = "",
+              isSpecial = true,
+              isPressed = pressedKeyId == KEY_SHIFT,
+              isHighlighted = uiStateShift == ShiftState.CAPS_LOCK,
+              theme = theme,
+              modifier = Modifier
+                .weight(1.38f)
+                .fillMaxHeight()
+                .trackKeyBounds(KEY_SHIFT)
+                .testTag("key_shift"),
+            ) {
+              Icon(
+                imageVector =
+                  if (shiftActive) Icons.Filled.KeyboardCapslock
+                  else Icons.Outlined.KeyboardCapslock,
+                contentDescription = "Shift",
+                tint =
+                  when {
+                    uiStateShift == ShiftState.CAPS_LOCK -> Color.White
+                    shiftActive -> Color(theme.accentColor)
+                    else -> Color(theme.specialKeyTextColor)
+                  },
+                modifier = Modifier.size(21.dp),
+              )
+            }
           }
 
-          QWERTY_ROW_3.forEach { key ->
+          layoutSpec.row3.forEach { key ->
             val isActive = pressedKeyId == key || hoveredLetterId == key
             AppleKeycap(
               label = displayLabel(key),
               isSpecial = false,
               isPressed = isActive,
               theme = theme,
+              fontSizeSp = layoutSpec.keyFontSizeSp,
               modifier = Modifier
                 .weight(1f)
                 .fillMaxHeight()
@@ -586,7 +692,7 @@ private fun QwertyLayer(
             isPressed = pressedKeyId == KEY_BACKSPACE,
             theme = theme,
             modifier = Modifier
-              .weight(1.38f)
+              .weight(if (layoutSpec.hasShiftKey) 1.38f else 1.45f)
               .fillMaxHeight()
               .trackKeyBounds(KEY_BACKSPACE)
               .testTag("key_backspace"),
@@ -601,7 +707,6 @@ private fun QwertyLayer(
         }
       }
 
-      // Visual gesture trail overlay
       if (trailPoints.size >= 2) {
         GestureTrailOverlay(
           trailPoints = trailPoints.toList(),
@@ -615,7 +720,6 @@ private fun QwertyLayer(
         )
       }
 
-      // Floating key popup bubble
       val activePopup = popupKeyId
       val popupRect = activePopup?.let { keyRects[it] }
       if (settings.keyPopupEnabled && activePopup != null && popupRect != null && accentOptions == null) {
@@ -630,7 +734,6 @@ private fun QwertyLayer(
         }
       }
 
-      // Long-press accent selector bar
       val alts = accentOptions
       val altRect = accentBaseRect
       if (alts != null && altRect != null) {
@@ -646,9 +749,10 @@ private fun QwertyLayer(
       }
     }
 
-    // Bottom Action Row: [123] [Emoji / Globe] [Space (Trackpad)] [Return]
     BottomControlRow(
-      leftLabel = "123",
+      language = language,
+      leftLabel = if (language == KeyboardLanguage.ARABIC) "١٢٣" else "123",
+      showGlobe = settings.enabledLanguageCodes.size > 1 || onGlobeLongPress != null,
       onLeftSwitch = {
         onHaptic()
         controller.setLayer(KeyboardLayer.SYMBOLS_123)
@@ -657,7 +761,11 @@ private fun QwertyLayer(
         onHaptic()
         controller.setLayer(KeyboardLayer.EMOJI)
       },
-      onGlobeClick = onGlobeClick,
+      onGlobeClick = {
+        onHaptic()
+        onCycleLanguage?.invoke()
+      },
+      onGlobeLongPress = onGlobeLongPress,
       onSpaceTap = {
         onHaptic()
         controller.onSpaceTap(settings)
@@ -719,16 +827,28 @@ private fun NumberRowStrip(
 
 @Composable
 private fun SymbolsLayer(
+  language: KeyboardLanguage,
   isExtended: Boolean,
   controller: GlideKeyController,
   settings: KeyboardSettings,
   theme: KeyboardThemeSpec,
   onHaptic: () -> Unit,
-  onGlobeClick: (() -> Unit)?,
+  onCycleLanguage: (() -> Unit)?,
+  onGlobeLongPress: (() -> Unit)?,
 ) {
   val row1 = if (isExtended) SYMBOLS_EXT_ROW_1 else SYMBOLS_123_ROW_1
-  val row2 = if (isExtended) SYMBOLS_EXT_ROW_2 else SYMBOLS_123_ROW_2
-  val row3 = if (isExtended) SYMBOLS_EXT_ROW_3 else SYMBOLS_123_ROW_3
+  val row2 =
+    when {
+      isExtended -> SYMBOLS_EXT_ROW_2
+      language == KeyboardLanguage.ARABIC -> SYMBOLS_123_ROW_2_ARABIC
+      else -> SYMBOLS_123_ROW_2_LATIN
+    }
+  val row3 =
+    when {
+      isExtended -> SYMBOLS_EXT_ROW_3
+      language == KeyboardLanguage.ARABIC -> SYMBOLS_123_ROW_3_ARABIC
+      else -> SYMBOLS_123_ROW_3_LATIN
+    }
 
   Column(
     modifier = Modifier
@@ -852,7 +972,9 @@ private fun SymbolsLayer(
     }
 
     BottomControlRow(
-      leftLabel = "ABC",
+      language = language,
+      leftLabel = if (language == KeyboardLanguage.ARABIC) "أ ب ج" else "ABC",
+      showGlobe = settings.enabledLanguageCodes.size > 1 || onGlobeLongPress != null,
       onLeftSwitch = {
         onHaptic()
         controller.setLayer(KeyboardLayer.QWERTY)
@@ -861,7 +983,11 @@ private fun SymbolsLayer(
         onHaptic()
         controller.setLayer(KeyboardLayer.EMOJI)
       },
-      onGlobeClick = onGlobeClick,
+      onGlobeClick = {
+        onHaptic()
+        onCycleLanguage?.invoke()
+      },
+      onGlobeLongPress = onGlobeLongPress,
       onSpaceTap = {
         onHaptic()
         controller.onSpaceTap(settings)
@@ -913,7 +1039,7 @@ private fun SymbolKeyRow(
           isSpecial = false,
           isPressed = pressed,
           theme = theme,
-          fontSizeSp = 20f,
+          fontSizeSp = if (ch.length > 1) 13f else 20f,
           modifier = Modifier.fillMaxSize(),
         )
       }
@@ -923,10 +1049,13 @@ private fun SymbolKeyRow(
 
 @Composable
 private fun BottomControlRow(
+  language: KeyboardLanguage,
   leftLabel: String,
+  showGlobe: Boolean,
   onLeftSwitch: () -> Unit,
   onEmojiClick: () -> Unit,
-  onGlobeClick: (() -> Unit)?,
+  onGlobeClick: () -> Unit,
+  onGlobeLongPress: (() -> Unit)?,
   onSpaceTap: () -> Unit,
   onSpaceTrackpadStep: (Int) -> Unit,
   onEnterTap: () -> Unit,
@@ -941,11 +1070,10 @@ private fun BottomControlRow(
       .height(46.dp),
     horizontalArrangement = Arrangement.spacedBy(5.dp),
   ) {
-    // 123 / ABC switch
     var leftPressed by remember { mutableStateOf(false) }
     Box(
       modifier = Modifier
-        .weight(1.35f)
+        .weight(1.3f)
         .fillMaxHeight()
         .pointerInput(leftLabel) {
           detectTapGestures(
@@ -964,18 +1092,17 @@ private fun BottomControlRow(
         isSpecial = true,
         isPressed = leftPressed,
         theme = theme,
-        fontSizeSp = 15f,
+        fontSizeSp = 14f,
         modifier = Modifier.fillMaxSize(),
       )
     }
 
-    // Emoji button (long-press or globe if IME)
     var emojiPressed by remember { mutableStateOf(false) }
     Box(
       modifier = Modifier
-        .weight(1.1f)
+        .weight(1.05f)
         .fillMaxHeight()
-        .pointerInput(onGlobeClick) {
+        .pointerInput(Unit) {
           detectTapGestures(
             onPress = {
               emojiPressed = true
@@ -983,7 +1110,6 @@ private fun BottomControlRow(
               emojiPressed = false
             },
             onTap = { onEmojiClick() },
-            onLongPress = { onGlobeClick?.invoke() },
           )
         }
         .testTag("key_emoji"),
@@ -1004,13 +1130,13 @@ private fun BottomControlRow(
       }
     }
 
-    if (onGlobeClick != null) {
+    if (showGlobe) {
       var globePressed by remember { mutableStateOf(false) }
       Box(
         modifier = Modifier
-          .weight(1.0f)
+          .weight(1.05f)
           .fillMaxHeight()
-          .pointerInput(Unit) {
+          .pointerInput(onGlobeLongPress) {
             detectTapGestures(
               onPress = {
                 globePressed = true
@@ -1018,6 +1144,7 @@ private fun BottomControlRow(
                 globePressed = false
               },
               onTap = { onGlobeClick() },
+              onLongPress = { onGlobeLongPress?.invoke() },
             )
           }
           .testTag("key_globe"),
@@ -1031,7 +1158,7 @@ private fun BottomControlRow(
         ) {
           Icon(
             imageVector = Icons.Outlined.Language,
-            contentDescription = "Switch keyboard",
+            contentDescription = "Switch language",
             tint = Color(theme.specialKeyTextColor),
             modifier = Modifier.size(20.dp),
           )
@@ -1039,11 +1166,11 @@ private fun BottomControlRow(
       }
     }
 
-    // Spacebar with trackpad horizontal cursor glide
+    // Spacebar with trackpad horizontal cursor glide + active language indicator
     var spacePressed by remember { mutableStateOf(false) }
     Box(
       modifier = Modifier
-        .weight(if (onGlobeClick != null) 4.0f else 4.9f)
+        .weight(if (showGlobe) 4.0f else 4.9f)
         .fillMaxHeight()
         .pointerInput(Unit) {
           val touchSlopPx = with(density) { 10.dp.toPx() }
@@ -1092,20 +1219,19 @@ private fun BottomControlRow(
         modifier = Modifier.fillMaxSize(),
       ) {
         Text(
-          text = "space",
-          color = Color(theme.keyTextColor).copy(alpha = 0.55f),
+          text = language.nativeName,
+          color = Color(theme.keyTextColor).copy(alpha = 0.58f),
           fontFamily = InterFamily,
           fontWeight = FontWeight.Normal,
-          fontSize = 14.sp,
+          fontSize = 13.sp,
         )
       }
     }
 
-    // Return / Enter button
     var enterPressed by remember { mutableStateOf(false) }
     Box(
       modifier = Modifier
-        .weight(1.75f)
+        .weight(1.7f)
         .fillMaxHeight()
         .pointerInput(Unit) {
           detectTapGestures(

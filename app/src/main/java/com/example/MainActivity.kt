@@ -38,6 +38,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.collectAsState
 import com.example.studio.PlaygroundScreen
 import com.example.studio.SettingsScreen
 import com.example.studio.StudioViewModel
@@ -60,8 +62,11 @@ class MainActivity : ComponentActivity() {
     super.onCreate(savedInstanceState)
     enableEdgeToEdge()
     setContent {
-      GlideKeyStudioTheme {
-        GlideKeyStudioApp()
+      val studioViewModel: StudioViewModel = viewModel()
+      val settings by studioViewModel.settings.collectAsState()
+      val effectiveDark = settings.resolveEffectiveDark(isSystemInDarkTheme())
+      GlideKeyStudioTheme(darkTheme = effectiveDark) {
+        GlideKeyStudioApp(studioViewModel = studioViewModel)
       }
     }
   }

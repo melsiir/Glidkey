@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.max
 import kotlin.math.min
 
@@ -38,7 +39,7 @@ data class SandboxComposerState(
   val selection: Int = 0,
   val submittedMessages: List<String> = listOf(
     "Swipe across the keys below to glide-type a word!",
-    "Tap Themes below to switch between iOS Light, Dark, or your own custom colors.",
+    "Tap 🌐 to switch between English and العربية.",
   ),
 )
 
@@ -95,10 +96,6 @@ class SandboxInputTarget : KeyboardInputTarget {
         current
       }
     }
-  }
-
-  fun setPromptChip(text: String) {
-    _state.update { it.copy(text = text, selection = text.length) }
   }
 
   fun clearText() {
@@ -165,6 +162,7 @@ class ImeInputTarget(
 }
 
 data class KeyboardUiState(
+  val language: KeyboardLanguage = KeyboardLanguage.ENGLISH,
   val layer: KeyboardLayer = KeyboardLayer.QWERTY,
   val shiftState: ShiftState = ShiftState.SINGLE,
   val suggestions: List<String> = listOf("I", "The", "Hello"),
@@ -174,10 +172,18 @@ data class KeyboardUiState(
 )
 
 class GlideKeyController(
-  private val dictionary: WordDictionary,
+  private val dictionaryProvider: (KeyboardLanguage) -> WordDictionary,
   private val inputTarget: KeyboardInputTarget,
 ) {
-  val decoder = GestureWordDecoder(dictionary)
+  constructor(dictionary: WordDictionary, inputTarget: KeyboardInputTarget) : this(
+    dictionaryProvider = { dictionary },
+    inputTarget = inputTarget,
+  )
+
+  private val decoders = ConcurrentHashMap<KeyboardLanguage, GestureWordDecoder>()
+
+  private fun decoderFor(language: KeyboardLanguage): GestureWordDecoder =
+    decoders.getOrPut(language) { GestureWordDecoder(dictionaryProvider(language)) }
 
   private val _uiState = MutableStateFlow(KeyboardUiState())
   val uiState: StateFlow<KeyboardUiState> = _uiState.asStateFlow()
@@ -185,9 +191,34 @@ class GlideKeyController(
   private var lastShiftTapTimeMs: Long = 0L
   private var lastSpaceTapTimeMs: Long = 0L
 
+  fun syncLanguage(language: KeyboardLanguage, settings: KeyboardSettings) {
+    if (_uiState.value.language == language) return
+    val nextShift =
+      if (!language.hasShiftCase) ShiftState.OFF
+      else if (shouldAutoCapitalize(settings, language)) ShiftState.SINGLE
+      else ShiftState.OFF
+    _uiState.update {
+      it.copy(
+        language = language,
+        layer = KeyboardLayer.QWERTY,
+        shiftState = nextShift,
+        liveSwipeCandidate = null,
+        lastGestureWordLength = 0,
+        lastCommittedWasGesture = false,
+      )
+    }
+    refreshTapPredictions(settings)
+  }
+
   fun syncAutoCapitalization(settings: KeyboardSettings) {
+    val lang = _uiState.value.language
+    if (!lang.hasShiftCase) {
+      _uiState.update { it.copy(shiftState = ShiftState.OFF) }
+      refreshTapPredictions(settings)
+      return
+    }
     if (_uiState.value.shiftState == ShiftState.CAPS_LOCK) return
-    val shouldCap = shouldAutoCapitalize(settings)
+    val shouldCap = shouldAutoCapitalize(settings, lang)
     val nextShift = if (shouldCap) ShiftState.SINGLE else ShiftState.OFF
     _uiState.update { it.copy(shiftState = nextShift) }
     refreshTapPredictions(settings)
@@ -198,6 +229,7 @@ class GlideKeyController(
   }
 
   fun onShiftTapped(nowMs: Long = System.currentTimeMillis()) {
+    if (!_uiState.value.language.hasShiftCase) return
     val current = _uiState.value.shiftState
     val next =
       when {
@@ -211,8 +243,9 @@ class GlideKeyController(
   }
 
   fun onCharacterTap(charText: String, settings: KeyboardSettings) {
+    val lang = _uiState.value.language
     val output =
-      if (charText.length == 1 && charText[0].isLetter()) {
+      if (lang.hasShiftCase && charText.length == 1 && charText[0].isLetter()) {
         when (_uiState.value.shiftState) {
           ShiftState.OFF -> charText.lowercase()
           ShiftState.SINGLE, ShiftState.CAPS_LOCK -> charText.uppercase()
@@ -224,7 +257,10 @@ class GlideKeyController(
     inputTarget.commitText(output)
 
     val nextShift =
-      if (_uiState.value.shiftState == ShiftState.SINGLE && output.firstOrNull()?.isLetter() == true) {
+      if (lang.hasShiftCase &&
+        _uiState.value.shiftState == ShiftState.SINGLE &&
+        output.firstOrNull()?.isLetter() == true
+      ) {
         ShiftState.OFF
       } else {
         _uiState.value.shiftState
@@ -239,7 +275,7 @@ class GlideKeyController(
       )
     }
 
-    if (output in listOf(".", "!", "?", "\n")) {
+    if (output in listOf(".", "!", "?", "؟", "\n")) {
       syncAutoCapitalization(settings)
     } else {
       refreshTapPredictions(settings)
@@ -260,7 +296,9 @@ class GlideKeyController(
       lastSpaceTapTimeMs = 0L
       _uiState.update {
         it.copy(
-          shiftState = if (settings.autoCapitalizeEnabled) ShiftState.SINGLE else it.shiftState,
+          shiftState =
+            if (it.language.hasShiftCase && settings.autoCapitalizeEnabled) ShiftState.SINGLE
+            else it.shiftState,
           lastCommittedWasGesture = false,
           lastGestureWordLength = 0,
         )
@@ -274,7 +312,7 @@ class GlideKeyController(
           lastGestureWordLength = 0,
         )
       }
-      if (before.endsWith(".") || before.endsWith("!") || before.endsWith("?")) {
+      if (before.endsWith(".") || before.endsWith("!") || before.endsWith("?") || before.endsWith("؟")) {
         syncAutoCapitalization(settings)
       }
     }
@@ -335,8 +373,10 @@ class GlideKeyController(
     layout: KeyLayoutCoords,
     settings: KeyboardSettings,
   ) {
-    val shouldCap = _uiState.value.shiftState != ShiftState.OFF
-    val candidates = decoder.decodeGesture(path, layout, maxResults = 3, capitalizeFirst = shouldCap)
+    val lang = _uiState.value.language
+    val shouldCap = lang.hasShiftCase && _uiState.value.shiftState != ShiftState.OFF
+    val candidates =
+      decoderFor(lang).decodeGesture(path, layout, maxResults = 3, capitalizeFirst = shouldCap)
     if (candidates.isNotEmpty()) {
       _uiState.update {
         it.copy(
@@ -352,8 +392,10 @@ class GlideKeyController(
     layout: KeyLayoutCoords,
     settings: KeyboardSettings,
   ): String? {
-    val shouldCap = _uiState.value.shiftState != ShiftState.OFF
-    val candidates = decoder.decodeGesture(path, layout, maxResults = 3, capitalizeFirst = shouldCap)
+    val lang = _uiState.value.language
+    val shouldCap = lang.hasShiftCase && _uiState.value.shiftState != ShiftState.OFF
+    val candidates =
+      decoderFor(lang).decodeGesture(path, layout, maxResults = 3, capitalizeFirst = shouldCap)
     val best = candidates.firstOrNull()
     if (best == null) {
       _uiState.update { it.copy(liveSwipeCandidate = null) }
@@ -368,7 +410,8 @@ class GlideKeyController(
     inputTarget.commitText(commitString)
 
     val nextShift =
-      if (_uiState.value.shiftState == ShiftState.SINGLE) ShiftState.OFF else _uiState.value.shiftState
+      if (lang.hasShiftCase && _uiState.value.shiftState == ShiftState.SINGLE) ShiftState.OFF
+      else _uiState.value.shiftState
 
     _uiState.update {
       it.copy(
@@ -405,7 +448,9 @@ class GlideKeyController(
     }
     _uiState.update {
       it.copy(
-        shiftState = if (it.shiftState == ShiftState.SINGLE) ShiftState.OFF else it.shiftState,
+        shiftState =
+          if (it.language.hasShiftCase && it.shiftState == ShiftState.SINGLE) ShiftState.OFF
+          else it.shiftState,
         lastCommittedWasGesture = false,
         lastGestureWordLength = 0,
       )
@@ -414,23 +459,25 @@ class GlideKeyController(
   }
 
   private fun refreshTapPredictions(settings: KeyboardSettings) {
+    val lang = _uiState.value.language
     val before = inputTarget.getTextBeforeCursor(48)
     val token = extractTrailingLetters(before)
     val prevWord = if (token.isEmpty()) extractPreviousWord(before) else null
-    val shouldCap = _uiState.value.shiftState != ShiftState.OFF
+    val shouldCap = lang.hasShiftCase && _uiState.value.shiftState != ShiftState.OFF
 
     val preds =
-      decoder.predictForTapPrefix(
+      decoderFor(lang).predictForTapPrefix(
         prefix = token,
         previousWord = prevWord,
         capitalizeFirst = shouldCap,
         maxResults = 3,
+        language = lang,
       )
     _uiState.update { it.copy(suggestions = preds) }
   }
 
-  private fun shouldAutoCapitalize(settings: KeyboardSettings): Boolean {
-    if (!settings.autoCapitalizeEnabled) return false
+  private fun shouldAutoCapitalize(settings: KeyboardSettings, language: KeyboardLanguage): Boolean {
+    if (!language.hasShiftCase || !settings.autoCapitalizeEnabled) return false
     val before = inputTarget.getTextBeforeCursor(24)
     if (before.isEmpty()) return true
     val trimmed = before.trimEnd()

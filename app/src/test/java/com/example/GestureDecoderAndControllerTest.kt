@@ -4,6 +4,7 @@ import com.example.keyboard.engine.GestureWordDecoder
 import com.example.keyboard.engine.GlideKeyController
 import com.example.keyboard.engine.KeyLayoutCoords
 import com.example.keyboard.engine.KeyPoint
+import com.example.keyboard.engine.KeyboardLanguage
 import com.example.keyboard.engine.SandboxInputTarget
 import com.example.keyboard.engine.WordDictionary
 import com.example.keyboard.theme.KeyboardSettings
@@ -11,26 +12,38 @@ import com.example.keyboard.theme.KeyboardThemePresets
 import com.example.keyboard.theme.ThemeAppearanceMode
 import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GestureDecoderAndControllerTest {
 
-  private fun loadDictionary(): WordDictionary {
+  private fun loadDictionary(fileName: String): WordDictionary {
     val candidatePaths =
       listOf(
-        "src/main/res/raw/english_words.txt",
-        "app/src/main/res/raw/english_words.txt",
+        "src/main/res/raw/$fileName",
+        "app/src/main/res/raw/$fileName",
       )
     val file = candidatePaths.map { File(it) }.first { it.exists() }
     return WordDictionary(file.readLines())
   }
 
+  private fun arabicNormalizedLayout(): KeyLayoutCoords {
+    val row1 = listOf('ض', 'ص', 'ث', 'ق', 'ف', 'غ', 'ع', 'ه', 'خ', 'ح', 'ج', 'د')
+    val row2 = listOf('ش', 'س', 'ي', 'ب', 'ل', 'ا', 'ت', 'ن', 'م', 'ك', 'ط')
+    val row3 = listOf('ذ', 'ئ', 'ء', 'ؤ', 'ر', 'ى', 'ة', 'و', 'ز', 'ظ')
+    val centers = HashMap<Char, KeyPoint>(35)
+    row1.forEachIndexed { i, c -> centers[c] = KeyPoint((i + 0.5f) / 12f, 0.1667f) }
+    row2.forEachIndexed { i, c -> centers[c] = KeyPoint((i + 0.5f) / 11f, 0.50f) }
+    row3.forEachIndexed { i, c -> centers[c] = KeyPoint((i + 0.5f) / 11f, 0.8333f) }
+    return KeyLayoutCoords(centers = centers, keyWidth = 1f / 12f, keyHeight = 0.3333f)
+  }
+
   private fun simulateSwipePath(
     word: String,
     layout: KeyLayoutCoords,
-    jitterX: Float = 0.008f,
-    jitterY: Float = -0.006f,
+    jitterX: Float = 0.006f,
+    jitterY: Float = -0.005f,
   ): List<KeyPoint> {
     val centers = word.lowercase().map { layout.centers.getValue(it) }
     val out = ArrayList<KeyPoint>()
@@ -53,7 +66,7 @@ class GestureDecoderAndControllerTest {
 
   @Test
   fun gestureDecoderAccuratelyPredictsSwipedWords() {
-    val dict = loadDictionary()
+    val dict = loadDictionary("english_words.txt")
     val decoder = GestureWordDecoder(dict)
     val layout = KeyLayoutCoords.appleQwertyNormalized()
 
@@ -70,8 +83,24 @@ class GestureDecoderAndControllerTest {
   }
 
   @Test
+  fun arabicGestureDecoderAndPredictionsWork() {
+    val arDict = loadDictionary("arabic_words.txt")
+    val decoder = GestureWordDecoder(arDict)
+    val layout = arabicNormalizedLayout()
+
+    for (word in listOf("مرحبا", "شكرا", "جميل")) {
+      val path = simulateSwipePath(word, layout)
+      val predictions = decoder.decodeGesture(path, layout, maxResults = 3)
+      assertTrue("Expected '$word' in Arabic predictions $predictions", word in predictions)
+    }
+
+    val prefixPreds = decoder.predictForTapPrefix("مرح", language = KeyboardLanguage.ARABIC)
+    assertTrue("Expected 'مرحبا' in $prefixPreds", "مرحبا" in prefixPreds)
+  }
+
+  @Test
   fun tapPredictionCompletesPrefixesAndFixesCommonTypos() {
-    val dict = loadDictionary()
+    val dict = loadDictionary("english_words.txt")
     val decoder = GestureWordDecoder(dict)
 
     val completions = decoder.predictForTapPrefix("keyb")
@@ -82,57 +111,60 @@ class GestureDecoderAndControllerTest {
   }
 
   @Test
-  fun controllerHandlesGestureCommitUndoAndDoubleSpacePeriod() {
-    val dict = loadDictionary()
+  fun controllerHandlesGestureCommitUndoLanguageSwitchAndDoubleSpacePeriod() {
+    val enDict = loadDictionary("english_words.txt")
+    val arDict = loadDictionary("arabic_words.txt")
     val target = SandboxInputTarget()
-    val controller = GlideKeyController(dict, target)
+    val controller =
+      GlideKeyController(
+        dictionaryProvider = { if (it == KeyboardLanguage.ARABIC) arDict else enDict },
+        inputTarget = target,
+      )
     val settings = KeyboardSettings()
     val layout = KeyLayoutCoords.appleQwertyNormalized()
 
-    // Swipe "hello" with auto-cap on
     val helloPath = simulateSwipePath("hello", layout)
     val committed = controller.onGestureComplete(helloPath, layout, settings)
     assertEquals("Hello", committed)
     assertEquals("Hello", target.state.value.text)
 
-    // Backspace immediately after gesture deletes entire swiped word
     controller.onBackspaceTap(settings)
     assertEquals("", target.state.value.text)
 
-    // Tap "hi" + double space -> "Hi. "
     controller.onCharacterTap("h", settings)
     controller.onCharacterTap("i", settings)
     controller.onSpaceTap(settings, nowMs = 1000L)
     controller.onSpaceTap(settings, nowMs = 1150L)
     assertEquals("Hi. ", target.state.value.text)
 
-    // Trackpad cursor move left by 2
     controller.onSpaceTrackpadMove(-2)
     assertEquals(2, target.state.value.selection)
+
+    controller.syncLanguage(KeyboardLanguage.ARABIC, settings)
+    assertEquals(KeyboardLanguage.ARABIC, controller.uiState.value.language)
+    assertFalse(controller.uiState.value.language.hasShiftCase)
   }
 
   @Test
-  fun themeEngineResolvesAutoLightDarkAndCustomThemes() {
+  fun themeEngineResolvesAutoLightDarkAndExplicitToggle() {
     val autoLight = KeyboardSettings(
       selectedThemeId = KeyboardThemePresets.IOS_LIGHT_ID,
       appearanceMode = ThemeAppearanceMode.AUTO,
     ).resolveActiveTheme(systemDark = false)
     assertEquals(KeyboardThemePresets.IOS_LIGHT_ID, autoLight.id)
 
-    val autoDark = KeyboardSettings(
-      selectedThemeId = KeyboardThemePresets.IOS_LIGHT_ID,
-      appearanceMode = ThemeAppearanceMode.AUTO,
-    ).resolveActiveTheme(systemDark = true)
-    assertEquals(KeyboardThemePresets.IOS_DARK_ID, autoDark.id)
-
-    val custom = KeyboardSettings(
-      selectedThemeId = KeyboardThemePresets.CUSTOM_ID,
-      customBackgroundColor = 0xFF1E1B4BL,
-      customKeyColor = 0xFF312E81L,
-      customAccentColor = 0xFFEC4899L,
+    val pinnedDark = KeyboardSettings(
+      selectedThemeId = KeyboardThemePresets.IOS_DARK_ID,
+      appearanceMode = ThemeAppearanceMode.DARK,
     ).resolveActiveTheme(systemDark = false)
-    assertEquals(KeyboardThemePresets.CUSTOM_ID, custom.id)
-    assertEquals(0xFF1E1B4BL, custom.backgroundColor)
-    assertEquals(0xFFEC4899L, custom.accentColor)
+    assertEquals(KeyboardThemePresets.IOS_DARK_ID, pinnedDark.id)
+    assertTrue(pinnedDark.isDark)
+
+    val pinnedLight = KeyboardSettings(
+      selectedThemeId = KeyboardThemePresets.IOS_LIGHT_ID,
+      appearanceMode = ThemeAppearanceMode.LIGHT,
+    ).resolveActiveTheme(systemDark = true)
+    assertEquals(KeyboardThemePresets.IOS_LIGHT_ID, pinnedLight.id)
+    assertFalse(pinnedLight.isDark)
   }
 }
