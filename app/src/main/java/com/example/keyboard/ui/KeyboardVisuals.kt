@@ -237,25 +237,35 @@ fun AppleShiftIcon(
 @Composable
 fun AppleReturnIcon(
   tint: Color,
-  modifier: Modifier = Modifier.size(width = 22.dp, height = 18.dp),
+  modifier: Modifier = Modifier.size(width = 20.dp, height = 14.dp),
 ) {
   Canvas(modifier = modifier) {
     val w = size.width
     val h = size.height
-    val strokePx = 1.85.dp.toPx()
-    val shaftY = h * 0.56f
-    val tailX = w * 0.86f
+    val strokePx = 1.95.dp.toPx()
+    val shaftY = h * 0.60f
+    val tailX = w * 0.90f
     val tailTopY = h * 0.16f
-    val cornerR = h * 0.24f
-    val tipX = w * 0.14f
-    val chevronW = w * 0.20f
-    val chevronH = h * 0.22f
+    val cornerR = minOf(2.4.dp.toPx(), h * 0.22f)
+    val tipX = w * 0.10f
+    val chevronW = w * 0.22f
+    val chevronH = h * 0.30f
 
     val returnPath =
       Path().apply {
         moveTo(tailX, tailTopY)
         lineTo(tailX, shaftY - cornerR)
-        quadraticTo(tailX, shaftY, tailX - cornerR, shaftY)
+        arcTo(
+          rect = Rect(
+            left = tailX - 2f * cornerR,
+            top = shaftY - 2f * cornerR,
+            right = tailX,
+            bottom = shaftY,
+          ),
+          startAngleDegrees = 0f,
+          sweepAngleDegrees = 90f,
+          forceMoveTo = false,
+        )
         lineTo(tipX, shaftY)
       }
 
@@ -588,7 +598,6 @@ fun SuggestionStrip(
     listOf(s0, s1, s2)
   }
 
-  val bgAlpha = (1f - transparency * 0.84f).coerceIn(0.18f, 1f)
   val currentSlots by rememberUpdatedState(slots)
   val currentOnClick by rememberUpdatedState(onSuggestionClick)
   val bounds = remember { KeyBoundsTracker() }
@@ -597,7 +606,7 @@ fun SuggestionStrip(
     modifier = modifier
       .fillMaxWidth()
       .height(stripHeight)
-      .background(Color(theme.suggestionBarBg).copy(alpha = bgAlpha))
+      .background(Color.Transparent)
       .onGloballyPositioned { bounds.updateRoot(it) }
       .pointerInput(Unit) {
         awaitEachGesture {
@@ -685,7 +694,7 @@ fun AppleKeycap(
   val shape = RoundedCornerShape(theme.keyCornerRadiusDp.dp)
   val keyAlpha =
     if (isHighlighted || isPressed) 1f
-    else (1f - transparency * 0.34f).coerceIn(0.64f, 1f)
+    else (1f - transparency * 0.40f).coerceIn(0.58f, 1f)
 
   val baseBg =
     when {

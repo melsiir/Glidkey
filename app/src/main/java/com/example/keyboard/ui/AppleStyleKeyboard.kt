@@ -262,7 +262,7 @@ fun AppleStyleKeyboard(
     keyHeight * 4 + rowGap * 3 + 6.dp + (if (settings.showSuggestionStrip) stripHeight else 4.dp)
 
   val transparency = settings.keyboardTransparency
-  val trayAlpha = (1f - transparency * 0.84f).coerceIn(0.18f, 1f)
+  val trayAlpha = (1f - transparency * 0.90f).coerceIn(0.15f, 1f)
 
   fun performHaptic() {
     if (settings.hapticFeedbackEnabled) {
@@ -394,7 +394,7 @@ fun AppleStyleKeyboard(
             if (isSymbols) {
               if (activeLanguage == KeyboardLanguage.ARABIC) "أ ب ج" else "ABC"
             } else {
-              if (activeLanguage == KeyboardLanguage.ARABIC) "؟١٢٣" else "?123"
+              if (activeLanguage == KeyboardLanguage.ARABIC) "١٢٣" else "123"
             }
           val globeHiddenBySpaceSwipe =
             settings.hideGlobeWhenSpaceSwipe &&
@@ -1186,7 +1186,12 @@ private fun SymbolsGridOnly(
         key(isExtended, KEY_SYM_MODE) {
           TrackKeyBoundsEffect(KEY_SYM_MODE, bounds)
           AppleKeycap(
-            label = if (isExtended) "?123" else "=\\<",
+            label =
+              if (isExtended) {
+                if (language == KeyboardLanguage.ARABIC) "١٢٣" else "123"
+              } else {
+                "=\\<"
+              },
             isSpecial = true,
             isPressed = pressedKeyId == KEY_SYM_MODE,
             theme = theme,

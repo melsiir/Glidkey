@@ -3,7 +3,7 @@ package com.example.ime
 import android.content.Context
 import android.graphics.Color
 import android.graphics.PixelFormat
-import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.GradientDrawable
 import android.inputmethodservice.InputMethodService
 import android.os.Build
 import android.text.InputType
@@ -81,10 +81,12 @@ class GlideKeyImeService :
 
   private lateinit var repository: KeyboardPreferencesRepository
   private lateinit var controller: GlideKeyController
+  private var inputComposeView: ComposeView? = null
   private var latestSettings = KeyboardSettings()
   private var latestEffectiveDark: Boolean = false
   private var latestSystemBlurEnabled: Boolean = false
   private var lastAppliedBlurRadius: Int = -1
+  private var lastAppliedSemRadius: Int = -1
 
   override fun onCreate() {
     setTheme(R.style.Theme_GlideKeyIme)
@@ -116,7 +118,7 @@ class GlideKeyImeService :
       WindowCompat.setDecorFitsSystemWindows(win, false)
       win.addFlags(WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED)
       win.setFormat(PixelFormat.TRANSLUCENT)
-      win.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+      win.setBackgroundDrawable(createImeBlurWindowDrawable())
       win.navigationBarColor = Color.TRANSPARENT
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
         win.isNavigationBarContrastEnforced = false
@@ -136,12 +138,12 @@ class GlideKeyImeService :
     decor?.addOnAttachStateChangeListener(
       object : View.OnAttachStateChangeListener {
         override fun onViewAttachedToWindow(v: View) {
-          lastAppliedBlurRadius = -1
-          applyCurrentImeWindowAppearance()
+          applyCurrentImeWindowAppearance(force = true)
         }
 
         override fun onViewDetachedFromWindow(v: View) {
           lastAppliedBlurRadius = -1
+          lastAppliedSemRadius = -1
         }
       }
     )
@@ -149,7 +151,7 @@ class GlideKeyImeService :
     lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_START)
     lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
 
-    return ComposeView(this).apply {
+    val composeView = ComposeView(this).apply {
       setViewTreeLifecycleOwner(this@GlideKeyImeService)
       setViewTreeViewModelStoreOwner(this@GlideKeyImeService)
       setViewTreeSavedStateRegistryOwner(this@GlideKeyImeService)
@@ -196,7 +198,8 @@ class GlideKeyImeService :
           applyImeWindowAppearance(
             isDarkTheme = effectiveDark,
             transparency = settings.keyboardTransparency,
-            frostedBlurEnabled = settings.frostedBlurEnabled && systemBlurEnabled,
+            frostedBlurRequested = settings.frostedBlurEnabled,
+            systemBlurAllowed = systemBlurEnabled,
           )
         }
 
@@ -221,6 +224,8 @@ class GlideKeyImeService :
         }
       }
     }
+    inputComposeView = composeView
+    return composeView
   }
 
   override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
@@ -240,6 +245,8 @@ class GlideKeyImeService :
       actionType = actionType,
       settings = latestSettings,
     )
+    applyCurrentImeWindowAppearance(force = true)
+    window?.window?.decorView?.post { applyCurrentImeWindowAppearance(force = true) }
   }
 
   override fun onCurrentInputMethodSubtypeChanged(newSubtype: InputMethodSubtype?) {
@@ -264,46 +271,62 @@ class GlideKeyImeService :
 
   override fun onWindowShown() {
     super.onWindowShown()
-    lastAppliedBlurRadius = -1
-    applyCurrentImeWindowAppearance()
+    applyCurrentImeWindowAppearance(force = true)
     window?.window?.decorView?.post {
-      lastAppliedBlurRadius = -1
-      applyCurrentImeWindowAppearance()
+      applyCurrentImeWindowAppearance(force = true)
     }
   }
 
   override fun onWindowHidden() {
     super.onWindowHidden()
     lastAppliedBlurRadius = -1
+    lastAppliedSemRadius = -1
     controller.onInputSessionEnded()
   }
 
   override fun onDestroy() {
+    inputComposeView = null
     serviceScope.cancel()
     lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
     store.clear()
     super.onDestroy()
   }
 
-  private fun applyCurrentImeWindowAppearance() {
+  private fun createImeBlurWindowDrawable(): GradientDrawable {
+    return GradientDrawable().apply {
+      shape = GradientDrawable.RECTANGLE
+      setColor(Color.argb(5, 128, 128, 128))
+    }
+  }
+
+  private fun applyCurrentImeWindowAppearance(force: Boolean = false) {
+    if (force) {
+      lastAppliedBlurRadius = -1
+      lastAppliedSemRadius = -1
+    }
     val win = window?.window
+    val appWm = getSystemService(WindowManager::class.java)
     val blurAllowed =
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        (win?.windowManager?.isCrossWindowBlurEnabled == true) || latestSystemBlurEnabled
+        (win?.windowManager?.isCrossWindowBlurEnabled == true) ||
+          (appWm?.isCrossWindowBlurEnabled == true) ||
+          latestSystemBlurEnabled
       } else {
         false
       }
     applyImeWindowAppearance(
       isDarkTheme = latestEffectiveDark,
       transparency = latestSettings.keyboardTransparency,
-      frostedBlurEnabled = latestSettings.frostedBlurEnabled && blurAllowed,
+      frostedBlurRequested = latestSettings.frostedBlurEnabled,
+      systemBlurAllowed = blurAllowed,
     )
   }
 
   private fun applyImeWindowAppearance(
     isDarkTheme: Boolean,
     transparency: Float,
-    frostedBlurEnabled: Boolean,
+    frostedBlurRequested: Boolean,
+    systemBlurAllowed: Boolean,
   ) {
     val win = window?.window ?: return
     WindowCompat.setDecorFitsSystemWindows(win, false)
@@ -313,11 +336,15 @@ class GlideKeyImeService :
     }
     WindowCompat.getInsetsController(win, win.decorView).isAppearanceLightNavigationBars = !isDarkTheme
 
+    val wantBlur = frostedBlurRequested && transparency > 0.01f
+
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-      val shouldBlur = frostedBlurEnabled && transparency > 0.01f
       val targetRadius =
-        if (shouldBlur) (48f + transparency * 80f).roundToInt().coerceIn(48, 128)
-        else 0
+        if (wantBlur && systemBlurAllowed) {
+          (56f + transparency * 84f).roundToInt().coerceIn(56, 140)
+        } else {
+          0
+        }
       win.clearFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
       win.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
       win.setDimAmount(0f)
@@ -327,9 +354,51 @@ class GlideKeyImeService :
           lastAppliedBlurRadius = targetRadius
         }
         win.setFormat(PixelFormat.TRANSLUCENT)
+        if (win.decorView.background == null) {
+          win.setBackgroundDrawable(createImeBlurWindowDrawable())
+        }
         win.setBackgroundBlurRadius(targetRadius)
         win.decorView.invalidate()
       }
+    }
+
+    val composeTarget = inputComposeView
+    if (composeTarget != null) {
+      val semRadius =
+        if (wantBlur) (110f + transparency * 170f).roundToInt().coerceIn(110, 280) else 0
+      if (!composeTarget.isAttachedToWindow || lastAppliedSemRadius != semRadius) {
+        if (composeTarget.isAttachedToWindow) {
+          lastAppliedSemRadius = semRadius
+        }
+        applySamsungViewBlur(composeTarget, semRadius)
+      }
+    }
+  }
+
+  private fun applySamsungViewBlur(targetView: View, radius: Int) {
+    runCatching {
+      val blurInfoClass =
+        runCatching { Class.forName("android.view.SemBlurInfo") }
+          .getOrElse { Class.forName("com.samsung.android.view.SemBlurInfo") }
+      val semSetBlurInfo = View::class.java.getMethod("semSetBlurInfo", blurInfoClass)
+      if (radius <= 0) {
+        semSetBlurInfo.invoke(targetView, null)
+        return
+      }
+      val builderClass =
+        runCatching { Class.forName("android.view.SemBlurInfo\$Builder") }
+          .getOrElse { Class.forName("com.samsung.android.view.SemBlurInfo\$Builder") }
+      val modeWindow =
+        runCatching { blurInfoClass.getField("BLUR_MODE_WINDOW").getInt(null) }.getOrDefault(0)
+      val builder = builderClass.getConstructor(Int::class.javaPrimitiveType).newInstance(modeWindow)
+      builderClass.getMethod("setRadius", Int::class.javaPrimitiveType).invoke(builder, radius)
+      runCatching {
+        builderClass
+          .getMethod("setBackgroundColor", Int::class.javaPrimitiveType)
+          .invoke(builder, Color.TRANSPARENT)
+      }
+      val blurInfo = builderClass.getMethod("build").invoke(builder)
+      semSetBlurInfo.invoke(targetView, blurInfo)
     }
   }
 

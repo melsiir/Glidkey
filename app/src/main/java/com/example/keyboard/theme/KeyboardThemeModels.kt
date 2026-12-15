@@ -169,7 +169,6 @@ data class KeyboardSettings(
     val pressedSpecial = blendArgb(customSpecialKeyColor, if (isDark) 0xFFFFFFFF else 0xFF000000, 0.14f)
     val secondaryBg = blendArgb(customBackgroundColor, if (isDark) 0xFF000000 else 0xFFFFFFFF, 0.08f)
     val shadowCol = if (isDark) 0xFF050507 else blendArgb(customBackgroundColor, 0xFF000000, 0.35f)
-    val suggestionBg = blendArgb(customBackgroundColor, if (isDark) 0xFF000000 else 0xFFFFFFFF, 0.05f)
     val suggestionText = if (bgLum < 0.45f) 0xFFF3F4F6 else 0xFF1F2937
     val accentLum = Color(customAccentColor).luminance()
 
@@ -189,7 +188,7 @@ data class KeyboardSettings(
       specialKeyTextColor = if (Color(customSpecialKeyColor).luminance() < 0.45f) 0xFFF9FAFB else 0xFF111827,
       accentColor = customAccentColor,
       onAccentColor = if (accentLum > 0.55f) 0xFF111827 else 0xFFFFFFFF,
-      suggestionBarBg = suggestionBg,
+      suggestionBarBg = customBackgroundColor,
       suggestionTextColor = suggestionText,
       suggestionHighlightColor = customAccentColor,
       popupBgColor = customKeyColor,
@@ -235,7 +234,6 @@ object KeyboardThemePresets {
     val specialBg = palette.secondaryContainer
     val specialPressed = mixColorLong(specialBg, palette.primary, 0.22f)
     val shadowCol = if (isDark) 0xFF050507L else mixColorLong(palette.surfaceVariant, 0xFF000000L, 0.34f)
-    val suggestionBg = mixColorLong(bgPrimary, palette.surface, 0.2f)
     val popupBg = if (isDark) palette.surfaceContainerHigh else palette.surface
 
     return KeyboardThemeSpec(
@@ -254,7 +252,7 @@ object KeyboardThemePresets {
       specialKeyTextColor = palette.onSecondaryContainer,
       accentColor = palette.primary,
       onAccentColor = palette.onPrimary,
-      suggestionBarBg = suggestionBg,
+      suggestionBarBg = bgPrimary,
       suggestionTextColor = palette.onSurface,
       suggestionHighlightColor = palette.primary,
       popupBgColor = popupBg,
@@ -280,7 +278,7 @@ object KeyboardThemePresets {
       specialKeyTextColor = 0xFF0D1D3A,
       accentColor = 0xFF285EA7,
       onAccentColor = 0xFFFFFFFF,
-      suggestionBarBg = 0xFFEDF1F8,
+      suggestionBarBg = 0xFFE8EDF5,
       suggestionTextColor = 0xFF191C20,
       suggestionHighlightColor = 0xFF285EA7,
       popupBgColor = 0xFFFCFDFE,
@@ -304,7 +302,7 @@ object KeyboardThemePresets {
       specialKeyTextColor = 0xFFD6E4FF,
       accentColor = 0xFFA6C8FF,
       onAccentColor = 0xFF062E6F,
-      suggestionBarBg = 0xFF1E232B,
+      suggestionBarBg = 0xFF181C22,
       suggestionTextColor = 0xFFE2E5EC,
       suggestionHighlightColor = 0xFFA6C8FF,
       popupBgColor = 0xFF353D49,
@@ -339,7 +337,7 @@ object KeyboardThemePresets {
       specialKeyPressedColor = 0xFF969CA8,
       specialKeyTextColor = 0xFF111111,
       accentColor = 0xFF007AFF,
-      suggestionBarBg = 0xFFD9DBE0,
+      suggestionBarBg = 0xFFD1D3D9,
       suggestionTextColor = 0xFF1C1C1E,
       suggestionHighlightColor = 0xFF007AFF,
       popupBgColor = 0xFFFFFFFF,
@@ -362,7 +360,7 @@ object KeyboardThemePresets {
       specialKeyPressedColor = 0xFF424246,
       specialKeyTextColor = 0xFFF2F2F7,
       accentColor = 0xFF0A84FF,
-      suggestionBarBg = 0xFF242426,
+      suggestionBarBg = 0xFF1C1C1E,
       suggestionTextColor = 0xFFF2F2F7,
       suggestionHighlightColor = 0xFF0A84FF,
       popupBgColor = 0xFF48484A,
@@ -385,7 +383,7 @@ object KeyboardThemePresets {
       specialKeyPressedColor = 0xFF26262E,
       specialKeyTextColor = 0xFFE2E8F0,
       accentColor = 0xFF6366F1,
-      suggestionBarBg = 0xFF09090B,
+      suggestionBarBg = 0xFF000000,
       suggestionTextColor = 0xFFF1F5F9,
       suggestionHighlightColor = 0xFF818CF8,
       popupBgColor = 0xFF27272E,
@@ -410,7 +408,7 @@ object KeyboardThemePresets {
       specialKeyPressedColor = 0xFFA2BDA9,
       specialKeyTextColor = 0xFF14271C,
       accentColor = 0xFF2E7D52,
-      suggestionBarBg = 0xFFE3EDE6,
+      suggestionBarBg = 0xFFDCE7DF,
       suggestionTextColor = 0xFF182C20,
       suggestionHighlightColor = 0xFF2E7D52,
       popupBgColor = 0xFFFAFDF9,
@@ -433,7 +431,7 @@ object KeyboardThemePresets {
       specialKeyPressedColor = 0xFFD1A99B,
       specialKeyTextColor = 0xFF2D1610,
       accentColor = 0xFFE0523C,
-      suggestionBarBg = 0xFFF7E5DE,
+      suggestionBarBg = 0xFFF4DDD4,
       suggestionTextColor = 0xFF2D1610,
       suggestionHighlightColor = 0xFFE0523C,
       popupBgColor = 0xFFFFF8F5,
@@ -456,7 +454,7 @@ object KeyboardThemePresets {
       specialKeyPressedColor = 0xFF293548,
       specialKeyTextColor = 0xFFCBD5E1,
       accentColor = 0xFF10B981,
-      suggestionBarBg = 0xFF131C31,
+      suggestionBarBg = 0xFF0F172A,
       suggestionTextColor = 0xFFF1F5F9,
       suggestionHighlightColor = 0xFF34D399,
       popupBgColor = 0xFF334155,

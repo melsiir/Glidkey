@@ -350,4 +350,19 @@ class GestureDecoderAndControllerTest {
     assertTrue(configured.hideGlobeWhenSpaceSwipe)
     assertEquals(250, configured.spaceCursorHoldDelayMs)
   }
+
+  @Test
+  fun suggestionBarColorMatchesKeyboardBackgroundAcrossThemes() {
+    for (preset in KeyboardThemePresets.presets) {
+      assertEquals(preset.backgroundColor, preset.suggestionBarBg)
+    }
+    assertEquals(
+      KeyboardThemePresets.materialYouFallbackLight.backgroundColor,
+      KeyboardThemePresets.materialYouFallbackLight.suggestionBarBg,
+    )
+    assertEquals(
+      KeyboardThemePresets.materialYouFallbackDark.backgroundColor,
+      KeyboardThemePresets.materialYouFallbackDark.suggestionBarBg,
+    )
+  }
 }

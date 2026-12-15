@@ -502,7 +502,7 @@ private fun LiveThemePreviewCard(
               ) {
                 AppleReturnIcon(
                   tint = Color(theme.onAccentColor),
-                  modifier = Modifier.size(width = 16.dp, height = 13.dp),
+                  modifier = Modifier.size(width = 16.dp, height = 12.dp),
                 )
               }
             }
