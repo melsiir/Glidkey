@@ -1,0 +1,121 @@
+name: Android CI Build (Test Signature)
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: Build, Test & Sign APKs
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Ensure Gradle wrapper is executable
+        run: chmod +x gradlew
+
+      - name: Prepare debug test keystore
+        run: |
+          if [ -f debug.keystore.base64 ]; then
+            base64 -d debug.keystore.base64 > debug.keystore
+            echo "Restored debug.keystore from debug.keystore.base64"
+          elif [ ! -f debug.keystore ]; then
+            keytool -genkeypair -v \
+              -keystore debug.keystore \
+              -alias androiddebugkey \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -storepass android \
+              -keypass android \
+              -dname "CN=Android Debug,O=Android,C=US"
+            echo "Generated test debug.keystore"
+          fi
+
+      - name: Prepare release test signature keystore
+        env:
+          SECRET_KEYSTORE_B64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          SECRET_STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          SECRET_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          KEYSTORE_FILE="${{ runner.temp }}/test-upload-key.jks"
+          if [ -n "$SECRET_KEYSTORE_B64" ]; then
+            echo "$SECRET_KEYSTORE_B64" | base64 -d > "$KEYSTORE_FILE"
+            STORE_PW="$SECRET_STORE_PASSWORD"
+            KEY_PW="$SECRET_KEY_PASSWORD"
+            echo "Using repository release keystore secret"
+          else
+            STORE_PW="test_store_pass_123"
+            KEY_PW="test_key_pass_123"
+            keytool -genkeypair -v \
+              -keystore "$KEYSTORE_FILE" \
+              -alias upload \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -storepass "$STORE_PW" \
+              -keypass "$KEY_PW" \
+              -dname "CN=GlideKey Test CI,OU=Mobile,O=GlideKey,L=San Francisco,ST=CA,C=US"
+            echo "Generated ephemeral test release keystore (alias: upload)"
+          fi
+          echo "KEYSTORE_PATH=$KEYSTORE_FILE" >> "$GITHUB_ENV"
+          echo "STORE_PASSWORD=$STORE_PW" >> "$GITHUB_ENV"
+          echo "KEY_PASSWORD=$KEY_PW" >> "$GITHUB_ENV"
+
+      - name: Run unit tests
+        run: ./gradlew :app:testDebugUnitTest
+
+      - name: Build Debug APK (test debug signature)
+        run: ./gradlew :app:assembleDebug
+
+      - name: Build Release APK (test release signature)
+        run: ./gradlew :app:assembleRelease
+
+      - name: Verify APK signatures
+        run: |
+          APKSIGNER=$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools" -name "apksigner" | sort -V | tail -n 1)
+          if [ -n "$APKSIGNER" ]; then
+            echo "Verifying debug APK signature..."
+            "$APKSIGNER" verify --print-certs app/build/outputs/apk/debug/app-debug.apk
+            echo "Verifying release APK signature..."
+            "$APKSIGNER" verify --print-certs app/build/outputs/apk/release/app-release.apk
+          else
+            echo "apksigner not found; checking APK output presence"
+            ls -lh app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/release/app-release.apk
+          fi
+
+      - name: Upload signed Debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: glidekey-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 14
+
+      - name: Upload test-signed Release APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: glidekey-release-test-signed-apk
+          path: app/build/outputs/apk/release/app-release.apk
+          retention-days: 14
+
+      - name: Upload unit test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-reports
+          path: app/build/reports/tests/testDebugUnitTest/
+          retention-days: 7
