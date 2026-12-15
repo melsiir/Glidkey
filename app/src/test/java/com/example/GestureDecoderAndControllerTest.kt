@@ -12,6 +12,7 @@ import com.example.keyboard.engine.WordDictionary
 import com.example.keyboard.theme.KeyboardSettings
 import com.example.keyboard.theme.KeyboardThemePresets
 import com.example.keyboard.theme.ThemeAppearanceMode
+import com.example.keyboard.ui.GboardSymbolsLayout
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -292,5 +293,42 @@ class GestureDecoderAndControllerTest {
     controller.configureForEditor(isNumeric = false, actionType = ImeActionType.DONE, settings = settings)
     assertTrue(controller.isInputActive)
     assertEquals(ImeActionType.DONE, controller.uiState.value.imeActionType)
+  }
+
+  @Test
+  fun gboardSymbolsLayoutMatchesStandardOrder() {
+    assertEquals(listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0"), GboardSymbolsLayout.page1Row1)
+    assertEquals(listOf("@", "#", "$", "_", "&", "-", "+", "(", ")", "/"), GboardSymbolsLayout.page1Row2)
+    assertEquals(listOf("*", "\"", "'", ":", ";", "!", "?"), GboardSymbolsLayout.page1Row3Latin)
+    assertEquals(listOf("*", "\"", "'", ":", "؛", "!", "؟"), GboardSymbolsLayout.page1Row3Arabic)
+
+    assertEquals(listOf("~", "`", "|", "•", "√", "π", "÷", "×", "¶", "∆"), GboardSymbolsLayout.page2Row1)
+    assertEquals(listOf("£", "¢", "€", "¥", "^", "°", "=", "{", "}", "\\"), GboardSymbolsLayout.page2Row2)
+    assertEquals(listOf("%", "©", "®", "™", "✓", "[", "]"), GboardSymbolsLayout.page2Row3)
+  }
+
+  @Test
+  fun controllerEmojiAndLanguageSwitchCommitExpectedCharacters() {
+    val enDict = loadDictionary("english_words.txt")
+    val arDict = loadDictionary("arabic_words.txt")
+    val target = SandboxInputTarget()
+    val controller =
+      GlideKeyController(
+        dictionaryProvider = { if (it == KeyboardLanguage.ARABIC) arDict else enDict },
+        inputTarget = target,
+      )
+    val settings = KeyboardSettings()
+
+    controller.syncLanguage(KeyboardLanguage.ARABIC, settings)
+    controller.onCharacterTap("م", settings)
+    assertEquals("م", target.state.value.text)
+
+    controller.syncLanguage(KeyboardLanguage.ENGLISH, settings)
+    controller.onCharacterTap("q", settings)
+    assertEquals("مq", target.state.value.text)
+
+    controller.setLayer(KeyboardLayer.EMOJI)
+    controller.onEmojiSelected("😀")
+    assertEquals("مq😀", target.state.value.text)
   }
 }

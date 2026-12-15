@@ -32,6 +32,7 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -151,8 +152,10 @@ class KeyBoundsTracker {
     var bestDist = Float.MAX_VALUE
     val maxDistSq = maxDistPx * maxDistPx
     rects.entries.forEach { (id, rect) ->
-      val dx = pos.x - rect.center.x
-      val dy = pos.y - rect.center.y
+      val nearestX = pos.x.coerceIn(rect.left, rect.right)
+      val nearestY = pos.y.coerceIn(rect.top, rect.bottom)
+      val dx = pos.x - nearestX
+      val dy = pos.y - nearestY
       val d = dx * dx + dy * dy
       if (d < bestDist) {
         bestDist = d
@@ -160,6 +163,16 @@ class KeyBoundsTracker {
       }
     }
     return if (bestDist <= maxDistSq) bestId else null
+  }
+}
+
+@Composable
+fun TrackKeyBoundsEffect(
+  id: String,
+  bounds: KeyBoundsTracker,
+) {
+  DisposableEffect(id, bounds) {
+    onDispose { bounds.remove(id) }
   }
 }
 
@@ -580,11 +593,13 @@ fun SuggestionStrip(
   ) {
     slots.forEachIndexed { index, word ->
       val isCenter = index == 1
+      val slotId = index.toString()
+      TrackKeyBoundsEffect(slotId, bounds)
       Box(
         modifier = Modifier
           .weight(1f)
           .fillMaxHeight()
-          .onGloballyPositioned { bounds.updateChild(index.toString(), it) }
+          .onGloballyPositioned { bounds.updateChild(slotId, it) }
           .clip(RoundedCornerShape(7.dp))
           .background(
             if (isCenter && liveSwipeWord != null) {
@@ -794,10 +809,6 @@ fun EmojiKeyboardLayer(
   val bounds = remember { KeyBoundsTracker() }
   var pressedId by remember { mutableStateOf<String?>(null) }
 
-  LaunchedEffect(selectedCategory) {
-    bounds.removePrefix("em_")
-  }
-
   val currentOnEmoji by rememberUpdatedState(onEmojiClick)
   val currentOnBack by rememberUpdatedState(onBackToAbc)
   val currentOnBackspace by rememberUpdatedState(onBackspace)
@@ -810,19 +821,21 @@ fun EmojiKeyboardLayer(
       .padding(horizontal = 6.dp, vertical = 4.dp)
       .onGloballyPositioned { bounds.updateRoot(it) }
       .pointerInput(cancelToken) {
-        val maxDistPx = with(density) { 42.dp.toPx() }
+        val maxDistPx = with(density) { 20.dp.toPx() }
         awaitEachGesture {
           val down = awaitFirstDown(requireUnconsumed = false)
           val startHit = bounds.findKeyAt(down.position, maxDistPx) ?: return@awaitEachGesture
           down.consume()
           pressedId = startHit
 
+          var longTriggered = false
           var repeatJob: Job? = null
           try {
             if (startHit == EMOJI_BACKSPACE) {
               repeatJob =
                 scope.launch {
                   delay(380L)
+                  longTriggered = true
                   while (isActive && currentIsInputActive()) {
                     currentOnBackspace()
                     delay(70L)
@@ -836,19 +849,21 @@ fun EmojiKeyboardLayer(
               if (!change.pressed) {
                 repeatJob?.cancel()
                 change.consume()
-                val target = bounds.findKeyAt(change.position, maxDistPx) ?: startHit
-                when {
-                  target == EMOJI_BACK_ABC -> currentOnBack()
-                  target == EMOJI_BACKSPACE -> currentOnBackspace()
-                  target.startsWith(EMOJI_CAT_PREFIX) -> {
-                    val idx = target.removePrefix(EMOJI_CAT_PREFIX).toIntOrNull()
-                    if (idx != null && idx in EMOJI_CATEGORIES.indices) {
-                      selectedCategory = idx
+                if (!longTriggered) {
+                  val target = bounds.findKeyAt(change.position, maxDistPx) ?: startHit
+                  when {
+                    target == EMOJI_BACK_ABC -> currentOnBack()
+                    target == EMOJI_BACKSPACE -> currentOnBackspace()
+                    target.startsWith(EMOJI_CAT_PREFIX) -> {
+                      val idx = target.removePrefix(EMOJI_CAT_PREFIX).toIntOrNull()
+                      if (idx != null && idx in EMOJI_CATEGORIES.indices) {
+                        selectedCategory = idx
+                      }
                     }
-                  }
-                  target.startsWith("em_") -> {
-                    val emoji = target.removePrefix("em_")
-                    if (emoji.isNotEmpty()) currentOnEmoji(emoji)
+                    target.startsWith("em_") -> {
+                      val emoji = target.removePrefix("em_")
+                      if (emoji.isNotEmpty()) currentOnEmoji(emoji)
+                    }
                   }
                 }
                 break
@@ -873,6 +888,7 @@ fun EmojiKeyboardLayer(
         EMOJI_CATEGORIES.forEachIndexed { index, (title, _) ->
           val selected = selectedCategory == index
           val catId = "$EMOJI_CAT_PREFIX$index"
+          TrackKeyBoundsEffect(catId, bounds)
           Box(
             modifier = Modifier
               .weight(1f)
@@ -917,21 +933,25 @@ fun EmojiKeyboardLayer(
             horizontalArrangement = Arrangement.spacedBy(2.dp),
           ) {
             rowEmojis.forEach { emoji ->
-              val id = "em_$emoji"
-              val isPressed = pressedId == id
-              Box(
-                modifier = Modifier
-                  .weight(1f)
-                  .fillMaxHeight()
-                  .onGloballyPositioned { bounds.updateChild(id, it) }
-                  .clip(RoundedCornerShape(8.dp))
-                  .background(
-                    if (isPressed) Color(theme.keyPressedColor).copy(alpha = 0.75f)
-                    else Color.Transparent
-                  ),
-                contentAlignment = Alignment.Center,
-              ) {
-                Text(text = emoji, fontSize = if (compactHeight) 18.sp else 23.sp)
+              androidx.compose.runtime.key(selectedCategory, emoji) {
+                val id = "em_$emoji"
+                val isPressed = pressedId == id
+                TrackKeyBoundsEffect(id, bounds)
+                Box(
+                  modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .onGloballyPositioned { bounds.updateChild(id, it) }
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(
+                      if (isPressed) Color(theme.keyPressedColor).copy(alpha = 0.75f)
+                      else Color.Transparent
+                    )
+                    .testTag("emoji_cell_$emoji"),
+                  contentAlignment = Alignment.Center,
+                ) {
+                  Text(text = emoji, fontSize = if (compactHeight) 18.sp else 23.sp)
+                }
               }
             }
           }
@@ -947,6 +967,7 @@ fun EmojiKeyboardLayer(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
       ) {
+        TrackKeyBoundsEffect(EMOJI_BACK_ABC, bounds)
         Box(
           modifier = Modifier
             .width(78.dp)
@@ -965,6 +986,7 @@ fun EmojiKeyboardLayer(
           )
         }
         Spacer(modifier = Modifier.weight(1f))
+        TrackKeyBoundsEffect(EMOJI_BACKSPACE, bounds)
         Box(
           modifier = Modifier
             .width(62.dp)
@@ -1117,6 +1139,7 @@ fun NumberPadLayer(
           row.forEach { item ->
             when (item) {
               "__DEL__" -> {
+                TrackKeyBoundsEffect("__DEL__", bounds)
                 Box(
                   modifier = Modifier
                     .weight(0.85f)
@@ -1144,6 +1167,7 @@ fun NumberPadLayer(
               "__ACTION__" -> {
                 val effectiveAction =
                   if (actionType == ImeActionType.RETURN) ImeActionType.DONE else actionType
+                TrackKeyBoundsEffect("__ACTION__", bounds)
                 Box(
                   modifier = Modifier
                     .weight(0.85f)
@@ -1171,6 +1195,7 @@ fun NumberPadLayer(
                 val isSideOp = item in listOf("-", ",", "*", ".")
                 val weight = if (item in listOf("-", ",")) 0.85f else 1f
                 val sub = NUMPAD_SUBLETTERS[item]
+                TrackKeyBoundsEffect(item, bounds)
                 Box(
                   modifier = Modifier
                     .weight(weight)
