@@ -254,4 +254,12 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
       }
     }
   }
+
+  fun setKeyPaddingDp(paddingDp: Float) {
+    viewModelScope.launch { repository.setKeyPaddingDp(paddingDp) }
+  }
+
+  fun setKeyboardHeightScale(scale: Float) {
+    viewModelScope.launch { repository.setKeyboardHeightScale(scale) }
+  }
 }

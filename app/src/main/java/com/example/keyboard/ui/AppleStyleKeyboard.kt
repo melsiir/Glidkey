@@ -257,11 +257,15 @@ fun AppleStyleKeyboard(
   val view = LocalView.current
   val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
 
-  val keyHeight = if (isLandscape) 32.dp else 46.dp
-  val rowGap = if (isLandscape) 4.dp else 8.dp
-  val stripHeight = if (isLandscape) 30.dp else 40.dp
-  val numRowHeight = if (isLandscape) 28.dp else 38.dp
-  val numPadKeyHeight = if (isLandscape) 34.dp else 48.dp
+  val heightScale = settings.keyboardHeightScale.coerceIn(0.75f, 1.35f)
+  val padDp = settings.keyPaddingDp.coerceIn(2f, 10f)
+
+  val keyHeight = ((if (isLandscape) 32f else 46f) * heightScale).dp
+  val keyGap = padDp.dp
+  val rowGap = if (isLandscape) (padDp * 0.7f).coerceAtLeast(2.5f).dp else (padDp + 3f).dp
+  val stripHeight = ((if (isLandscape) 30f else 40f) * (1f + (heightScale - 1f) * 0.45f)).dp
+  val numRowHeight = ((if (isLandscape) 28f else 38f) * heightScale).dp
+  val numPadKeyHeight = ((if (isLandscape) 34f else 48f) * heightScale).dp
 
   // Match Emoji height closely to the QWERTY/Symbols container height so SoftInputWindow
   // does not jump or invalidate touch insets when toggling Emoji.
@@ -319,6 +323,8 @@ fun AppleStyleKeyboard(
           theme = theme,
           totalHeight = mainLayerHeight,
           transparency = transparency,
+          charScale = charScale,
+          keyGap = keyGap,
           cancelToken = cancelToken,
           isInputActive = { controller.isInputActive },
           onEmojiClick = { emoji ->
@@ -341,6 +347,7 @@ fun AppleStyleKeyboard(
           actionType = uiState.imeActionType,
           keyHeight = numPadKeyHeight,
           rowGap = rowGap,
+          keyGap = keyGap,
           transparency = transparency,
           charScale = charScale,
           cancelToken = cancelToken,
@@ -382,7 +389,7 @@ fun AppleStyleKeyboard(
         Column(
           modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 4.dp, vertical = 3.dp),
+            .padding(horizontal = (padDp * 0.8f).dp, vertical = 3.dp),
           verticalArrangement = Arrangement.spacedBy(rowGap),
         ) {
           when (uiState.layer) {
@@ -395,6 +402,7 @@ fun AppleStyleKeyboard(
                 theme = theme,
                 keyHeight = keyHeight,
                 rowGap = rowGap,
+                keyGap = keyGap,
                 numRowHeight = numRowHeight,
                 transparency = transparency,
                 charScale = charScale,
@@ -411,6 +419,7 @@ fun AppleStyleKeyboard(
                 theme = theme,
                 keyHeight = keyHeight,
                 rowGap = rowGap,
+                keyGap = keyGap,
                 transparency = transparency,
                 charScale = charScale,
                 cancelToken = cancelToken,
@@ -450,6 +459,7 @@ fun AppleStyleKeyboard(
             minimalSpaceBar = settings.minimalSpaceBar,
             globeKeyAction = settings.globeKeyAction,
             keyHeight = keyHeight,
+            keyGap = keyGap,
             transparency = transparency,
             charScale = charScale,
             cancelToken = cancelToken,
@@ -516,6 +526,7 @@ private fun QwertyGridOnly(
   theme: KeyboardThemeSpec,
   keyHeight: Dp,
   rowGap: Dp,
+  keyGap: Dp,
   numRowHeight: Dp,
   transparency: Float,
   charScale: Float,
@@ -550,9 +561,12 @@ private fun QwertyGridOnly(
 
   fun effectiveKeyFontSize(): Float {
     val base =
-      if (keyHeight < 38.dp) (layoutSpec.keyFontSizeSp - 3.5f)
-      else if (currentLanguage.hasShiftCase && currentShift != ShiftState.OFF) (layoutSpec.keyFontSizeSp - 1.5f)
-      else layoutSpec.keyFontSizeSp
+      when {
+        keyHeight < 30.dp -> layoutSpec.keyFontSizeSp - 5.5f
+        keyHeight < 38.dp -> layoutSpec.keyFontSizeSp - 3.5f
+        currentLanguage.hasShiftCase && currentShift != ShiftState.OFF -> layoutSpec.keyFontSizeSp - 1.5f
+        else -> layoutSpec.keyFontSizeSp
+      }
     return base * charScale.coerceIn(0.75f, 1.35f)
   }
 
@@ -807,7 +821,12 @@ private fun QwertyGridOnly(
         }
       },
   ) {
-    val horizGap = if (layoutSpec.row1.size > 10 || layoutSpec.row3.size > 10) 2.dp else 5.dp
+    val horizGap =
+      if (layoutSpec.row1.size > 10 || layoutSpec.row3.size > 10) {
+        (keyGap.value * 0.45f).coerceAtLeast(1.5f).dp
+      } else {
+        keyGap
+      }
     val fontSp = effectiveKeyFontSize()
 
     Column(
@@ -819,7 +838,7 @@ private fun QwertyGridOnly(
           modifier = Modifier
             .fillMaxWidth()
             .height(numRowHeight),
-          horizontalArrangement = Arrangement.spacedBy(5.dp),
+          horizontalArrangement = Arrangement.spacedBy(horizGap),
         ) {
           NUMBER_ROW.forEach { digit ->
             key(digit) {
@@ -1038,6 +1057,7 @@ private fun SymbolsGridOnly(
   theme: KeyboardThemeSpec,
   keyHeight: Dp,
   rowGap: Dp,
+  keyGap: Dp,
   transparency: Float,
   charScale: Float,
   cancelToken: Int,
@@ -1210,6 +1230,7 @@ private fun SymbolsGridOnly(
         pressedKeyId = pressedKeyId,
         theme = theme,
         keyHeight = keyHeight,
+        keyGap = keyGap,
         transparency = transparency,
         charScale = charScale,
         bounds = bounds,
@@ -1221,17 +1242,20 @@ private fun SymbolsGridOnly(
         pressedKeyId = pressedKeyId,
         theme = theme,
         keyHeight = keyHeight,
+        keyGap = keyGap,
         transparency = transparency,
         charScale = charScale,
         bounds = bounds,
         trackHit = { ch -> Modifier.trackSymHit(ch) },
       )
 
+      val symFunctionFontSp =
+        (if (keyHeight < 38.dp) 13.5f else 15f) * (1f + (charScale - 1f) * 0.45f).coerceIn(0.85f, 1.15f)
       Row(
         modifier = Modifier
           .fillMaxWidth()
           .height(keyHeight),
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        horizontalArrangement = Arrangement.spacedBy(keyGap),
       ) {
         key(isExtended, KEY_SYM_MODE) {
           TrackKeyBoundsEffect(KEY_SYM_MODE, bounds)
@@ -1245,7 +1269,7 @@ private fun SymbolsGridOnly(
             isSpecial = true,
             isPressed = pressedKeyId == KEY_SYM_MODE,
             theme = theme,
-            fontSizeSp = 14f * (1f + (charScale - 1f) * 0.45f).coerceIn(0.85f, 1.15f),
+            fontSizeSp = symFunctionFontSp,
             transparency = transparency,
             modifier = Modifier
               .weight(1.3f)
@@ -1338,6 +1362,7 @@ private fun SymbolVisualRow(
   pressedKeyId: String?,
   theme: KeyboardThemeSpec,
   keyHeight: Dp,
+  keyGap: Dp,
   transparency: Float,
   charScale: Float,
   bounds: KeyBoundsTracker,
@@ -1347,7 +1372,7 @@ private fun SymbolVisualRow(
     modifier = Modifier
       .fillMaxWidth()
       .height(keyHeight),
-    horizontalArrangement = Arrangement.spacedBy(5.dp),
+    horizontalArrangement = Arrangement.spacedBy(keyGap),
   ) {
     keys.forEach { ch ->
       key(identitySalt, ch) {
@@ -1383,6 +1408,7 @@ private fun BottomControlRow(
   minimalSpaceBar: Boolean,
   globeKeyAction: GlobeKeyAction,
   keyHeight: Dp,
+  keyGap: Dp,
   transparency: Float,
   charScale: Float,
   cancelToken: Int,
@@ -1573,16 +1599,17 @@ private fun BottomControlRow(
           }
         }
       },
-    horizontalArrangement = Arrangement.spacedBy(5.dp),
+    horizontalArrangement = Arrangement.spacedBy(keyGap),
   ) {
     val modScale = (1f + (charScale - 1f) * 0.45f).coerceIn(0.85f, 1.15f)
+    val functionFontSp = (if (keyHeight < 38.dp) 13.5f else 15f) * modScale
     TrackKeyBoundsEffect(CTRL_LEFT_SWITCH, bounds)
     AppleKeycap(
       label = leftLabel,
       isSpecial = true,
       isPressed = pressedCtrl == CTRL_LEFT_SWITCH,
       theme = theme,
-      fontSizeSp = 14f * modScale,
+      fontSizeSp = functionFontSp,
       transparency = transparency,
       modifier = Modifier
         .weight(1.3f)
@@ -1689,15 +1716,15 @@ private fun BottomControlRow(
         Box(
           modifier = Modifier
             .fillMaxSize()
-            .padding(end = 8.dp, bottom = 4.dp),
+            .padding(end = 8.dp, bottom = 3.dp),
         ) {
           Text(
             text = language.shortBadge,
-            color = Color(theme.keyTextColor).copy(alpha = 0.56f),
+            color = Color(theme.keyTextColor).copy(alpha = 0.62f),
             fontFamily = LocalKeyboardFontFamily.current,
             fontWeight = FontWeight.Medium,
-            fontSize = if (keyHeight < 38.dp) 10.sp else 11.sp,
-            lineHeight = 12.sp,
+            fontSize = if (keyHeight < 38.dp) 11.5.sp else 13.sp,
+            lineHeight = 14.sp,
             modifier = Modifier
               .align(Alignment.BottomEnd)
               .testTag("space_minimal_lang_badge"),
@@ -1752,6 +1779,7 @@ private fun BottomControlRow(
         tint =
           if (isActionHighlighted) Color(theme.onAccentColor)
           else Color(theme.specialKeyTextColor),
+        fontSizeSp = functionFontSp,
       )
     }
   }

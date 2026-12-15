@@ -114,6 +114,8 @@ data class KeyboardSettings(
   val keyboardFontId: String = KeyboardFontOption.IOS_CLEAN.id,
   val customFontPath: String? = null,
   val customFontName: String? = null,
+  val keyPaddingDp: Float = 5f,
+  val keyboardHeightScale: Float = 1.0f,
 ) {
   fun resolveEffectiveDark(systemDark: Boolean): Boolean {
     return when (appearanceMode) {

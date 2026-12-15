@@ -1231,7 +1231,7 @@ fun SettingsScreen(
                 )
                 ToggleRow(
                   title = "Minimal Space Bar",
-                  subtitle = "Show compact language letter (en, ع) in the bottom-right corner",
+                  subtitle = "Show compact language badge (EN, ع) in the bottom-right corner",
                   checked = settings.minimalSpaceBar,
                   onCheckedChange = { viewModel.setMinimalSpaceBar(it) },
                   testTag = "toggle_minimal_space_bar",
@@ -1464,6 +1464,75 @@ fun SettingsScreen(
             )
             Text(
               text = "Add left & right inset so screen protectors or cases don't cover edge keys",
+              style = MaterialTheme.typography.labelMedium,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          }
+          HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+          Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Text("Keyboard Height", style = MaterialTheme.typography.bodyLarge)
+              Text(
+                text =
+                  if (kotlin.math.abs(settings.keyboardHeightScale - 1.0f) < 0.01f) {
+                    "Default (100%)"
+                  } else {
+                    "${(settings.keyboardHeightScale * 100f).roundToInt()}%"
+                  },
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+              )
+            }
+            Slider(
+              value = settings.keyboardHeightScale.coerceIn(0.75f, 1.35f),
+              onValueChange = { raw ->
+                val snapped = ((raw * 20f).roundToInt() / 20f).coerceIn(0.75f, 1.35f)
+                viewModel.setKeyboardHeightScale(snapped)
+              },
+              valueRange = 0.75f..1.35f,
+              steps = 11,
+              modifier = Modifier.testTag("slider_keyboard_height"),
+            )
+            Text(
+              text = "Adjust overall keyboard height from compact (75%) to tall (135%)",
+              style = MaterialTheme.typography.labelMedium,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          }
+          HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+          Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Text("Key Padding", style = MaterialTheme.typography.bodyLarge)
+              Text(
+                text =
+                  if (settings.keyPaddingDp.roundToInt() == 5) {
+                    "Default (5 dp)"
+                  } else {
+                    "${settings.keyPaddingDp.roundToInt()} dp"
+                  },
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+              )
+            }
+            Slider(
+              value = settings.keyPaddingDp.coerceIn(2f, 10f),
+              onValueChange = { raw ->
+                viewModel.setKeyPaddingDp(raw.roundToInt().toFloat().coerceIn(2f, 10f))
+              },
+              valueRange = 2f..10f,
+              steps = 7,
+              modifier = Modifier.testTag("slider_key_padding"),
+            )
+            Text(
+              text = "Adjust spacing between keys for tighter or more separated keycaps",
               style = MaterialTheme.typography.labelMedium,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

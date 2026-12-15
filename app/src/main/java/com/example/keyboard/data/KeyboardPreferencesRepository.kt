@@ -63,6 +63,8 @@ class KeyboardPreferencesRepository(private val context: Context) {
     val KEYBOARD_FONT_ID = stringPreferencesKey("keyboard_font_id")
     val CUSTOM_FONT_PATH = stringPreferencesKey("custom_font_path")
     val CUSTOM_FONT_NAME = stringPreferencesKey("custom_font_name")
+    val KEY_PADDING_DP = floatPreferencesKey("key_padding_dp")
+    val KEYBOARD_HEIGHT_SCALE = floatPreferencesKey("keyboard_height_scale")
   }
 
   val settingsFlow: Flow<KeyboardSettings> =
@@ -124,6 +126,8 @@ class KeyboardPreferencesRepository(private val context: Context) {
         keyboardFontId = prefs[Keys.KEYBOARD_FONT_ID] ?: KeyboardFontOption.IOS_CLEAN.id,
         customFontPath = prefs[Keys.CUSTOM_FONT_PATH],
         customFontName = prefs[Keys.CUSTOM_FONT_NAME],
+        keyPaddingDp = (prefs[Keys.KEY_PADDING_DP] ?: 5f).coerceIn(2f, 10f),
+        keyboardHeightScale = (prefs[Keys.KEYBOARD_HEIGHT_SCALE] ?: 1.0f).coerceIn(0.75f, 1.35f),
       )
     }
 
@@ -335,6 +339,18 @@ class KeyboardPreferencesRepository(private val context: Context) {
       it[Keys.CUSTOM_FONT_PATH] = path
       it[Keys.CUSTOM_FONT_NAME] = displayName
       it[Keys.KEYBOARD_FONT_ID] = KeyboardFontOption.CUSTOM_FILE_ID
+    }
+  }
+
+  suspend fun setKeyPaddingDp(paddingDp: Float) {
+    context.glideKeyDataStore.edit {
+      it[Keys.KEY_PADDING_DP] = paddingDp.coerceIn(2f, 10f)
+    }
+  }
+
+  suspend fun setKeyboardHeightScale(scale: Float) {
+    context.glideKeyDataStore.edit {
+      it[Keys.KEYBOARD_HEIGHT_SCALE] = scale.coerceIn(0.75f, 1.35f)
     }
   }
 }

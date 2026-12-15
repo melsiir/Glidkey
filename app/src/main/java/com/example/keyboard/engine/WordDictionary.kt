@@ -14,11 +14,11 @@ enum class KeyboardLanguage(
   val hasShiftCase: Boolean,
   val shortBadge: String,
 ) {
-  ENGLISH("en", "English", "English", isRtlText = false, hasShiftCase = true, shortBadge = "en"),
+  ENGLISH("en", "English", "English", isRtlText = false, hasShiftCase = true, shortBadge = "EN"),
   ARABIC("ar", "Arabic", "العربية", isRtlText = true, hasShiftCase = false, shortBadge = "ع"),
-  FRENCH("fr", "French", "Français", isRtlText = false, hasShiftCase = true, shortBadge = "fr"),
-  SPANISH("es", "Spanish", "Español", isRtlText = false, hasShiftCase = true, shortBadge = "es"),
-  GERMAN("de", "German", "Deutsch", isRtlText = false, hasShiftCase = true, shortBadge = "de");
+  FRENCH("fr", "French", "Français", isRtlText = false, hasShiftCase = true, shortBadge = "FR"),
+  SPANISH("es", "Spanish", "Español", isRtlText = false, hasShiftCase = true, shortBadge = "ES"),
+  GERMAN("de", "German", "Deutsch", isRtlText = false, hasShiftCase = true, shortBadge = "DE");
 
   companion object {
     fun fromCode(code: String): KeyboardLanguage =

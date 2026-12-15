@@ -370,17 +370,21 @@ class GestureDecoderAndControllerTest {
 
   @Test
   fun minimalSpaceBarAndLanguageBadgesMatchExpectedLetters() {
-    assertEquals("en", KeyboardLanguage.ENGLISH.shortBadge)
+    assertEquals("EN", KeyboardLanguage.ENGLISH.shortBadge)
     assertEquals("ع", KeyboardLanguage.ARABIC.shortBadge)
-    assertEquals("fr", KeyboardLanguage.FRENCH.shortBadge)
-    assertEquals("es", KeyboardLanguage.SPANISH.shortBadge)
-    assertEquals("de", KeyboardLanguage.GERMAN.shortBadge)
+    assertEquals("FR", KeyboardLanguage.FRENCH.shortBadge)
+    assertEquals("ES", KeyboardLanguage.SPANISH.shortBadge)
+    assertEquals("DE", KeyboardLanguage.GERMAN.shortBadge)
 
     val defaults = KeyboardSettings()
     assertFalse(defaults.minimalSpaceBar)
     assertTrue(defaults.copy(minimalSpaceBar = true).minimalSpaceBar)
     assertEquals(0f, defaults.sideMarginDp, 0.001f)
     assertEquals(12f, defaults.copy(sideMarginDp = 12f).sideMarginDp, 0.001f)
+    assertEquals(5f, defaults.keyPaddingDp, 0.001f)
+    assertEquals(8f, defaults.copy(keyPaddingDp = 8f).keyPaddingDp, 0.001f)
+    assertEquals(1.0f, defaults.keyboardHeightScale, 0.001f)
+    assertEquals(1.2f, defaults.copy(keyboardHeightScale = 1.2f).keyboardHeightScale, 0.001f)
   }
 
   @Test

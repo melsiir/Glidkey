@@ -26,7 +26,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Backspace
-import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -305,6 +304,7 @@ fun AppleReturnIcon(
 fun DynamicEnterKeyContent(
   actionType: ImeActionType,
   tint: Color,
+  fontSizeSp: Float = 15f,
 ) {
   when (actionType) {
     ImeActionType.SEARCH -> {
@@ -321,16 +321,14 @@ fun DynamicEnterKeyContent(
         color = tint,
         fontFamily = LocalKeyboardFontFamily.current,
         fontWeight = FontWeight.Medium,
-        fontSize = 15.sp,
+        fontSize = fontSizeSp.sp,
+        letterSpacing = 0.sp,
+        maxLines = 1,
+        softWrap = false,
       )
     }
-    ImeActionType.SEND -> {
-      Icon(
-        imageVector = Icons.AutoMirrored.Rounded.Send,
-        contentDescription = "Send",
-        tint = tint,
-        modifier = Modifier.size(19.dp),
-      )
+    ImeActionType.SEND, ImeActionType.RETURN -> {
+      AppleReturnIcon(tint = tint)
     }
     ImeActionType.NEXT -> {
       Text(
@@ -338,7 +336,10 @@ fun DynamicEnterKeyContent(
         color = tint,
         fontFamily = LocalKeyboardFontFamily.current,
         fontWeight = FontWeight.Medium,
-        fontSize = 15.sp,
+        fontSize = fontSizeSp.sp,
+        letterSpacing = 0.sp,
+        maxLines = 1,
+        softWrap = false,
       )
     }
     ImeActionType.DONE -> {
@@ -347,11 +348,11 @@ fun DynamicEnterKeyContent(
         color = tint,
         fontFamily = LocalKeyboardFontFamily.current,
         fontWeight = FontWeight.Medium,
-        fontSize = 15.sp,
+        fontSize = fontSizeSp.sp,
+        letterSpacing = 0.sp,
+        maxLines = 1,
+        softWrap = false,
       )
-    }
-    ImeActionType.RETURN -> {
-      AppleReturnIcon(tint = tint)
     }
   }
 }
@@ -806,7 +807,7 @@ fun AppleKeycap(
           fontFamily = LocalKeyboardFontFamily.current,
           fontWeight = if (isSpecial) FontWeight.Medium else FontWeight.Normal,
           fontSize = fontSizeSp.sp,
-          letterSpacing = (-0.25).sp,
+          letterSpacing = if (isSpecial) 0.sp else (-0.25).sp,
           maxLines = 1,
           softWrap = false,
           overflow = TextOverflow.Visible,
@@ -859,6 +860,8 @@ fun EmojiKeyboardLayer(
   theme: KeyboardThemeSpec,
   totalHeight: Dp,
   transparency: Float,
+  charScale: Float = 1f,
+  keyGap: Dp = 5.dp,
   cancelToken: Int = 0,
   isInputActive: () -> Boolean = { true },
   onEmojiClick: (String) -> Unit,
@@ -1026,18 +1029,19 @@ fun EmojiKeyboardLayer(
       }
 
       // Bottom ABC + Backspace Bar
+      val modScale = (1f + (charScale - 1f) * 0.45f).coerceIn(0.85f, 1.15f)
       Row(
         modifier = Modifier
           .fillMaxWidth()
           .height(if (compactHeight) 34.dp else 42.dp)
           .padding(top = 2.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(keyGap),
         verticalAlignment = Alignment.CenterVertically,
       ) {
         TrackKeyBoundsEffect(EMOJI_BACK_ABC, bounds)
         Box(
           modifier = Modifier
-            .width(78.dp)
+            .weight(1.3f)
             .fillMaxHeight()
             .onGloballyPositioned { bounds.updateChild(EMOJI_BACK_ABC, it) }
             .testTag("emoji_back_abc"),
@@ -1047,16 +1051,16 @@ fun EmojiKeyboardLayer(
             isSpecial = true,
             isPressed = pressedId == EMOJI_BACK_ABC,
             theme = theme,
-            fontSizeSp = if (compactHeight) 13.5f else 15f,
+            fontSizeSp = (if (compactHeight) 13.5f else 15f) * modScale,
             transparency = transparency,
             modifier = Modifier.fillMaxSize(),
           )
         }
-        Spacer(modifier = Modifier.weight(1f))
+        Spacer(modifier = Modifier.weight(6.2f))
         TrackKeyBoundsEffect(EMOJI_BACKSPACE, bounds)
         Box(
           modifier = Modifier
-            .width(62.dp)
+            .weight(1.3f)
             .fillMaxHeight()
             .onGloballyPositioned { bounds.updateChild(EMOJI_BACKSPACE, it) }
             .testTag("emoji_backspace"),
@@ -1073,7 +1077,7 @@ fun EmojiKeyboardLayer(
               imageVector = Icons.AutoMirrored.Outlined.Backspace,
               contentDescription = "Delete",
               tint = Color(theme.specialKeyTextColor),
-              modifier = Modifier.size(20.dp),
+              modifier = Modifier.size(if (compactHeight) 17.dp else 20.dp),
             )
           }
         }
@@ -1101,6 +1105,7 @@ fun NumberPadLayer(
   actionType: ImeActionType,
   keyHeight: Dp,
   rowGap: Dp,
+  keyGap: Dp = 6.dp,
   transparency: Float,
   charScale: Float = 1f,
   cancelToken: Int = 0,
@@ -1202,7 +1207,7 @@ fun NumberPadLayer(
           modifier = Modifier
             .fillMaxWidth()
             .height(keyHeight),
-          horizontalArrangement = Arrangement.spacedBy(6.dp),
+          horizontalArrangement = Arrangement.spacedBy(keyGap),
         ) {
           row.forEach { item ->
             when (item) {
@@ -1235,6 +1240,9 @@ fun NumberPadLayer(
               "__ACTION__" -> {
                 val effectiveAction =
                   if (actionType == ImeActionType.RETURN) ImeActionType.DONE else actionType
+                val actionFontSp =
+                  (if (keyHeight < 38.dp) 13.5f else 15f) *
+                    (1f + (charScale - 1f) * 0.45f).coerceIn(0.85f, 1.15f)
                 TrackKeyBoundsEffect("__ACTION__", bounds)
                 Box(
                   modifier = Modifier
@@ -1255,6 +1263,7 @@ fun NumberPadLayer(
                     DynamicEnterKeyContent(
                       actionType = effectiveAction,
                       tint = Color(theme.onAccentColor),
+                      fontSizeSp = actionFontSp,
                     )
                   }
                 }
