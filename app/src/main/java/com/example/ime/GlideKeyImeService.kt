@@ -293,10 +293,9 @@ class GlideKeyImeService :
             },
             onStartVoiceListening = {
               val lang = KeyboardLanguage.fromCode(latestSettings.activeLanguageCode)
-              OfflineSpeechRecognizerManager.launchGoogleVoiceRecognizerIntent(
-                context = this@GlideKeyImeService,
+              speechManager.startListening(
                 language = lang,
-                preferOffline = latestSettings.offlineSpeechOnly,
+                preferOfflineOnly = latestSettings.offlineSpeechOnly,
               )
             },
             onStopVoiceListening = { speechManager.stopListening() },
