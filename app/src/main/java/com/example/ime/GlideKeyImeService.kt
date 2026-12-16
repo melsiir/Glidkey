@@ -92,6 +92,7 @@ class GlideKeyImeService :
   private lateinit var controller: GlideKeyController
   private var inputComposeView: ComposeView? = null
   private var latestSettings = KeyboardSettings()
+  private var settingsLoaded: Boolean = false
   private var latestEffectiveDark: Boolean = false
   private var latestSystemBlurEnabled: Boolean = false
   private var lastAppliedBlurRadius: Int = -1
@@ -120,8 +121,22 @@ class GlideKeyImeService :
         context = applicationContext,
         repository = clipboardRepository,
         scope = serviceScope,
-        isEnabledProvider = { latestSettings.clipboardEnabled },
+        isEnabledProvider = { settingsLoaded && latestSettings.clipboardEnabled },
       ).also { it.start() }
+
+    serviceScope.launch {
+      repository.settingsFlow.collect { loaded ->
+        val firstLoad = !settingsLoaded
+        val wasEnabled = latestSettings.clipboardEnabled
+        latestSettings = loaded
+        settingsLoaded = true
+        if (!loaded.clipboardEnabled) {
+          clipboardMonitor.markPastedOrDismissed()
+        } else if (firstLoad || !wasEnabled) {
+          clipboardMonitor.syncFromSystemClipboard()
+        }
+      }
+    }
 
     speechManager =
       OfflineSpeechRecognizerManager(applicationContext) { spokenText ->
@@ -263,6 +278,7 @@ class GlideKeyImeService :
               serviceScope.launch { clipboardRepository.deleteSnippet(id) }
             },
             onClearUnpinnedClipboard = {
+              clipboardMonitor.onClipboardCleared(clearSystemClipboard = true)
               serviceScope.launch { clipboardRepository.clearUnpinned() }
             },
             onSyncSystemClipboard = { clipboardMonitor.syncFromSystemClipboard() },
@@ -309,12 +325,21 @@ class GlideKeyImeService :
 
     val inputType = info?.inputType ?: 0
     val inputClass = inputType and InputType.TYPE_MASK_CLASS
+    val variation = inputType and InputType.TYPE_MASK_VARIATION
+    val isPasswordField =
+      (inputClass == InputType.TYPE_CLASS_TEXT &&
+        (variation == InputType.TYPE_TEXT_VARIATION_PASSWORD ||
+          variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD ||
+          variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD)) ||
+        (inputClass == InputType.TYPE_CLASS_NUMBER &&
+          variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD)
     val isNumeric =
       inputClass == InputType.TYPE_CLASS_NUMBER ||
         inputClass == InputType.TYPE_CLASS_PHONE ||
         inputClass == InputType.TYPE_CLASS_DATETIME
 
     val actionType = resolveImeActionType(info)
+    clipboardMonitor.setCurrentEditorSensitive(isPasswordField)
     controller.configureForEditor(
       isNumeric = isNumeric,
       actionType = actionType,
@@ -342,6 +367,7 @@ class GlideKeyImeService :
 
   override fun onFinishInputView(finishingInput: Boolean) {
     super.onFinishInputView(finishingInput)
+    clipboardMonitor.consumePresentedQuickPaste()
     speechManager.stopListening()
     controller.onInputSessionEnded()
     lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
@@ -361,6 +387,7 @@ class GlideKeyImeService :
     super.onWindowHidden()
     lastAppliedBlurRadius = -1
     lastAppliedSemRadius = -1
+    clipboardMonitor.consumePresentedQuickPaste()
     speechManager.stopListening()
     controller.onInputSessionEnded()
   }

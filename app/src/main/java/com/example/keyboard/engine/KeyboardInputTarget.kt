@@ -638,6 +638,26 @@ class GlideKeyController(
   }
 
   /**
+   * Deletes an entire trailing word cleanly (used by Voice Dictation delete key).
+   */
+  fun onBackspaceWordTap(settings: KeyboardSettings) {
+    if (inputTarget.hasSelection()) {
+      inputTarget.deleteSelection()
+    } else {
+      inputTarget.prepareFastDelete()
+      inputTarget.fastDeleteForRepeat(deleteWholeWord = true)
+    }
+    _uiState.update {
+      it.copy(
+        lastCommittedWasGesture = false,
+        lastGestureWordLength = 0,
+        liveSwipeCandidate = null,
+      )
+    }
+    syncAutoCapitalization(settings)
+  }
+
+  /**
    * Called once when the user begins holding Backspace. Handles any active selection or
    * trailing gesture word, flushes composing text once, and deletes the first character cleanly.
    */

@@ -35,8 +35,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.Backspace
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentPaste
@@ -225,7 +223,7 @@ fun AppleShiftIcon(
         drawPath(
           path = arrowPath,
           color = tint,
-          style = Stroke(width = 1.75.dp.toPx(), join = StrokeJoin.Round, cap = StrokeCap.Round),
+          style = Stroke(width = 1.45.dp.toPx(), join = StrokeJoin.Round, cap = StrokeCap.Round),
         )
       }
       ShiftState.SINGLE -> {
@@ -255,6 +253,102 @@ fun AppleShiftIcon(
 }
 
 @Composable
+fun AppleDeleteIcon(
+  tint: Color,
+  modifier: Modifier = Modifier.size(21.dp),
+) {
+  Canvas(modifier = modifier) {
+    val w = size.width
+    val h = size.height
+    val strokePx = 1.35.dp.toPx()
+    val stroke = Stroke(width = strokePx, cap = StrokeCap.Round, join = StrokeJoin.Round)
+
+    val topY = h * 0.19f
+    val botY = h * 0.81f
+    val midY = h * 0.50f
+    val tipX = w * 0.08f
+    val shoulderX = w * 0.34f
+    val rightX = w * 0.90f
+    val rightRadius = minOf(3.2.dp.toPx(), (botY - topY) * 0.36f)
+    val tipCurve = minOf(2.4.dp.toPx(), (botY - topY) * 0.22f)
+
+    // Thin, softly rounded Apple-style backspace outline with curved left point
+    val badgePath = Path().apply {
+      moveTo(shoulderX, topY)
+      lineTo(rightX - rightRadius, topY)
+      arcTo(
+        rect = Rect(
+          left = rightX - 2f * rightRadius,
+          top = topY,
+          right = rightX,
+          bottom = topY + 2f * rightRadius,
+        ),
+        startAngleDegrees = 270f,
+        sweepAngleDegrees = 90f,
+        forceMoveTo = false,
+      )
+      lineTo(rightX, botY - rightRadius)
+      arcTo(
+        rect = Rect(
+          left = rightX - 2f * rightRadius,
+          top = botY - 2f * rightRadius,
+          right = rightX,
+          bottom = botY,
+        ),
+        startAngleDegrees = 0f,
+        sweepAngleDegrees = 90f,
+        forceMoveTo = false,
+      )
+      lineTo(shoulderX, botY)
+      quadraticTo(shoulderX - tipCurve * 0.5f, botY, tipX + tipCurve, midY + tipCurve * 0.72f)
+      quadraticTo(tipX, midY, tipX + tipCurve, midY - tipCurve * 0.72f)
+      quadraticTo(shoulderX - tipCurve * 0.5f, topY, shoulderX, topY)
+      close()
+    }
+    drawPath(path = badgePath, color = tint, style = stroke)
+
+    val cx = w * 0.60f
+    val rx = w * 0.125f
+    val ry = h * 0.155f
+    drawLine(
+      color = tint,
+      start = Offset(cx - rx, midY - ry),
+      end = Offset(cx + rx, midY + ry),
+      strokeWidth = strokePx,
+      cap = StrokeCap.Round,
+    )
+    drawLine(
+      color = tint,
+      start = Offset(cx + rx, midY - ry),
+      end = Offset(cx - rx, midY + ry),
+      strokeWidth = strokePx,
+      cap = StrokeCap.Round,
+    )
+  }
+}
+
+@Composable
+fun AppleStripChevronIcon(
+  tint: Color,
+  modifier: Modifier = Modifier.size(width = 16.dp, height = 24.dp),
+) {
+  Canvas(modifier = modifier) {
+    val w = size.width
+    val h = size.height
+    val path = Path().apply {
+      moveTo(w * 0.30f, h * 0.14f)
+      lineTo(w * 0.72f, h * 0.50f)
+      lineTo(w * 0.30f, h * 0.86f)
+    }
+    drawPath(
+      path = path,
+      color = tint,
+      style = Stroke(width = 1.65.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
+    )
+  }
+}
+
+@Composable
 fun AppleReturnIcon(
   tint: Color,
   modifier: Modifier = Modifier.size(width = 20.dp, height = 15.dp),
@@ -262,13 +356,13 @@ fun AppleReturnIcon(
   Canvas(modifier = modifier) {
     val w = size.width
     val h = size.height
-    val strokePx = 1.85.dp.toPx()
+    val strokePx = 1.35.dp.toPx()
     val tailTopY = h * 0.16f
     val shaftY = h * 0.60f
     val hookStartX = w * 0.56f
     val tailX = w * 0.88f
     val tipX = w * 0.12f
-    val r = minOf(2.2.dp.toPx(), (shaftY - tailTopY) * 0.45f)
+    val r = minOf(2.6.dp.toPx(), (shaftY - tailTopY) * 0.48f)
     val chevronW = w * 0.22f
     val chevronH = h * 0.28f
 
@@ -550,12 +644,7 @@ fun KeyPopupBubble(
         spotColor = Color.Black.copy(alpha = if (theme.isDark) 0.55f else 0.22f),
       )
       .clip(RoundedCornerShape(12.dp))
-      .background(Color(theme.popupBgColor))
-      .border(
-        width = 0.5.dp,
-        color = Color(if (theme.isDark) 0x33FFFFFF else 0x1F000000),
-        shape = RoundedCornerShape(12.dp),
-      ),
+      .background(Color(theme.popupBgColor)),
     contentAlignment = Alignment.Center,
   ) {
     Text(
@@ -598,11 +687,6 @@ fun AccentSelectorBar(
       .shadow(10.dp, RoundedCornerShape(12.dp))
       .clip(RoundedCornerShape(12.dp))
       .background(Color(theme.popupBgColor))
-      .border(
-        width = 0.75.dp,
-        color = Color(theme.keyShadowColor).copy(alpha = 0.35f),
-        shape = RoundedCornerShape(12.dp),
-      )
       .padding(horizontal = 4.dp, vertical = 4.dp),
     verticalAlignment = Alignment.CenterVertically,
   ) {
@@ -680,10 +764,10 @@ fun SuggestionStrip(
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(4.dp),
   ) {
-    // Left '>' arrow toggle: clean icon matching function keys, zero outer container or border
+    // Left '>' arrow toggle: tall slim icon matching function keys, zero outer container or border
     Box(
       modifier = Modifier
-        .width(38.dp)
+        .width(34.dp)
         .fillMaxHeight()
         .clickable(
           interactionSource = remember { MutableInteractionSource() },
@@ -693,12 +777,10 @@ fun SuggestionStrip(
         .testTag("strip_tools_toggle"),
       contentAlignment = Alignment.Center,
     ) {
-      Icon(
-        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-        contentDescription = if (isToolsExpanded) "Show suggestions" else "Show clipboard and voice tools",
+      AppleStripChevronIcon(
         tint = functionKeyIconColor,
         modifier = Modifier
-          .size(22.dp)
+          .size(width = 16.dp, height = 24.dp)
           .graphicsLayer { rotationZ = chevronRotation },
       )
     }
@@ -745,53 +827,55 @@ fun SuggestionStrip(
           )
         }
       } else {
-        // Normal Suggestions (with optional iOS Quick-Paste / Pinned Snippet Pill)
+        // Normal Suggestions (with optional borderless, icon-free Quick-Paste suggestion)
         Row(
           modifier = Modifier.fillMaxSize(),
           verticalAlignment = Alignment.CenterVertically,
         ) {
           if (activeQuickClip != null) {
             val (clipText, isPinned) = activeQuickClip
+            val keyCircleAlpha = (1f - transparency * 0.35f).coerceIn(0.62f, 1f)
+            val keyCircleColor = Color(theme.keyColor).copy(alpha = keyCircleAlpha)
             Row(
               modifier = Modifier
-                .widthIn(max = 175.dp)
-                .fillMaxHeight()
-                .clip(CircleShape)
-                .background(
-                  Color(theme.keyColor).copy(alpha = (0.94f - transparency * 0.25f).coerceIn(0.65f, 0.98f))
-                )
-                .border(
-                  width = 0.5.dp,
-                  color = Color(theme.accentColor).copy(alpha = 0.35f),
-                  shape = CircleShape,
-                )
-                .clickable { onQuickPasteClick(clipText) }
-                .padding(start = 9.dp, end = if (!isPinned) 4.dp else 10.dp)
-                .testTag("strip_quick_paste_chip"),
+                .widthIn(max = 185.dp)
+                .fillMaxHeight(),
               verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {
-              Icon(
-                imageVector = if (isPinned) Icons.Filled.PushPin else Icons.Outlined.ContentPaste,
-                contentDescription = if (isPinned) "Pinned snippet" else "Paste copied text",
-                tint = Color(theme.accentColor),
-                modifier = Modifier.size(14.dp),
-              )
-              Text(
-                text = clipText.replace('\n', ' ').trim(),
-                color = Color(theme.keyTextColor),
-                fontFamily = LocalKeyboardFontFamily.current,
-                fontWeight = FontWeight.Medium,
-                fontSize = 13.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false),
-              )
+              Row(
+                modifier = Modifier
+                  .weight(1f, fill = false)
+                  .fillMaxHeight()
+                  .clip(RoundedCornerShape(7.dp))
+                  .clickable { onQuickPasteClick(clipText) }
+                  .padding(start = 6.dp, end = 4.dp)
+                  .testTag("strip_quick_paste_chip"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+              ) {
+                if (isPinned) {
+                  Icon(
+                    imageVector = Icons.Filled.PushPin,
+                    contentDescription = "Pinned snippet",
+                    tint = Color(theme.suggestionTextColor).copy(alpha = 0.68f),
+                    modifier = Modifier.size(13.dp),
+                  )
+                }
+                Text(
+                  text = clipText.replace('\n', ' ').trim(),
+                  color = Color(theme.suggestionTextColor).copy(alpha = 0.96f),
+                  fontFamily = LocalKeyboardFontFamily.current,
+                  fontWeight = FontWeight.Medium,
+                  fontSize = 14.5.sp,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
+                )
+              }
               if (!isPinned) {
+                // Key-styled small circular X dismiss container
                 Box(
                   modifier = Modifier
-                    .size(22.dp)
-                    .clip(CircleShape)
+                    .size(26.dp)
                     .clickable(
                       interactionSource = remember { MutableInteractionSource() },
                       indication = null,
@@ -800,17 +884,39 @@ fun SuggestionStrip(
                     .testTag("strip_quick_paste_dismiss"),
                   contentAlignment = Alignment.Center,
                 ) {
-                  Icon(
-                    imageVector = Icons.Outlined.Close,
-                    contentDescription = "Dismiss paste chip",
-                    tint = Color(theme.keyTextColor).copy(alpha = 0.55f),
-                    modifier = Modifier.size(13.dp),
-                  )
+                  Box(
+                    modifier = Modifier
+                      .size(20.dp)
+                      .shadow(
+                        elevation = if (theme.showKeyShadow) 1.5.dp else 0.dp,
+                        shape = CircleShape,
+                        clip = false,
+                        ambientColor = Color(theme.keyShadowColor),
+                        spotColor = Color(theme.keyShadowColor),
+                      )
+                      .clip(CircleShape)
+                      .background(keyCircleColor),
+                    contentAlignment = Alignment.Center,
+                  ) {
+                    Icon(
+                      imageVector = Icons.Outlined.Close,
+                      contentDescription = "Dismiss copied suggestion",
+                      tint = Color(theme.keyTextColor).copy(alpha = 0.78f),
+                      modifier = Modifier.size(12.dp),
+                    )
+                  }
                 }
               }
             }
 
-            Spacer(modifier = Modifier.width(4.dp))
+            Box(
+              modifier = Modifier
+                .width(1.dp)
+                .height(16.dp)
+                .background(Color(theme.suggestionTextColor).copy(alpha = 0.15f))
+            )
+
+            Spacer(modifier = Modifier.width(2.dp))
 
             // Remaining top 2 suggestions alongside quick-paste chip
             val compactSlots = listOf(slots[1], slots[2])
@@ -1201,11 +1307,9 @@ fun NumberPadLayer(
                     transparency = transparency,
                     modifier = Modifier.fillMaxSize(),
                   ) {
-                    Icon(
-                      imageVector = Icons.AutoMirrored.Outlined.Backspace,
-                      contentDescription = "Delete",
+                    AppleDeleteIcon(
                       tint = Color(theme.specialKeyTextColor),
-                      modifier = Modifier.size(20.dp),
+                      modifier = Modifier.size(21.dp),
                     )
                   }
                 }

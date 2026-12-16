@@ -26,7 +26,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.Backspace
 import androidx.compose.material.icons.outlined.EmojiEmotions
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material3.Icon
@@ -353,10 +352,9 @@ fun AppleStyleKeyboard(
   val numRowHeight = ((if (isLandscape) 28f else 38f) * heightScale).dp
   val numPadKeyHeight = ((if (isLandscape) 34f else 48f) * heightScale).dp
 
-  // Match Emoji height closely to the QWERTY/Symbols container height so SoftInputWindow
-  // does not jump or invalidate touch insets when toggling Emoji.
+  val extraNumRowHeight = if (settings.showNumberRow) numRowHeight + rowGap else 0.dp
   val mainLayerHeight =
-    keyHeight * 4 + rowGap * 3 + 6.dp + (if (settings.showSuggestionStrip) stripHeight else 4.dp)
+    keyHeight * 4 + rowGap * 3 + 6.dp + extraNumRowHeight + (if (settings.showSuggestionStrip) stripHeight else 4.dp)
 
   val transparency = settings.keyboardTransparency
   val effectiveAlpha =
@@ -452,6 +450,7 @@ fun AppleStyleKeyboard(
           recentEmojis = settings.recentEmojis,
           charScale = charScale,
           keyGap = keyGap,
+          rowGap = rowGap,
           cancelToken = cancelToken,
           isInputActive = { controller.isInputActive },
           onEmojiClick = { emoji ->
@@ -529,7 +528,7 @@ fun AppleStyleKeyboard(
           },
         )
       } else {
-        val utilityPanelHeight = keyHeight * 4 + rowGap * 3 + 6.dp
+        val utilityPanelHeight = keyHeight * 4 + rowGap * 3 + 6.dp + extraNumRowHeight
         val showStripHere =
           settings.showSuggestionStrip ||
             uiState.layer == KeyboardLayer.CLIPBOARD ||
@@ -540,7 +539,7 @@ fun AppleStyleKeyboard(
           else null
         val pinnedQuickSnippet =
           if (settings.clipboardEnabled && settings.showQuickPasteSuggestion && !uiState.hasActiveWordPrefix) {
-            clipboardSnippets.firstOrNull { it.isPinned }?.text
+            clipboardSnippets.firstOrNull { it.isPinned && !it.isSensitive }?.text
           } else {
             null
           }
@@ -644,6 +643,9 @@ fun AppleStyleKeyboard(
                 performTapFeedback(KeyClickKind.MODIFIER)
                 onClearUnpinnedClipboard?.invoke()
               },
+              onPruneExpired = {
+                onSyncSystemClipboard?.invoke()
+              },
               onBackToAbc = {
                 performTapFeedback(KeyClickKind.MODIFIER)
                 isStripToolsExpanded = false
@@ -680,7 +682,18 @@ fun AppleStyleKeyboard(
               },
               onBackspaceTap = {
                 performTapFeedback(KeyClickKind.MODIFIER)
-                controller.onBackspaceTap(currentSettings)
+                controller.onBackspaceWordTap(currentSettings)
+              },
+              onBackspaceRepeatStart = {
+                controller.onBackspaceWordTap(currentSettings)
+                performTapFeedback(KeyClickKind.MODIFIER, playSound = true, isRepeat = true, triggerHaptic = true)
+              },
+              onBackspaceRepeatStep = {
+                controller.onBackspaceRepeatStep(deleteWholeWord = true)
+                performTapFeedback(KeyClickKind.MODIFIER, playSound = true, isRepeat = true, triggerHaptic = false)
+              },
+              onBackspaceRepeatEnd = {
+                controller.onBackspaceRepeatEnd(currentSettings)
               },
               onDoneToKeyboard = {
                 performTapFeedback(KeyClickKind.MODIFIER)
@@ -1319,11 +1332,9 @@ private fun QwertyGridOnly(
               .trackKeyBounds(KEY_BACKSPACE)
               .testTag("key_backspace"),
           ) {
-            Icon(
-              imageVector = Icons.AutoMirrored.Outlined.Backspace,
-              contentDescription = "Delete",
+            AppleDeleteIcon(
               tint = Color(theme.specialKeyTextColor),
-              modifier = Modifier.size(if (keyHeight < 38.dp) 17.dp else 20.dp),
+              modifier = Modifier.size(if (keyHeight < 38.dp) 18.dp else 21.dp),
             )
           }
         }
@@ -1655,11 +1666,9 @@ private fun SymbolsGridOnly(
               .trackSymHit(KEY_BACKSPACE)
               .testTag("key_sym_backspace"),
           ) {
-            Icon(
-              imageVector = Icons.AutoMirrored.Outlined.Backspace,
-              contentDescription = "Delete",
+            AppleDeleteIcon(
               tint = Color(theme.specialKeyTextColor),
-              modifier = Modifier.size(if (keyHeight < 38.dp) 17.dp else 20.dp),
+              modifier = Modifier.size(if (keyHeight < 38.dp) 18.dp else 21.dp),
             )
           }
         }

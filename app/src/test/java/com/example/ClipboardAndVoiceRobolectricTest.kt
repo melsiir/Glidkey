@@ -73,6 +73,11 @@ class ClipboardAndVoiceRobolectricTest {
     assertEquals(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA, first.action)
     assertEquals(OfflineSpeechRecognizerManager.GOOGLE_TTS_PACKAGE, first.`package`)
     assertTrue((first.flags and Intent.FLAG_ACTIVITY_NEW_TASK) != 0)
+    assertTrue(
+      settingsIntents.any {
+        it.dataString == OfflineSpeechRecognizerManager.GOOGLE_TTS_PLAY_STORE_URL
+      }
+    )
   }
 
   @Test
@@ -184,6 +189,86 @@ class ClipboardAndVoiceRobolectricTest {
 
     composeRule.onNodeWithTag("voice_settings_gear").performClick()
     assertTrue(gearClicked)
+  }
+
+  @Test
+  fun clipboardPanelMasksSensitivePasswords() {
+    val sample =
+      listOf(
+        ClipboardSnippet(
+          id = "pw",
+          text = "SuperSecretPassword99",
+          createdAtMs = 1L,
+          isSensitive = true,
+        )
+      )
+
+    composeRule.setContent {
+      ClipboardKeyboardPanel(
+        snippets = sample,
+        clipboardEnabled = true,
+        onToggleClipboardEnabled = {},
+        theme = KeyboardThemePresets.iosLight,
+        panelHeight = 220.dp,
+        transparency = 0f,
+        onPasteSnippet = {},
+        onTogglePin = {},
+        onDeleteSnippet = {},
+        onClearUnpinned = {},
+        onBackToAbc = {},
+      )
+    }
+
+    composeRule.onNodeWithText("SuperSecretPassword99").assertDoesNotExist()
+    composeRule.onNodeWithText(sample.first().displayText()).assertIsDisplayed()
+  }
+
+  @Test
+  fun quickPasteSuggestionDismissAndClickWorkCleanly() {
+    var dismissed = false
+    var pasted = false
+
+    composeRule.setContent {
+      SuggestionStrip(
+        suggestions = emptyList(),
+        liveSwipeWord = null,
+        theme = KeyboardThemePresets.iosLight,
+        quickPasteText = "482910",
+        onQuickPasteClick = { pasted = true },
+        onDismissQuickPaste = { dismissed = true },
+        onSuggestionClick = {},
+      )
+    }
+
+    composeRule.onNodeWithTag("strip_quick_paste_chip").assertIsDisplayed()
+    composeRule.onNodeWithTag("strip_quick_paste_dismiss").assertIsDisplayed()
+    composeRule.onNodeWithTag("strip_quick_paste_dismiss").performClick()
+    assertTrue(dismissed)
+    composeRule.onNodeWithTag("strip_quick_paste_chip").performClick()
+    assertTrue(pasted)
+  }
+
+  @Test
+  fun voiceBackspaceButtonTriggersWholeWordDeleteCallback() {
+    var backspaceTapped = false
+    composeRule.setContent {
+      VoiceDictationPanel(
+        voiceState = VoiceDictationState(),
+        language = KeyboardLanguage.ENGLISH,
+        theme = KeyboardThemePresets.iosLight,
+        panelHeight = 220.dp,
+        transparency = 0f,
+        onStartListening = {},
+        onStopListening = {},
+        onRequestMicPermission = {},
+        onOpenSpeechSettings = {},
+        onBackspaceTap = { backspaceTapped = true },
+        onDoneToKeyboard = {},
+      )
+    }
+    composeRule.onNodeWithTag("voice_backspace").assertIsDisplayed()
+    composeRule.onNodeWithTag("voice_backspace").performClick()
+    assertTrue(backspaceTapped)
   }
 
   @Test

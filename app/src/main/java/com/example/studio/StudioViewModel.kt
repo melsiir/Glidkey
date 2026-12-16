@@ -405,6 +405,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
   }
 
   fun clearUnpinnedClipboard() {
+    clipboardMonitor.onClipboardCleared(clearSystemClipboard = true)
     viewModelScope.launch { clipboardRepository.clearUnpinned() }
   }
 

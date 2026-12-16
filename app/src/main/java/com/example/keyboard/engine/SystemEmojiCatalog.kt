@@ -142,50 +142,73 @@ object SystemEmojiCatalog {
     return out
   }
 
+  private data class MutableCandidate(
+    var preferredEmoji: String,
+    val extraKeywords: LinkedHashSet<String> = LinkedHashSet(),
+    var forceCategory: EmojiCategory? = null,
+    var sortCountryName: String? = null,
+  )
+
   private fun buildCatalog(): EmojiCatalogSnapshot {
     val paint = createTestPaint()
-    val seenNormalized = HashSet<String>(4096)
-    val collected = ArrayList<EmojiEntry>(3200)
+    val candidates = LinkedHashMap<String, MutableCandidate>(4096)
 
-    fun addCandidate(rawEmoji: String, extraKeywords: String = "", forceCategory: EmojiCategory? = null) {
+    fun upsertCandidate(
+      rawEmoji: String,
+      extraKeywords: String = "",
+      forceCategory: EmojiCategory? = null,
+      sortCountryName: String? = null,
+    ) {
       if (rawEmoji.isEmpty()) return
       val normKey = rawEmoji.replace(VARIATION_SELECTOR_16.toString(), "")
-      if (!seenNormalized.add(normKey)) return
+      val existing = candidates[normKey]
+      if (existing != null) {
+        if (extraKeywords.isNotBlank()) {
+          existing.extraKeywords.add(extraKeywords)
+        }
+        if (forceCategory != null) {
+          existing.forceCategory = forceCategory
+        }
+        if (sortCountryName != null) {
+          existing.sortCountryName = sortCountryName
+        }
+        // Prefer presentation form with VS16 / keycap combiner if newly supplied and renderable
+        if (rawEmoji.length > existing.preferredEmoji.length && canRenderGlyph(paint, rawEmoji)) {
+          existing.preferredEmoji = rawEmoji
+        }
+        return
+      }
       if (!canRenderGlyph(paint, rawEmoji)) return
-
-      val category = forceCategory ?: classifyEmoji(rawEmoji, extraKeywords)
-      val searchText = buildSearchText(rawEmoji, extraKeywords, category)
-      val baseCp = Character.codePointAt(rawEmoji, 0)
-      val hasSkinTone = !rawEmoji.contains(ZWJ) && isSkinToneBase(baseCp)
-      collected.add(
-        EmojiEntry(
-          emoji = rawEmoji,
-          searchText = searchText,
-          category = category,
-          supportsSkinTone = hasSkinTone,
-        )
+      candidates[normKey] = MutableCandidate(
+        preferredEmoji = rawEmoji,
+        extraKeywords = LinkedHashSet<String>().apply {
+          if (extraKeywords.isNotBlank()) add(extraKeywords)
+        },
+        forceCategory = forceCategory,
+        sortCountryName = sortCountryName,
       )
     }
 
     // 1. Discover RGI (single + ZWJ + sequence) emojis supported by Android ICU
     val discoveredPatterns = discoverIcuEmojiStrings(paint)
     for (item in discoveredPatterns) {
-      addCandidate(item)
+      upsertCandidate(item)
     }
 
-    // 2. Discover keycap emojis dynamically (0..9, *, # + FE0F + 20E3)
+    // 2. Discover keycap emojis dynamically (0..9, *, # + FE0F + 20E3) and merge keywords
     for (ch in listOf('0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '*', '#')) {
       val keycap = "$ch$VARIATION_SELECTOR_16$KEYCAP_COMBINING"
       val label =
         when (ch) {
           '*' -> "keycap asterisk star"
           '#' -> "keycap number sign hash pound"
-          else -> "keycap digit $ch"
+          else -> "keycap digit number $ch"
         }
-      addCandidate(keycap, extraKeywords = label, forceCategory = EmojiCategory.SYMBOLS)
+      upsertCandidate(keycap, extraKeywords = label, forceCategory = EmojiCategory.SYMBOLS)
     }
 
-    // 3. Discover all ISO country flags dynamically from java.util.Locale
+    // 3. Discover all ISO country flags dynamically from java.util.Locale and merge country names
+    // even when UnicodeSet("[:RGI_Emoji:]") already discovered the flag codepoints.
     val isoCountries = Locale.getISOCountries()
     val defaultLocale = Locale.getDefault()
     for (iso in isoCountries) {
@@ -200,25 +223,147 @@ object SystemEmojiCatalog {
       val locale = Locale("", iso)
       val enName = locale.getDisplayCountry(Locale.ENGLISH)
       val localName = locale.getDisplayCountry(defaultLocale)
-      addCandidate(
+      upsertCandidate(
         rawEmoji = flag,
-        extraKeywords = "flag $enName $localName $iso",
+        extraKeywords = "flag country $enName $localName $iso",
         forceCategory = EmojiCategory.FLAGS,
+        sortCountryName = enName,
       )
     }
 
-    // Group and sort cleanly within each category so Smileys appear in intuitive Unicode order
+    // Build finalized entries
+    val builtEntries = ArrayList<EmojiEntry>(candidates.size)
+    val sortMetadata = HashMap<String, String?>(candidates.size)
+    for (candidate in candidates.values) {
+      val rawEmoji = candidate.preferredEmoji
+      val mergedExtra = candidate.extraKeywords.joinToString(" ")
+      val category = candidate.forceCategory ?: classifyEmoji(rawEmoji, mergedExtra)
+      val searchText = buildSearchText(rawEmoji, mergedExtra, category)
+      val baseCp = Character.codePointAt(rawEmoji, 0)
+      val hasSkinTone = !rawEmoji.contains(ZWJ) && isSkinToneBase(baseCp)
+      builtEntries.add(
+        EmojiEntry(
+          emoji = rawEmoji,
+          searchText = searchText,
+          category = category,
+          supportsSkinTone = hasSkinTone,
+        )
+      )
+      sortMetadata[rawEmoji] = candidate.sortCountryName
+    }
+
+    // Group and sort each category into canonical iOS/Gboard order
     val byCategory = HashMap<EmojiCategory, List<EmojiEntry>>()
     for (cat in EmojiCategory.entries) {
       if (cat == EmojiCategory.RECENT) continue
-      byCategory[cat] = collected.filter { it.category == cat }
+      val catEntries = builtEntries.filter { it.category == cat }
+      byCategory[cat] = sortCategoryEntries(cat, catEntries, sortMetadata)
     }
+
+    val orderedAll =
+      listOf(
+        EmojiCategory.SMILEYS,
+        EmojiCategory.PEOPLE,
+        EmojiCategory.NATURE,
+        EmojiCategory.FOOD,
+        EmojiCategory.ACTIVITY,
+        EmojiCategory.TRAVEL,
+        EmojiCategory.OBJECTS,
+        EmojiCategory.SYMBOLS,
+        EmojiCategory.FLAGS,
+      ).flatMap { byCategory[it].orEmpty() }
 
     return EmojiCatalogSnapshot(
       isLoaded = true,
-      allEntries = collected,
+      allEntries = orderedAll,
       byCategory = byCategory,
     )
+  }
+
+  private fun sortCategoryEntries(
+    category: EmojiCategory,
+    entries: List<EmojiEntry>,
+    countryNames: Map<String, String?>,
+  ): List<EmojiEntry> {
+    if (category == EmojiCategory.FLAGS) {
+      return entries.sortedWith(
+        compareBy<EmojiEntry>(
+          { if (Character.codePointAt(it.emoji, 0) in 0x1F1E6..0x1F1FF) 1 else 0 },
+          { countryNames[it.emoji]?.lowercase(Locale.ROOT) ?: it.emoji },
+        )
+      )
+    }
+    return entries.sortedWith(
+      compareBy<EmojiEntry>(
+        { categorySubgroupRank(category, it) },
+        {
+          val cp = Character.codePointAt(it.emoji, 0)
+          // Keep BMP symbols/faces after primary 0x1Fxxx emoji block unless boosted by subgroup rank
+          if (cp < 0x1F000) 1 else 0
+        },
+        { Character.codePointAt(it.emoji, 0) },
+        { it.emoji.length },
+        { it.emoji },
+      )
+    )
+  }
+
+  private fun categorySubgroupRank(category: EmojiCategory, entry: EmojiEntry): Int {
+    val emoji = entry.emoji
+    val cp = Character.codePointAt(emoji, 0)
+    val text = entry.searchText
+    return when (category) {
+      EmojiCategory.SMILEYS -> {
+        when {
+          // Tier 0: Joyful / Smiling / Grinning yellow faces first (😀 😃 😄 😁 😆 😅 😂 🤣 ...)
+          cp in 0x1F600..0x1F60F || cp == 0x1F970 || cp == 0x1F929 ||
+            cp in 0x1F617..0x1F61A || cp == 0x1F642 || cp == 0x1F643 ||
+            cp == 0x1FAE0 || cp == 0x1F923 -> 0
+          // Tier 1: Remaining yellow expressive faces (playful, neutral, sleepy, worried, angry)
+          (cp in 0x1F610..0x1F637 || cp in 0x1F641..0x1F644 ||
+            cp in 0x1F910..0x1F915 || cp in 0x1F917..0x1F928 || cp in 0x1F92A..0x1F92F ||
+            cp in 0x1F971..0x1F97A || cp in 0x1FAE1..0x1FAE9 || cp == 0x263A || cp == 0x2639) &&
+            !text.contains("cat") && !text.contains("monkey") -> 1
+          // Tier 2: Cat faces & Monkey faces
+          cp in 0x1F638..0x1F640 || cp in 0x1F648..0x1F64A -> 2
+          // Tier 3: Playful characters (poop, clown, ogre, goblin, ghost, alien, robot, skulls)
+          cp in 0x1F479..0x1F480 || cp == 0x1F4A9 || cp == 0x1F916 ||
+            cp == 0x1F921 || cp == 0x2620 -> 3
+          // Tier 4: Kiss mark, love letters & hearts
+          else -> 4
+        }
+      }
+      EmojiCategory.PEOPLE -> {
+        when {
+          // Hand gestures first (👋 🤝 👍 👎 👏 🙏)
+          cp in 0x1F44A..0x1F450 || cp in 0x1F590..0x1F596 ||
+            cp in 0x1F918..0x1F91F || cp in 0x1FAF0..0x1FAF8 ||
+            cp in 0x270A..0x270D || cp == 0x261D -> 0
+          // People & gestures
+          cp in 0x1F466..0x1F487 || cp in 0x1F645..0x1F64F ||
+            cp in 0x1F930..0x1F93E || cp in 0x1F9D1..0x1F9DD -> 1
+          // Body parts
+          else -> 2
+        }
+      }
+      EmojiCategory.NATURE -> {
+        when {
+          // Animals before plants and weather
+          cp in 0x1F400..0x1F43F || cp in 0x1F980..0x1F9AE -> 0
+          cp in 0x1F330..0x1F343 || cp in 0x1FAB0..0x1FABF -> 1
+          else -> 2
+        }
+      }
+      EmojiCategory.SYMBOLS -> {
+        when {
+          // Keycaps grouped together cleanly, checkmarks/warning symbols next, math/arrows/misc
+          emoji.contains(KEYCAP_COMBINING) -> 2
+          cp in 0x2700..0x27BF || cp in 0x26A0..0x26FF -> 0
+          else -> 1
+        }
+      }
+      else -> 0
+    }
   }
 
   private fun discoverIcuEmojiStrings(paint: Paint?): List<String> {
@@ -360,7 +505,7 @@ object SystemEmojiCatalog {
     val parts = LinkedHashSet<String>()
     parts.add(category.label.lowercase(Locale.ROOT))
     if (extraKeywords.isNotBlank()) {
-      parts.add(extraKeywords.lowercase(Locale.ROOT))
+      parts.add(normalizeKeywordText(extraKeywords))
     }
 
     var i = 0
@@ -372,20 +517,38 @@ object SystemEmojiCatalog {
       val jvmName = runCatching { Character.getName(cp) }.getOrNull()
       val name = icuName ?: jvmName
       if (!name.isNullOrBlank()) {
-        parts.add(name.lowercase(Locale.ROOT).replace('-', ' ').replace('_', ' '))
+        val clean = normalizeKeywordText(name)
+        parts.add(clean)
+        // Add helpful everyday synonyms matching common search terms
+        if (clean.contains("grinning") || clean.contains("smiling")) parts.add("happy smile laugh")
+        if (clean.contains("tears of joy") || clean.contains("rolling on the floor")) parts.add("lol funny laugh crying")
+        if (clean.contains("crying") || clean.contains("sobbing")) parts.add("sad cry")
+        if (clean.contains("heart") && !clean.contains("suit")) parts.add("love")
+        if (clean.contains("thumbs up")) parts.add("like yes good ok")
+        if (clean.contains("pile of poo")) parts.add("poop")
+        if (clean.contains("sunglasses")) parts.add("cool")
       }
       val alias = runCatching { UCharacter.getNameAlias(cp) }.getOrNull()
       if (!alias.isNullOrBlank()) {
-        parts.add(alias.lowercase(Locale.ROOT).replace('-', ' ').replace('_', ' '))
+        parts.add(normalizeKeywordText(alias))
       }
     }
     return parts.joinToString(" ")
   }
 
+  private fun normalizeKeywordText(raw: String): String {
+    return raw.lowercase(Locale.ROOT)
+      .replace('-', ' ')
+      .replace('_', ' ')
+      .replace('.', ' ')
+      .replace('\'', ' ')
+      .replace('’', ' ')
+  }
+
   private fun classifyEmoji(emoji: String, extraKeywords: String): EmojiCategory {
     val firstCp = Character.codePointAt(emoji, 0)
     if (firstCp in 0x1F1E6..0x1F1FF || emoji.startsWith("🏳") || emoji.startsWith("🏴") ||
-      firstCp == 0x1F3C1 || firstCp == 0x1F6A9
+      firstCp == 0x1F3C1 || firstCp == 0x1F6A9 || firstCp == 0x1F38C
     ) {
       return EmojiCategory.FLAGS
     }
@@ -396,18 +559,28 @@ object SystemEmojiCatalog {
         ?: extraKeywords).lowercase(Locale.ROOT)
 
     if (firstCp in 0x1F600..0x1F644 || firstCp in 0x1F910..0x1F92F ||
-      firstCp in 0x1F970..0x1F97A || firstCp in 0x1FAE0..0x1FAE8 ||
+      firstCp in 0x1F970..0x1F97A || firstCp in 0x1FAE0..0x1FAE9 ||
+      firstCp in 0x1F648..0x1F64A || firstCp in 0x1F493..0x1F49F ||
+      firstCp in 0x1FA75..0x1FA77 || firstCp == 0x2764 || firstCp == 0x2763 ||
+      firstCp == 0x1F90D || firstCp == 0x1F90E || firstCp == 0x1F9E1 ||
+      firstCp == 0x1F5A4 || firstCp == 0x1F48B || firstCp == 0x1F48C ||
+      firstCp == 0x263A || firstCp == 0x2639 || firstCp == 0x2620 ||
+      firstCp == 0x1F4A9 || firstCp in 0x1F479..0x1F480 ||
       name.contains("face") || name.contains("smile") || name.contains("grin") ||
       name.contains("kiss") || name.contains("skull") || name.contains("ghost") ||
       name.contains("alien") || name.contains("robot") || name.contains("pile of poo")
     ) {
-      if (!name.contains("clock") && !name.contains("watch")) {
+      if (!name.contains("clock") && !name.contains("watch") && !name.contains("suit") &&
+        !name.contains("anatomical") && !name.contains("sun with face") &&
+        !name.contains("moon") && !name.contains("wind face")
+      ) {
         return EmojiCategory.SMILEYS
       }
     }
 
     if (isSkinToneBase(firstCp) || firstCp in 0x1F645..0x1F64F ||
       firstCp in 0x1F440..0x1F4AA || firstCp in 0x1F930..0x1F93E ||
+      firstCp in 0x1FAF0..0x1FAF8 ||
       name.contains("hand") || name.contains("finger") || name.contains("person") ||
       name.contains("man") || name.contains("woman") || name.contains("family") ||
       name.contains("baby") || name.contains("eye") || name.contains("brain") ||
@@ -417,13 +590,13 @@ object SystemEmojiCatalog {
     }
 
     if (firstCp in 0x1F400..0x1F43F || firstCp in 0x1F330..0x1F343 ||
-      firstCp in 0x1F980..0x1F9AF ||
+      firstCp in 0x1F980..0x1F9AF || firstCp in 0x1FAB0..0x1FABF ||
       name.contains("dog") || name.contains("cat") || name.contains("bird") ||
       name.contains("animal") || name.contains("fish") || name.contains("bug") ||
       name.contains("flower") || name.contains("tree") || name.contains("plant") ||
       name.contains("leaf") || name.contains("sun") || name.contains("moon") ||
       name.contains("cloud") || name.contains("rain") || name.contains("snow") ||
-      name.contains("star") && firstCp > 0x1F300 || name.contains("fire") ||
+      (name.contains("star") && firstCp > 0x1F300) || name.contains("fire") ||
       name.contains("earth") || name.contains("volcano") || name.contains("wave")
     ) {
       return EmojiCategory.NATURE

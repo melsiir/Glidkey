@@ -464,6 +464,19 @@ class GestureDecoderAndControllerTest {
 
     val saMatches = com.example.keyboard.engine.SystemEmojiCatalog.search("saudi", catalog)
     assertTrue("Expected Saudi flag in search results", saMatches.any { it.emoji == "🇸🇦" })
+
+    val suMatches = com.example.keyboard.engine.SystemEmojiCatalog.search("su", catalog)
+    assertTrue("Expected Sudan flag in 'su' search results, got ${suMatches.take(10).map { it.emoji }}", suMatches.any { it.emoji == "🇸🇩" })
+
+    val smileys = catalog.byCategory[com.example.keyboard.engine.EmojiCategory.SMILEYS].orEmpty()
+    val grinningIdx = smileys.indexOfFirst { it.emoji == "😀" }
+    val heartIdx = smileys.indexOfFirst { it.emoji == "❤️" || it.emoji == "❤" }
+    if (grinningIdx >= 0 && heartIdx >= 0) {
+      assertTrue(
+        "Expected smiling faces before hearts in Smileys category (😀=$grinningIdx, ❤️=$heartIdx)",
+        grinningIdx < heartIdx,
+      )
+    }
   }
 
   @Test
@@ -487,6 +500,65 @@ class GestureDecoderAndControllerTest {
     val cleared = com.example.keyboard.data.ClipboardHistoryLogic.clearUnpinned(step4)
     assertEquals(1, cleared.size)
     assertEquals("email@example.com", cleared.single().text)
+  }
+
+  @Test
+  fun clipboardLogicExpiresUnpinnedAfter5MinutesAndMasksSensitivePasswords() {
+    val startMs = 1_000_000L
+    val list1 =
+      com.example.keyboard.data.ClipboardHistoryLogic.recordText(
+        current = emptyList(),
+        text = "MySecretPass123",
+        nowMs = startMs,
+        pinByDefault = true, // sensitive items must not be pinned
+        isSensitive = true,
+      )
+    val sensitiveEntry = list1.single()
+    assertTrue(sensitiveEntry.isSensitive)
+    assertFalse(sensitiveEntry.isPinned)
+    assertTrue(sensitiveEntry.displayText().all { it == '•' })
+    assertFalse(sensitiveEntry.displayText().contains("MySecretPass123"))
+
+    val list2 =
+      com.example.keyboard.data.ClipboardHistoryLogic.recordText(
+        current = list1,
+        text = "Permanent Address",
+        nowMs = startMs + 1000L,
+        pinByDefault = true,
+      )
+
+    // Before 5 minutes, both exist
+    val beforeExpiry =
+      com.example.keyboard.data.ClipboardHistoryLogic.pruneExpired(
+        items = list2,
+        nowMs = startMs + com.example.keyboard.data.ClipboardHistoryLogic.UNPINNED_TTL_MS - 1000L,
+      )
+    assertEquals(2, beforeExpiry.size)
+
+    // After 5 minutes, unpinned sensitive item expires while pinned item stays
+    val afterExpiry =
+      com.example.keyboard.data.ClipboardHistoryLogic.pruneExpired(
+        items = list2,
+        nowMs = startMs + com.example.keyboard.data.ClipboardHistoryLogic.UNPINNED_TTL_MS + 1L,
+      )
+    assertEquals(1, afterExpiry.size)
+    assertEquals("Permanent Address", afterExpiry.single().text)
+  }
+
+  @Test
+  fun backspaceWordTapDeletesWholeWordsCleanlyForVoiceDictation() {
+    val dict = loadDictionary("english_words.txt")
+    val target = SandboxInputTarget()
+    target.commitText("hello world voice")
+    val controller = GlideKeyController(dict, target)
+    val settings = KeyboardSettings()
+
+    controller.onBackspaceWordTap(settings)
+    assertEquals("hello world ", target.state.value.text)
+    controller.onBackspaceWordTap(settings)
+    assertEquals("hello ", target.state.value.text)
+    controller.onBackspaceWordTap(settings)
+    assertEquals("", target.state.value.text)
   }
 
   @Test

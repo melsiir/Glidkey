@@ -819,10 +819,8 @@ private fun ThemePresetCard(
     modifier = modifier
       .clip(RoundedCornerShape(18.dp))
       .border(
-        width = if (selected) 2.dp else 0.5.dp,
-        color =
-          if (selected) MaterialTheme.colorScheme.primary
-          else MaterialTheme.colorScheme.outline.copy(alpha = if (isStudioDark) 0.55f else 0.35f),
+        width = if (selected) 1.dp else 0.5.dp,
+        color = MaterialTheme.colorScheme.outline.copy(alpha = if (isStudioDark) 0.55f else 0.35f),
         shape = RoundedCornerShape(18.dp),
       )
       .clickable(onClick = onClick)
@@ -915,10 +913,8 @@ private fun MaterialYouThemeCard(
       .fillMaxWidth()
       .clip(RoundedCornerShape(20.dp))
       .border(
-        width = if (selected) 2.dp else 0.5.dp,
-        color =
-          if (selected) MaterialTheme.colorScheme.primary
-          else MaterialTheme.colorScheme.outline.copy(alpha = if (isStudioDark) 0.55f else 0.35f),
+        width = if (selected) 1.dp else 0.5.dp,
+        color = MaterialTheme.colorScheme.outline.copy(alpha = if (isStudioDark) 0.55f else 0.35f),
         shape = RoundedCornerShape(20.dp),
       )
       .clickable(onClick = onClick)
@@ -1008,18 +1004,7 @@ private fun CustomThemeBuilderCard(
 ) {
   val isCustomActive = settings.selectedThemeId == KeyboardThemePresets.CUSTOM_ID
 
-  IosGroupedCard(
-    modifier =
-      if (isCustomActive) {
-        Modifier.border(
-          width = 1.5.dp,
-          color = MaterialTheme.colorScheme.primary,
-          shape = RoundedCornerShape(20.dp),
-        )
-      } else {
-        Modifier
-      }
-  ) {
+  IosGroupedCard {
     Row(
       modifier = Modifier
         .fillMaxWidth()
@@ -1161,10 +1146,8 @@ private fun SwatchPickerRow(
             .clip(CircleShape)
             .background(Color(colorHex))
             .border(
-              width = if (isSelected) 2.5.dp else 1.dp,
-              color =
-                if (isSelected) MaterialTheme.colorScheme.primary
-                else MaterialTheme.colorScheme.outline.copy(alpha = 0.5f),
+              width = 1.dp,
+              color = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f),
               shape = CircleShape,
             )
             .clickable { onPick(colorHex) },

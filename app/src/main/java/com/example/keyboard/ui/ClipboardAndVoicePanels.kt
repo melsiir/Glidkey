@@ -13,6 +13,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,13 +35,13 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.Backspace
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.ContentPasteOff
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Keyboard
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.rounded.Mic
@@ -47,8 +49,13 @@ import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -56,6 +63,8 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -71,6 +80,10 @@ import com.example.keyboard.engine.VoiceRecognitionStatus
 import com.example.keyboard.theme.KeyboardThemeSpec
 import com.example.ui.theme.AppleEmerald
 
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+
 @Composable
 fun ClipboardKeyboardPanel(
   snippets: List<ClipboardSnippet>,
@@ -83,14 +96,23 @@ fun ClipboardKeyboardPanel(
   onTogglePin: (String) -> Unit,
   onDeleteSnippet: (String) -> Unit,
   onClearUnpinned: () -> Unit,
+  onPruneExpired: () -> Unit = {},
   onBackToAbc: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
+  LaunchedEffect(clipboardEnabled) {
+    if (clipboardEnabled) {
+      while (isActive) {
+        onPruneExpired()
+        delay(15_000L)
+      }
+    }
+  }
+
   val pinned = snippets.filter { it.isPinned }
   val recent = snippets.filterNot { it.isPinned }
   val hasUnpinned = recent.isNotEmpty()
   val cardAlpha = (0.94f - transparency * 0.25f).coerceIn(0.65f, 0.98f)
-  val borderColor = Color(theme.keyTextColor).copy(alpha = if (theme.isDark) 0.14f else 0.08f)
   val fnColor = Color(theme.specialKeyTextColor)
 
   Column(
@@ -188,7 +210,6 @@ fun ClipboardKeyboardPanel(
           .fillMaxWidth()
           .clip(RoundedCornerShape(16.dp))
           .background(Color(theme.keyColor).copy(alpha = cardAlpha * 0.72f))
-          .border(0.5.dp, borderColor, RoundedCornerShape(16.dp))
           .testTag("clipboard_disabled_state"),
         contentAlignment = Alignment.Center,
       ) {
@@ -225,8 +246,7 @@ fun ClipboardKeyboardPanel(
           .weight(1f)
           .fillMaxWidth()
           .clip(RoundedCornerShape(16.dp))
-          .background(Color(theme.keyColor).copy(alpha = cardAlpha * 0.72f))
-          .border(0.5.dp, borderColor, RoundedCornerShape(16.dp)),
+          .background(Color(theme.keyColor).copy(alpha = cardAlpha * 0.72f)),
         contentAlignment = Alignment.Center,
       ) {
         Column(
@@ -282,7 +302,6 @@ fun ClipboardKeyboardPanel(
               snippet = item,
               theme = theme,
               cardAlpha = cardAlpha,
-              borderColor = borderColor,
               onPaste = { onPasteSnippet(item.text) },
               onTogglePin = { onTogglePin(item.id) },
               onDelete = { onDeleteSnippet(item.id) },
@@ -293,7 +312,7 @@ fun ClipboardKeyboardPanel(
         if (recent.isNotEmpty()) {
           item(key = "header_recent") {
             Text(
-              text = "RECENT COPIES",
+              text = "TEMPORARY · 5 MIN",
               fontFamily = LocalKeyboardFontFamily.current,
               fontSize = 10.5.sp,
               fontWeight = FontWeight.SemiBold,
@@ -312,7 +331,6 @@ fun ClipboardKeyboardPanel(
               snippet = item,
               theme = theme,
               cardAlpha = cardAlpha,
-              borderColor = borderColor,
               onPaste = { onPasteSnippet(item.text) },
               onTogglePin = { onTogglePin(item.id) },
               onDelete = { onDeleteSnippet(item.id) },
@@ -375,7 +393,6 @@ private fun ClipboardSnippetCard(
   snippet: ClipboardSnippet,
   theme: KeyboardThemeSpec,
   cardAlpha: Float,
-  borderColor: Color,
   onPaste: () -> Unit,
   onTogglePin: () -> Unit,
   onDelete: () -> Unit,
@@ -385,21 +402,23 @@ private fun ClipboardSnippetCard(
       .fillMaxWidth()
       .clip(RoundedCornerShape(13.dp))
       .background(Color(theme.keyColor).copy(alpha = cardAlpha))
-      .border(
-        width = if (snippet.isPinned) 0.75.dp else 0.5.dp,
-        color =
-          if (snippet.isPinned) Color(theme.accentColor).copy(alpha = 0.36f)
-          else borderColor,
-        shape = RoundedCornerShape(13.dp),
-      )
       .clickable(onClick = onPaste)
       .padding(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 8.dp)
       .testTag("clipboard_item_${snippet.id}"),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(8.dp),
   ) {
+    if (snippet.isSensitive) {
+      Icon(
+        imageVector = Icons.Outlined.Lock,
+        contentDescription = "Protected password entry",
+        tint = Color(theme.keyTextColor).copy(alpha = 0.56f),
+        modifier = Modifier.size(15.dp),
+      )
+    }
+
     Text(
-      text = snippet.text.trim(),
+      text = snippet.displayText(),
       fontFamily = LocalKeyboardFontFamily.current,
       fontSize = 13.5.sp,
       lineHeight = 17.5.sp,
@@ -409,26 +428,28 @@ private fun ClipboardSnippetCard(
       modifier = Modifier.weight(1f),
     )
 
-    Box(
-      modifier = Modifier
-        .size(34.dp)
-        .clip(CircleShape)
-        .background(
-          if (snippet.isPinned) Color(theme.accentColor).copy(alpha = 0.14f)
-          else Color.Transparent
+    if (!snippet.isSensitive) {
+      Box(
+        modifier = Modifier
+          .size(34.dp)
+          .clip(CircleShape)
+          .background(
+            if (snippet.isPinned) Color(theme.accentColor).copy(alpha = 0.14f)
+            else Color.Transparent
+          )
+          .clickable(onClick = onTogglePin)
+          .testTag("clipboard_pin_${snippet.id}"),
+        contentAlignment = Alignment.Center,
+      ) {
+        Icon(
+          imageVector = if (snippet.isPinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
+          contentDescription = if (snippet.isPinned) "Unpin snippet" else "Pin snippet",
+          tint =
+            if (snippet.isPinned) Color(theme.accentColor)
+            else Color(theme.keyTextColor).copy(alpha = 0.52f),
+          modifier = Modifier.size(16.dp),
         )
-        .clickable(onClick = onTogglePin)
-        .testTag("clipboard_pin_${snippet.id}"),
-      contentAlignment = Alignment.Center,
-    ) {
-      Icon(
-        imageVector = if (snippet.isPinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
-        contentDescription = if (snippet.isPinned) "Unpin snippet" else "Pin snippet",
-        tint =
-          if (snippet.isPinned) Color(theme.accentColor)
-          else Color(theme.keyTextColor).copy(alpha = 0.52f),
-        modifier = Modifier.size(16.dp),
-      )
+      }
     }
 
     Box(
@@ -461,6 +482,9 @@ fun VoiceDictationPanel(
   onRequestMicPermission: () -> Unit,
   onOpenSpeechSettings: () -> Unit,
   onBackspaceTap: () -> Unit,
+  onBackspaceRepeatStart: () -> Unit = {},
+  onBackspaceRepeatStep: () -> Unit = { onBackspaceTap() },
+  onBackspaceRepeatEnd: () -> Unit = {},
   onDoneToKeyboard: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
@@ -565,22 +589,54 @@ fun VoiceDictationPanel(
           )
         }
 
+        val voiceScope = rememberCoroutineScope()
+        val currentTap by rememberUpdatedState(onBackspaceTap)
+        val currentStart by rememberUpdatedState(onBackspaceRepeatStart)
+        val currentStep by rememberUpdatedState(onBackspaceRepeatStep)
+        val currentEnd by rememberUpdatedState(onBackspaceRepeatEnd)
         Box(
           modifier = Modifier
             .size(width = 36.dp, height = 36.dp)
-            .clickable(
-              interactionSource = remember { MutableInteractionSource() },
-              indication = null,
-              onClick = onBackspaceTap,
-            )
+            .pointerInput(Unit) {
+              awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                down.consume()
+                var repeated = false
+                val job =
+                  voiceScope.launch {
+                    delay(320L)
+                    repeated = true
+                    currentStart()
+                    while (isActive) {
+                      currentStep()
+                      delay(110L)
+                    }
+                  }
+                try {
+                  while (true) {
+                    val ev = awaitPointerEvent(PointerEventPass.Main)
+                    val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                    if (!ch.pressed) {
+                      ch.consume()
+                      break
+                    }
+                  }
+                } finally {
+                  job.cancel()
+                  if (repeated) {
+                    currentEnd()
+                  } else {
+                    currentTap()
+                  }
+                }
+              }
+            }
             .testTag("voice_backspace"),
           contentAlignment = Alignment.Center,
         ) {
-          Icon(
-            imageVector = Icons.AutoMirrored.Outlined.Backspace,
-            contentDescription = "Delete",
+          AppleDeleteIcon(
             tint = fnColor,
-            modifier = Modifier.size(19.dp),
+            modifier = Modifier.size(20.dp),
           )
         }
       }

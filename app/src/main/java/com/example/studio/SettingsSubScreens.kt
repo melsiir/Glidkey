@@ -781,9 +781,6 @@ private fun IosFontPillChip(
   val bgColor =
     if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
     else MaterialTheme.colorScheme.surfaceVariant
-  val borderColor =
-    if (selected) MaterialTheme.colorScheme.primary
-    else MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
   val textColor =
     if (selected) MaterialTheme.colorScheme.primary
     else MaterialTheme.colorScheme.onSurface
@@ -793,7 +790,6 @@ private fun IosFontPillChip(
       .defaultMinSize(minHeight = 48.dp)
       .clip(RoundedCornerShape(12.dp))
       .background(bgColor)
-      .border(width = if (selected) 1.5.dp else 0.75.dp, color = borderColor, shape = RoundedCornerShape(12.dp))
       .clickable(onClick = onClick)
       .padding(horizontal = 14.dp, vertical = 10.dp)
       .testTag(testTag),
@@ -931,31 +927,38 @@ fun ClipboardVoiceSubScreen(
               ) {
                 Column(modifier = Modifier.weight(1f)) {
                   Text(
-                    text = item.text.trim(),
+                    text = item.displayText(),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                   )
                   Text(
-                    text = if (item.isPinned) "Pinned" else "Recent copy",
+                    text =
+                      when {
+                        item.isSensitive -> "Password (temporary · 5 min)"
+                        item.isPinned -> "Pinned"
+                        else -> "Temporary (clears in 5 min)"
+                      },
                     style = MaterialTheme.typography.labelMedium,
                     color =
                       if (item.isPinned) MaterialTheme.colorScheme.primary
                       else MaterialTheme.colorScheme.onSurfaceVariant,
                   )
                 }
-                IconButton(
-                  onClick = { viewModel.togglePinSnippet(item.id) },
-                  modifier = Modifier.testTag("settings_pin_snippet_${item.id}"),
-                ) {
-                  Icon(
-                    imageVector = if (item.isPinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
-                    contentDescription = if (item.isPinned) "Unpin snippet" else "Pin snippet",
-                    tint =
-                      if (item.isPinned) MaterialTheme.colorScheme.primary
-                      else MaterialTheme.colorScheme.onSurfaceVariant,
-                  )
+                if (!item.isSensitive) {
+                  IconButton(
+                    onClick = { viewModel.togglePinSnippet(item.id) },
+                    modifier = Modifier.testTag("settings_pin_snippet_${item.id}"),
+                  ) {
+                    Icon(
+                      imageVector = if (item.isPinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
+                      contentDescription = if (item.isPinned) "Unpin snippet" else "Pin snippet",
+                      tint =
+                        if (item.isPinned) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                  }
                 }
                 IconButton(
                   onClick = { viewModel.deleteClipboardSnippet(item.id) },

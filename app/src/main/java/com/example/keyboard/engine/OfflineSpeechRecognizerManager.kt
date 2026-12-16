@@ -355,9 +355,11 @@ class OfflineSpeechRecognizerManager(
     }
 
     const val GOOGLE_TTS_PACKAGE = "com.google.android.tts"
+    const val GOOGLE_TTS_PLAY_STORE_URL =
+      "https://play.google.com/store/apps/details?id=com.google.android.tts"
 
     fun buildSpeechSettingsIntents(context: Context): List<Intent> {
-      val intents = ArrayList<Intent>(5)
+      val intents = ArrayList<Intent>(7)
       intents.add(
         Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA).apply {
           setPackage(GOOGLE_TTS_PACKAGE)
@@ -377,6 +379,16 @@ class OfflineSpeechRecognizerManager(
       )
       intents.add(
         Intent(Settings.ACTION_VOICE_INPUT_SETTINGS).apply {
+          addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+      )
+      intents.add(
+        Intent(Intent.ACTION_VIEW, android.net.Uri.parse("market://details?id=$GOOGLE_TTS_PACKAGE")).apply {
+          addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+      )
+      intents.add(
+        Intent(Intent.ACTION_VIEW, android.net.Uri.parse(GOOGLE_TTS_PLAY_STORE_URL)).apply {
           addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
       )
