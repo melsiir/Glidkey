@@ -123,6 +123,8 @@ data class KeyboardSettings(
   val recentEmojis: List<String> = emptyList(),
   val clipboardEnabled: Boolean = true,
   val showQuickPasteSuggestion: Boolean = true,
+  val showVoiceTypingKey: Boolean = true,
+  val preferredVoiceImeId: String? = null,
 ) {
   fun resolveEffectiveDark(systemDark: Boolean): Boolean {
     return when (appearanceMode) {

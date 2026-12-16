@@ -26,6 +26,7 @@ import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.Gesture
 import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.TextFields
 import androidx.compose.material.icons.outlined.Tune
@@ -43,6 +44,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.keyboard.engine.KeyboardLanguage
+import com.example.keyboard.engine.VoiceImeAvailability
+import com.example.keyboard.engine.VoiceTypingStatus
 import com.example.keyboard.theme.KeyboardFontOption
 import com.example.keyboard.theme.KeyboardSettings
 import com.example.keyboard.theme.rememberResolvedKeyboardTheme
@@ -60,6 +63,7 @@ enum class SettingsDestination {
   LANGUAGES,
   KEY_SWITCHING,
   TYPING_GESTURES,
+  VOICE_TYPING,
   CLIPBOARD,
   SOUND_FEEDBACK,
   LAYOUT_ERGONOMICS,
@@ -75,6 +79,7 @@ fun SettingsScreen(
 ) {
   val settings by viewModel.settings.collectAsState()
   val imeStatus by viewModel.imeStatus.collectAsState()
+  val voiceTypingStatus by viewModel.voiceTypingStatus.collectAsState()
   val clipboardSnippets by viewModel.clipboardSnippets.collectAsState()
   var destination by rememberSaveable { mutableStateOf(SettingsDestination.ROOT) }
 
@@ -108,6 +113,7 @@ fun SettingsScreen(
         SettingsRootHub(
           settings = settings,
           imeStatus = imeStatus,
+          voiceTypingStatus = voiceTypingStatus,
           pinnedSnippetCount = clipboardSnippets.count { it.isPinned },
           onNavigate = { destination = it },
           onOpenAppearance = onOpenAppearance,
@@ -118,6 +124,13 @@ fun SettingsScreen(
         KeySwitchingSubScreen(settings = settings, viewModel = viewModel, onBack = goBack)
       SettingsDestination.TYPING_GESTURES ->
         TypingGesturesSubScreen(settings = settings, viewModel = viewModel, onBack = goBack)
+      SettingsDestination.VOICE_TYPING ->
+        VoiceTypingSubScreen(
+          settings = settings,
+          voiceStatus = voiceTypingStatus,
+          viewModel = viewModel,
+          onBack = goBack,
+        )
       SettingsDestination.CLIPBOARD ->
         ClipboardSubScreen(settings = settings, viewModel = viewModel, onBack = goBack)
       SettingsDestination.SOUND_FEEDBACK ->
@@ -134,6 +147,7 @@ fun SettingsScreen(
 private fun SettingsRootHub(
   settings: KeyboardSettings,
   imeStatus: ImeStatus,
+  voiceTypingStatus: VoiceTypingStatus,
   pinnedSnippetCount: Int,
   onNavigate: (SettingsDestination) -> Unit,
   onOpenAppearance: () -> Unit,
@@ -242,6 +256,22 @@ private fun SettingsRootHub(
               valueSummary = if (settings.gestureTypingEnabled) "Swipe On" else "Tap Only",
               onClick = { onNavigate(SettingsDestination.TYPING_GESTURES) },
               modifier = Modifier.testTag("settings_nav_typing_gestures"),
+            )
+            IosInsetDivider(insetStartDp = 58)
+            IosSettingsNavRow(
+              icon = Icons.Outlined.Mic,
+              iconBg = AppleTeal,
+              title = "Google Voice Typing",
+              subtitle = "Voice keyboard handoff & offline speech models",
+              valueSummary =
+                when {
+                  !settings.showVoiceTypingKey -> "Key Hidden"
+                  voiceTypingStatus.availability == VoiceImeAvailability.READY -> "Ready"
+                  voiceTypingStatus.availability == VoiceImeAvailability.INSTALLED_DISABLED -> "Needs Setup"
+                  else -> "Not Found"
+                },
+              onClick = { onNavigate(SettingsDestination.VOICE_TYPING) },
+              modifier = Modifier.testTag("settings_nav_voice_typing"),
             )
             IosInsetDivider(insetStartDp = 58)
             IosSettingsNavRow(

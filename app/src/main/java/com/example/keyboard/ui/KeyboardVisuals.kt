@@ -41,6 +41,7 @@ import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -81,6 +82,8 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -595,6 +598,66 @@ fun AppleIosGearIcon(
 }
 
 @Composable
+fun AppleIosMicIcon(
+  tint: Color,
+  modifier: Modifier = Modifier.size(20.dp),
+) {
+  Canvas(modifier = modifier) {
+    val w = size.width
+    val h = size.height
+    val strokeWidth = 1.4.dp.toPx()
+    val stroke = Stroke(width = strokeWidth, cap = StrokeCap.Round, join = StrokeJoin.Round)
+
+    val capWidth = w * 0.34f
+    val capHeight = h * 0.48f
+    val capLeft = (w - capWidth) * 0.5f
+    val capTop = h * 0.10f
+    val capRadius = capWidth * 0.5f
+
+    drawRoundRect(
+      color = tint,
+      topLeft = Offset(capLeft, capTop),
+      size = Size(capWidth, capHeight),
+      cornerRadius = CornerRadius(capRadius, capRadius),
+      style = stroke,
+    )
+
+    val cradleMargin = w * 0.14f
+    val cradleLeft = capLeft - cradleMargin
+    val cradleRight = capLeft + capWidth + cradleMargin
+    val cradleTop = h * 0.24f
+    val cradleBottom = h * 0.72f
+    val cradlePath = Path().apply {
+      arcTo(
+        rect = Rect(cradleLeft, cradleTop, cradleRight, cradleBottom),
+        startAngleDegrees = 0f,
+        sweepAngleDegrees = 180f,
+        forceMoveTo = true,
+      )
+    }
+    drawPath(path = cradlePath, color = tint, style = stroke)
+
+    val cx = w * 0.5f
+    val stemTop = cradleBottom
+    val stemBottom = h * 0.88f
+    drawLine(
+      color = tint,
+      start = Offset(cx, stemTop),
+      end = Offset(cx, stemBottom),
+      strokeWidth = strokeWidth,
+      cap = StrokeCap.Round,
+    )
+    drawLine(
+      color = tint,
+      start = Offset(w * 0.33f, stemBottom),
+      end = Offset(w * 0.67f, stemBottom),
+      strokeWidth = strokeWidth,
+      cap = StrokeCap.Round,
+    )
+  }
+}
+
+@Composable
 fun DynamicEnterKeyContent(
   actionType: ImeActionType,
   tint: Color,
@@ -907,10 +970,14 @@ fun SuggestionStrip(
   transparency: Float = 0f,
   isToolsExpanded: Boolean = false,
   isClipboardActive: Boolean = false,
+  isVoiceActive: Boolean = false,
+  showVoiceKey: Boolean = false,
+  isVoiceReady: Boolean = true,
   quickPasteText: String? = null,
   pinnedQuickSnippet: String? = null,
   onToggleTools: () -> Unit = {},
   onOpenClipboard: () -> Unit = {},
+  onOpenVoice: (() -> Unit)? = null,
   onOpenSettings: () -> Unit = {},
   onQuickPasteClick: (String) -> Unit = {},
   onDismissQuickPaste: () -> Unit = {},
@@ -951,6 +1018,7 @@ fun SuggestionStrip(
     // Left '>' arrow toggle: sleek Apple-style chevron shrunk to 9.dp x 14.dp
     Box(
       modifier = Modifier
+        .minimumInteractiveComponentSize()
         .width(30.dp)
         .fillMaxHeight()
         .clickable(
@@ -981,7 +1049,7 @@ fun SuggestionStrip(
         .fillMaxHeight(),
     ) { toolsShown ->
       if (toolsShown) {
-        // Expanded minimal iOS icon toolbar: Clipboard and Settings gear
+        // Expanded minimal iOS icon toolbar: Clipboard, Voice Typing, and Settings gear
         Row(
           modifier = Modifier.fillMaxSize(),
           verticalAlignment = Alignment.CenterVertically,
@@ -998,6 +1066,20 @@ fun SuggestionStrip(
               .testTag("strip_clipboard_button"),
           ) {
             AppleIosClipboardIcon(tint = if (isClipboardActive) Color(theme.accentColor) else functionKeyIconColor)
+          }
+          if (onOpenVoice != null) {
+            IosStripIconTool(
+              contentDescription = "Google Voice Typing",
+              active = isVoiceActive,
+              tint = functionKeyIconColor,
+              onClick = onOpenVoice,
+              modifier = Modifier
+                .width(42.dp)
+                .fillMaxHeight()
+                .testTag("strip_tools_voice_button"),
+            ) {
+              AppleIosMicIcon(tint = if (isVoiceActive) Color(theme.accentColor) else functionKeyIconColor)
+            }
           }
           IosStripIconTool(
             contentDescription = "Settings",
@@ -1181,6 +1263,41 @@ fun SuggestionStrip(
         }
       }
     }
+
+    if (showVoiceKey && onOpenVoice != null && !isToolsExpanded) {
+      Box(
+        modifier = Modifier
+          .width(1.dp)
+          .height(16.dp)
+          .background(Color(theme.suggestionTextColor).copy(alpha = 0.15f))
+      )
+      IosStripIconTool(
+        contentDescription = "Google Voice Typing",
+        active = isVoiceActive,
+        tint = functionKeyIconColor,
+        onClick = onOpenVoice,
+        modifier = Modifier
+          .width(40.dp)
+          .fillMaxHeight()
+          .testTag("strip_voice_button"),
+      ) {
+        Box(contentAlignment = Alignment.TopEnd) {
+          AppleIosMicIcon(
+            tint = if (isVoiceActive) Color(theme.accentColor) else functionKeyIconColor,
+            modifier = Modifier.size(19.dp),
+          )
+          if (!isVoiceReady) {
+            Box(
+              modifier = Modifier
+                .offset(x = 2.dp, y = (-1).dp)
+                .size(6.dp)
+                .clip(CircleShape)
+                .background(Color(0xFFFF9500))
+            )
+          }
+        }
+      }
+    }
   }
 }
 
@@ -1194,11 +1311,14 @@ private fun IosStripIconTool(
   iconContent: @Composable () -> Unit,
 ) {
   Box(
-    modifier = modifier.clickable(
-      interactionSource = remember { MutableInteractionSource() },
-      indication = null,
-      onClick = onClick,
-    ),
+    modifier = modifier
+      .minimumInteractiveComponentSize()
+      .semantics { this.contentDescription = contentDescription }
+      .clickable(
+        interactionSource = remember { MutableInteractionSource() },
+        indication = null,
+        onClick = onClick,
+      ),
     contentAlignment = Alignment.Center,
   ) {
     iconContent()

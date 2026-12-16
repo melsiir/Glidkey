@@ -72,6 +72,8 @@ class KeyboardPreferencesRepository(private val context: Context) {
     val RECENT_EMOJIS = stringPreferencesKey("recent_emojis")
     val CLIPBOARD_ENABLED = booleanPreferencesKey("clipboard_enabled")
     val SHOW_QUICK_PASTE = booleanPreferencesKey("show_quick_paste")
+    val SHOW_VOICE_TYPING_KEY = booleanPreferencesKey("show_voice_typing_key")
+    val PREFERRED_VOICE_IME_ID = stringPreferencesKey("preferred_voice_ime_id")
   }
 
   val settingsFlow: Flow<KeyboardSettings> =
@@ -146,6 +148,8 @@ class KeyboardPreferencesRepository(private val context: Context) {
             ?: emptyList(),
         clipboardEnabled = prefs[Keys.CLIPBOARD_ENABLED] ?: true,
         showQuickPasteSuggestion = prefs[Keys.SHOW_QUICK_PASTE] ?: true,
+        showVoiceTypingKey = prefs[Keys.SHOW_VOICE_TYPING_KEY] ?: true,
+        preferredVoiceImeId = prefs[Keys.PREFERRED_VOICE_IME_ID],
       )
     }
 
@@ -419,5 +423,19 @@ class KeyboardPreferencesRepository(private val context: Context) {
 
   suspend fun setShowQuickPasteSuggestion(enabled: Boolean) {
     context.glideKeyDataStore.edit { it[Keys.SHOW_QUICK_PASTE] = enabled }
+  }
+
+  suspend fun setShowVoiceTypingKey(enabled: Boolean) {
+    context.glideKeyDataStore.edit { it[Keys.SHOW_VOICE_TYPING_KEY] = enabled }
+  }
+
+  suspend fun setPreferredVoiceImeId(imeId: String?) {
+    context.glideKeyDataStore.edit {
+      if (imeId.isNullOrBlank()) {
+        it.remove(Keys.PREFERRED_VOICE_IME_ID)
+      } else {
+        it[Keys.PREFERRED_VOICE_IME_ID] = imeId
+      }
+    }
   }
 }

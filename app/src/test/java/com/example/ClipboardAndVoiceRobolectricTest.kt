@@ -50,6 +50,7 @@ class ClipboardAndVoiceRobolectricTest {
   fun suggestionStripArrowTogglesBetweenSuggestionsAndIconOnlyTools() {
     var expanded = false
     var clipboardClicked = false
+    var voiceClicked = false
     var settingsClicked = false
 
     composeRule.setContent {
@@ -59,24 +60,32 @@ class ClipboardAndVoiceRobolectricTest {
         liveSwipeWord = null,
         theme = KeyboardThemePresets.iosLight,
         isToolsExpanded = stateExpanded.value,
+        showVoiceKey = true,
         onToggleTools = {
           stateExpanded.value = !stateExpanded.value
           expanded = stateExpanded.value
         },
         onOpenClipboard = { clipboardClicked = true },
+        onOpenVoice = { voiceClicked = true },
         onOpenSettings = { settingsClicked = true },
         onSuggestionClick = {},
       )
     }
 
     composeRule.onNodeWithTag("suggestion_slot_0").assertIsDisplayed()
+    composeRule.onNodeWithTag("strip_voice_button").assertIsDisplayed()
+    composeRule.onNodeWithTag("strip_voice_button").performClick()
+    assertTrue(voiceClicked)
+    voiceClicked = false
+
     composeRule.onNodeWithTag("strip_clipboard_button").assertDoesNotExist()
     composeRule.onNodeWithTag("strip_settings_button").assertDoesNotExist()
 
-    // Tap left '>' button -> hides suggestions and reveals icon-only Clipboard and Settings icons
+    // Tap left '>' button -> hides suggestions and reveals icon-only Clipboard, Voice, and Settings icons
     composeRule.onNodeWithTag("strip_tools_toggle").performClick()
     assertTrue(expanded)
     composeRule.onNodeWithTag("strip_clipboard_button").assertIsDisplayed()
+    composeRule.onNodeWithTag("strip_tools_voice_button").assertIsDisplayed()
     composeRule.onNodeWithTag("strip_settings_button").assertIsDisplayed()
     composeRule.onNodeWithTag("strip_voice_button").assertDoesNotExist()
     // Ensure no text labels render beside the tool icons
@@ -84,13 +93,16 @@ class ClipboardAndVoiceRobolectricTest {
     composeRule.onNodeWithText("Settings").assertDoesNotExist()
 
     composeRule.onNodeWithTag("strip_clipboard_button").performClick()
+    composeRule.onNodeWithTag("strip_tools_voice_button").performClick()
     composeRule.onNodeWithTag("strip_settings_button").performClick()
     assertTrue(clipboardClicked)
+    assertTrue(voiceClicked)
     assertTrue(settingsClicked)
 
-    // Tap '>' again -> hides tool icons and restores suggestions
+    // Tap '>' again -> hides tool icons and restores suggestions + 1-tap mic button
     composeRule.onNodeWithTag("strip_tools_toggle").performClick()
     composeRule.onNodeWithTag("suggestion_slot_0").assertIsDisplayed()
+    composeRule.onNodeWithTag("strip_voice_button").assertIsDisplayed()
     composeRule.onNodeWithTag("strip_clipboard_button").assertDoesNotExist()
     composeRule.onNodeWithTag("strip_settings_button").assertDoesNotExist()
   }

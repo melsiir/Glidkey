@@ -45,20 +45,30 @@ import androidx.compose.material.icons.outlined.Gesture
 import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.LightMode
+import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
@@ -76,6 +86,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.keyboard.engine.GoogleVoiceTypingHelper
 import com.example.keyboard.engine.ImeActionType
 import com.example.keyboard.engine.KeyboardLanguage
 import com.example.keyboard.engine.KeyboardLayer
@@ -91,10 +102,12 @@ fun PlaygroundScreen(
   val context = LocalContext.current
   val settings by viewModel.settings.collectAsState()
   val imeStatus by viewModel.imeStatus.collectAsState()
+  val voiceTypingStatus by viewModel.voiceTypingStatus.collectAsState()
   val composer by viewModel.sandboxTarget.state.collectAsState()
   val keyboardUiState by viewModel.keyboardController.uiState.collectAsState()
   val clipboardSnippets by viewModel.clipboardSnippets.collectAsState()
   val quickPasteText by viewModel.quickPasteText.collectAsState()
+  var showLiveTestDialog by remember { mutableStateOf(false) }
 
   val systemDark = isSystemInDarkTheme()
   val isStudioDark = isStudioDarkSurface()
@@ -318,6 +331,21 @@ fun PlaygroundScreen(
                 )
               },
             )
+            SandboxPillChip(
+              icon = Icons.Outlined.Mic,
+              label =
+                if (voiceTypingStatus.isReady) "Test Voice IME"
+                else "Voice Setup",
+              highlighted = showLiveTestDialog || !voiceTypingStatus.isReady,
+              onClick = {
+                viewModel.refreshVoiceTypingStatus()
+                if (voiceTypingStatus.isReady) {
+                  showLiveTestDialog = true
+                } else {
+                  viewModel.keyboardController.setLayer(KeyboardLayer.VOICE)
+                }
+              },
+            )
           }
 
           // iMessage Pill Composer Bar
@@ -476,9 +504,146 @@ fun PlaygroundScreen(
         onSyncSystemClipboard = { viewModel.syncSystemClipboard() },
         onToggleClipboardEnabled = { enabled -> viewModel.setClipboardEnabled(enabled) },
         onOpenAppSettings = {},
+        voiceTypingStatus = voiceTypingStatus,
+        isInAppPreview = true,
+        onTriggerVoiceTyping = {
+          viewModel.refreshVoiceTypingStatus()
+          viewModel.keyboardController.setLayer(KeyboardLayer.VOICE)
+        },
+        onOpenVoiceImeSettings = { GoogleVoiceTypingHelper.openInputMethodSettings(context) },
+        onOpenGoogleSpeechStore = { GoogleVoiceTypingHelper.openGoogleSpeechPlayStore(context) },
+        onRefreshVoiceStatus = { viewModel.refreshVoiceTypingStatus() },
+        onOpenLiveTestInput = {
+          viewModel.keyboardController.setLayer(KeyboardLayer.QWERTY)
+          showLiveTestDialog = true
+        },
       )
     }
   }
+
+  if (showLiveTestDialog) {
+    LiveImeTestDialog(
+      imeStatus = imeStatus,
+      voiceReady = voiceTypingStatus.isReady,
+      onSwitchKeyboard = {
+        val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+        imm?.showInputMethodPicker()
+      },
+      onOpenVoiceSettings = { GoogleVoiceTypingHelper.openInputMethodSettings(context) },
+      onInsertIntoSandbox = { text ->
+        if (text.isNotBlank()) {
+          viewModel.sandboxTarget.commitText(text)
+        }
+        showLiveTestDialog = false
+      },
+      onDismiss = { showLiveTestDialog = false },
+    )
+  }
+}
+
+@Composable
+private fun LiveImeTestDialog(
+  imeStatus: ImeStatus,
+  voiceReady: Boolean,
+  onSwitchKeyboard: () -> Unit,
+  onOpenVoiceSettings: () -> Unit,
+  onInsertIntoSandbox: (String) -> Unit,
+  onDismiss: () -> Unit,
+) {
+  var liveDraft by remember { mutableStateOf("") }
+  val focusRequester = remember { FocusRequester() }
+  val keyboardController = LocalSoftwareKeyboardController.current
+
+  LaunchedEffect(Unit) {
+    focusRequester.requestFocus()
+    keyboardController?.show()
+  }
+
+  AlertDialog(
+    onDismissRequest = onDismiss,
+    title = {
+      Text(
+        text = "Test Live System Keyboard",
+        style = MaterialTheme.typography.titleLarge,
+      )
+    },
+    text = {
+      Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(
+          text =
+            when {
+              !imeStatus.isSelected ->
+                "Select GlideKey as your active keyboard below, then tap the mic icon on GlideKey to switch into Google Voice Typing."
+              !voiceReady ->
+                "Enable Google Voice Typing in Android Keyboard Settings to use the mic key."
+              else ->
+                "Tap the mic icon on the GlideKey keyboard below to launch Google Voice Typing."
+            },
+          style = MaterialTheme.typography.bodyMedium,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+
+        OutlinedTextField(
+          value = liveDraft,
+          onValueChange = { liveDraft = it },
+          label = { Text("Dictate or type here") },
+          minLines = 2,
+          maxLines = 4,
+          shape = RoundedCornerShape(14.dp),
+          modifier = Modifier
+            .fillMaxWidth()
+            .focusRequester(focusRequester)
+            .testTag("live_ime_test_input"),
+        )
+
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          if (!imeStatus.isSelected) {
+            OutlinedButton(
+              onClick = onSwitchKeyboard,
+              shape = CircleShape,
+              modifier = Modifier
+                .weight(1f)
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("live_test_switch_ime_button"),
+            ) {
+              Text("Select GlideKey", maxLines = 1)
+            }
+          }
+          if (!voiceReady) {
+            OutlinedButton(
+              onClick = onOpenVoiceSettings,
+              shape = CircleShape,
+              modifier = Modifier
+                .weight(1f)
+                .defaultMinSize(minHeight = 48.dp),
+            ) {
+              Text("Voice Settings", maxLines = 1)
+            }
+          }
+        }
+      }
+    },
+    confirmButton = {
+      Button(
+        onClick = { onInsertIntoSandbox(liveDraft) },
+        enabled = liveDraft.isNotBlank(),
+        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+      ) {
+        Text("Use Text")
+      }
+    },
+    dismissButton = {
+      TextButton(
+        onClick = onDismiss,
+        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+      ) {
+        Text("Close")
+      }
+    },
+  )
 }
 
 @Composable

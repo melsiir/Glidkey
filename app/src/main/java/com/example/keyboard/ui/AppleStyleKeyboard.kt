@@ -78,6 +78,8 @@ import com.example.keyboard.engine.KeyboardLanguage
 import com.example.keyboard.engine.KeyboardLayer
 import com.example.keyboard.engine.ShiftState
 import com.example.keyboard.engine.SystemEmojiCatalog
+import com.example.keyboard.engine.VoiceImeAvailability
+import com.example.keyboard.engine.VoiceTypingStatus
 import com.example.keyboard.theme.GlobeKeyAction
 import com.example.keyboard.theme.KeyboardSettings
 import com.example.keyboard.theme.KeyboardThemeSpec
@@ -257,6 +259,17 @@ fun AppleStyleKeyboard(
   onSyncSystemClipboard: (() -> Unit)? = null,
   onToggleClipboardEnabled: ((Boolean) -> Unit)? = null,
   onOpenAppSettings: (() -> Unit)? = null,
+  voiceTypingStatus: VoiceTypingStatus = VoiceTypingStatus(
+    availability = VoiceImeAvailability.NOT_INSTALLED,
+    activeCandidate = null,
+    allVoiceCandidates = emptyList(),
+  ),
+  isInAppPreview: Boolean = false,
+  onTriggerVoiceTyping: (() -> Unit)? = null,
+  onOpenVoiceImeSettings: (() -> Unit)? = null,
+  onOpenGoogleSpeechStore: (() -> Unit)? = null,
+  onRefreshVoiceStatus: (() -> Unit)? = null,
+  onOpenLiveTestInput: (() -> Unit)? = null,
   bottomInsetsModifier: Modifier = Modifier,
   modifier: Modifier = Modifier,
 ) {
@@ -510,7 +523,8 @@ fun AppleStyleKeyboard(
         val utilityPanelHeight = keyHeight * 4 + rowGap * 3 + 6.dp + extraNumRowHeight
         val showStripHere =
           settings.showSuggestionStrip ||
-            uiState.layer == KeyboardLayer.CLIPBOARD
+            uiState.layer == KeyboardLayer.CLIPBOARD ||
+            uiState.layer == KeyboardLayer.VOICE
 
         val effectiveQuickPaste =
           if (settings.clipboardEnabled && settings.showQuickPasteSuggestion) quickPasteText
@@ -531,13 +545,16 @@ fun AppleStyleKeyboard(
             transparency = transparency,
             isToolsExpanded = isStripToolsExpanded,
             isClipboardActive = uiState.layer == KeyboardLayer.CLIPBOARD,
+            isVoiceActive = uiState.layer == KeyboardLayer.VOICE,
+            showVoiceKey = settings.showVoiceTypingKey,
+            isVoiceReady = voiceTypingStatus.isReady,
             quickPasteText = effectiveQuickPaste,
             pinnedQuickSnippet = pinnedQuickSnippet,
             onToggleTools = {
               performTapFeedback(KeyClickKind.MODIFIER)
               if (isStripToolsExpanded) {
                 isStripToolsExpanded = false
-                if (uiState.layer == KeyboardLayer.CLIPBOARD) {
+                if (uiState.layer == KeyboardLayer.CLIPBOARD || uiState.layer == KeyboardLayer.VOICE) {
                   controller.setLayer(KeyboardLayer.QWERTY)
                 }
               } else {
@@ -551,6 +568,17 @@ fun AppleStyleKeyboard(
               } else {
                 onSyncSystemClipboard?.invoke()
                 controller.setLayer(KeyboardLayer.CLIPBOARD)
+              }
+            },
+            onOpenVoice = {
+              performTapFeedback(KeyClickKind.MODIFIER)
+              isStripToolsExpanded = false
+              if (uiState.layer == KeyboardLayer.VOICE) {
+                controller.setLayer(KeyboardLayer.QWERTY)
+              } else if (onTriggerVoiceTyping != null) {
+                onTriggerVoiceTyping()
+              } else {
+                controller.setLayer(KeyboardLayer.VOICE)
               }
             },
             onOpenSettings = {
@@ -579,6 +607,38 @@ fun AppleStyleKeyboard(
         }
 
         when (uiState.layer) {
+          KeyboardLayer.VOICE -> {
+            VoiceTypingSetupPanel(
+              voiceStatus = voiceTypingStatus,
+              theme = theme,
+              panelHeight = utilityPanelHeight,
+              transparency = transparency,
+              isInAppPreview = isInAppPreview,
+              onOpenInputMethodSettings = {
+                performTapFeedback(KeyClickKind.MODIFIER)
+                onOpenVoiceImeSettings?.invoke()
+              },
+              onOpenGoogleSpeechStore = {
+                performTapFeedback(KeyClickKind.MODIFIER)
+                onOpenGoogleSpeechStore?.invoke()
+              },
+              onShowKeyboardPicker = {
+                performTapFeedback(KeyClickKind.MODIFIER)
+                (onSwitchSystemKeyboard ?: onGlobeLongPress)?.invoke()
+              },
+              onRetrySwitch = {
+                performTapFeedback(KeyClickKind.MODIFIER)
+                onRefreshVoiceStatus?.invoke()
+                onTriggerVoiceTyping?.invoke()
+              },
+              onOpenLiveTestInput = onOpenLiveTestInput,
+              onBackToAbc = {
+                performTapFeedback(KeyClickKind.MODIFIER)
+                isStripToolsExpanded = false
+                controller.setLayer(KeyboardLayer.QWERTY)
+              },
+            )
+          }
           KeyboardLayer.CLIPBOARD -> {
             ClipboardKeyboardPanel(
               snippets = clipboardSnippets,
