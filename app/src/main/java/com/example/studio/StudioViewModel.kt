@@ -411,9 +411,10 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
   fun startVoiceListening() {
     val lang = KeyboardLanguage.fromCode(settings.value.activeLanguageCode)
-    speechManager.startListening(
+    OfflineSpeechRecognizerManager.launchGoogleVoiceRecognizerIntent(
+      context = getApplication(),
       language = lang,
-      preferOfflineOnly = settings.value.offlineSpeechOnly,
+      preferOffline = settings.value.offlineSpeechOnly,
     )
   }
 

@@ -330,6 +330,16 @@ class OfflineSpeechRecognizerManager(
       }
     }
 
+    fun launchGoogleVoiceRecognizerIntent(context: Context, language: KeyboardLanguage, preferOffline: Boolean): Boolean {
+      return runCatching {
+        val intent = buildRecognizerIntent(language, preferOffline).apply {
+          addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        }
+        context.startActivity(intent)
+        true
+      }.getOrDefault(false)
+    }
+
     fun mapSpeechErrorMessage(
       error: Int,
       language: KeyboardLanguage,
