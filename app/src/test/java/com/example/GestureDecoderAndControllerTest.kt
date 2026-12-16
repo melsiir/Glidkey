@@ -526,23 +526,32 @@ class GestureDecoderAndControllerTest {
         nowMs = startMs + 1000L,
         pinByDefault = true,
       )
+    val list3 =
+      com.example.keyboard.data.ClipboardHistoryLogic.recordText(
+        current = list2,
+        text = "Regular unpinned note",
+        nowMs = startMs + 2000L,
+        pinByDefault = false,
+      )
 
-    // Before 5 minutes, both exist
+    // Before 5 minutes, all 3 exist
     val beforeExpiry =
       com.example.keyboard.data.ClipboardHistoryLogic.pruneExpired(
-        items = list2,
-        nowMs = startMs + com.example.keyboard.data.ClipboardHistoryLogic.UNPINNED_TTL_MS - 1000L,
+        items = list3,
+        nowMs = startMs + com.example.keyboard.data.ClipboardHistoryLogic.PASSWORD_TTL_MS - 1000L,
       )
-    assertEquals(2, beforeExpiry.size)
+    assertEquals(3, beforeExpiry.size)
 
-    // After 5 minutes, unpinned sensitive item expires while pinned item stays
+    // After 5 minutes, ONLY unpinned sensitive password item expires; regular unpinned note & pinned item stay!
     val afterExpiry =
       com.example.keyboard.data.ClipboardHistoryLogic.pruneExpired(
-        items = list2,
-        nowMs = startMs + com.example.keyboard.data.ClipboardHistoryLogic.UNPINNED_TTL_MS + 1L,
+        items = list3,
+        nowMs = startMs + com.example.keyboard.data.ClipboardHistoryLogic.PASSWORD_TTL_MS + 1L,
       )
-    assertEquals(1, afterExpiry.size)
-    assertEquals("Permanent Address", afterExpiry.single().text)
+    assertEquals(2, afterExpiry.size)
+    assertTrue("Pinned item must remain", afterExpiry.any { it.text == "Permanent Address" })
+    assertTrue("Regular unpinned item must remain", afterExpiry.any { it.text == "Regular unpinned note" })
+    assertFalse("Sensitive password must expire", afterExpiry.any { it.text == "MySecretPass123" })
   }
 
   @Test

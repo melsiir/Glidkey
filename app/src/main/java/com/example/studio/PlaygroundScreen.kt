@@ -497,6 +497,7 @@ fun PlaygroundScreen(
         onOpenSpeechSettings = {
           OfflineSpeechRecognizerManager.openGoogleSpeechSettings(context)
         },
+        onOpenAppSettings = {},
       )
     }
   }

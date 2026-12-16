@@ -68,6 +68,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.TransformOrigin
@@ -197,54 +198,72 @@ fun TrackKeyBoundsEffect(
 fun AppleShiftIcon(
   shiftState: ShiftState,
   tint: Color,
-  modifier: Modifier = Modifier,
+  modifier: Modifier = Modifier.size(20.dp),
 ) {
-  Canvas(modifier = modifier.size(20.dp)) {
+  Canvas(modifier = modifier) {
     val w = size.width
     val h = size.height
     val isCaps = shiftState == ShiftState.CAPS_LOCK
-    val topY = if (isCaps) h * 0.08f else h * 0.14f
-    val shoulderY = if (isCaps) h * 0.46f else h * 0.52f
-    val bottomY = if (isCaps) h * 0.72f else h * 0.84f
+    val topY = if (isCaps) h * 0.08f else h * 0.12f
+    val shoulderY = if (isCaps) h * 0.46f else h * 0.50f
+    val bottomY = if (isCaps) h * 0.72f else h * 0.86f
 
     val arrowPath = Path().apply {
       moveTo(w * 0.50f, topY)
-      lineTo(w * 0.88f, shoulderY)
-      lineTo(w * 0.67f, shoulderY)
-      lineTo(w * 0.67f, bottomY)
-      lineTo(w * 0.33f, bottomY)
-      lineTo(w * 0.33f, shoulderY)
-      lineTo(w * 0.12f, shoulderY)
+      lineTo(w * 0.86f, shoulderY)
+      lineTo(w * 0.65f, shoulderY)
+      lineTo(w * 0.65f, bottomY)
+      lineTo(w * 0.35f, bottomY)
+      lineTo(w * 0.35f, shoulderY)
+      lineTo(w * 0.14f, shoulderY)
       close()
     }
+
+    val cornerRadius = minOf(w, h) * 0.09f
+    val cornerEffect = PathEffect.cornerPathEffect(cornerRadius)
 
     when (shiftState) {
       ShiftState.OFF -> {
         drawPath(
           path = arrowPath,
           color = tint,
-          style = Stroke(width = 1.45.dp.toPx(), join = StrokeJoin.Round, cap = StrokeCap.Round),
+          style = Stroke(
+            width = 1.4.dp.toPx(),
+            cap = StrokeCap.Round,
+            join = StrokeJoin.Round,
+            pathEffect = cornerEffect,
+          ),
         )
       }
       ShiftState.SINGLE -> {
-        drawPath(path = arrowPath, color = tint, style = Fill)
         drawPath(
           path = arrowPath,
           color = tint,
-          style = Stroke(width = 1.2.dp.toPx(), join = StrokeJoin.Round),
+          style = Stroke(
+            width = 1.4.dp.toPx(),
+            cap = StrokeCap.Round,
+            join = StrokeJoin.Round,
+            pathEffect = cornerEffect,
+          ),
         )
+        drawPath(path = arrowPath, color = tint, style = Fill)
       }
       ShiftState.CAPS_LOCK -> {
-        drawPath(path = arrowPath, color = tint, style = Fill)
         drawPath(
           path = arrowPath,
           color = tint,
-          style = Stroke(width = 1.2.dp.toPx(), join = StrokeJoin.Round),
+          style = Stroke(
+            width = 1.4.dp.toPx(),
+            cap = StrokeCap.Round,
+            join = StrokeJoin.Round,
+            pathEffect = cornerEffect,
+          ),
         )
+        drawPath(path = arrowPath, color = tint, style = Fill)
         drawRoundRect(
           color = tint,
-          topLeft = Offset(w * 0.33f, h * 0.81f),
-          size = Size(w * 0.34f, h * 0.11f),
+          topLeft = Offset(w * 0.34f, h * 0.82f),
+          size = Size(w * 0.32f, h * 0.10f),
           cornerRadius = CornerRadius(1.5.dp.toPx(), 1.5.dp.toPx()),
         )
       }
@@ -255,72 +274,56 @@ fun AppleShiftIcon(
 @Composable
 fun AppleDeleteIcon(
   tint: Color,
-  modifier: Modifier = Modifier.size(21.dp),
+  modifier: Modifier = Modifier.size(22.dp),
 ) {
   Canvas(modifier = modifier) {
     val w = size.width
     val h = size.height
     val strokePx = 1.35.dp.toPx()
-    val stroke = Stroke(width = strokePx, cap = StrokeCap.Round, join = StrokeJoin.Round)
+    val r = 2.2.dp.toPx()
+    val cornerEffect = PathEffect.cornerPathEffect(r)
 
-    val topY = h * 0.19f
-    val botY = h * 0.81f
+    val topY = h * 0.16f
+    val botY = h * 0.84f
     val midY = h * 0.50f
     val tipX = w * 0.08f
-    val shoulderX = w * 0.34f
-    val rightX = w * 0.90f
-    val rightRadius = minOf(3.2.dp.toPx(), (botY - topY) * 0.36f)
-    val tipCurve = minOf(2.4.dp.toPx(), (botY - topY) * 0.22f)
+    val shoulderX = w * 0.36f
+    val rightX = w * 0.92f
 
-    // Thin, softly rounded Apple-style backspace outline with curved left point
+    // Distortion-free Apple-style backspace outline badge
     val badgePath = Path().apply {
       moveTo(shoulderX, topY)
-      lineTo(rightX - rightRadius, topY)
-      arcTo(
-        rect = Rect(
-          left = rightX - 2f * rightRadius,
-          top = topY,
-          right = rightX,
-          bottom = topY + 2f * rightRadius,
-        ),
-        startAngleDegrees = 270f,
-        sweepAngleDegrees = 90f,
-        forceMoveTo = false,
-      )
-      lineTo(rightX, botY - rightRadius)
-      arcTo(
-        rect = Rect(
-          left = rightX - 2f * rightRadius,
-          top = botY - 2f * rightRadius,
-          right = rightX,
-          bottom = botY,
-        ),
-        startAngleDegrees = 0f,
-        sweepAngleDegrees = 90f,
-        forceMoveTo = false,
-      )
+      lineTo(rightX, topY)
+      lineTo(rightX, botY)
       lineTo(shoulderX, botY)
-      quadraticTo(shoulderX - tipCurve * 0.5f, botY, tipX + tipCurve, midY + tipCurve * 0.72f)
-      quadraticTo(tipX, midY, tipX + tipCurve, midY - tipCurve * 0.72f)
-      quadraticTo(shoulderX - tipCurve * 0.5f, topY, shoulderX, topY)
+      lineTo(tipX, midY)
       close()
     }
-    drawPath(path = badgePath, color = tint, style = stroke)
+    drawPath(
+      path = badgePath,
+      color = tint,
+      style = Stroke(
+        width = strokePx,
+        cap = StrokeCap.Round,
+        join = StrokeJoin.Round,
+        pathEffect = cornerEffect,
+      ),
+    )
 
-    val cx = w * 0.60f
-    val rx = w * 0.125f
-    val ry = h * 0.155f
+    // Center '×' cross inside the rectangular body
+    val cx = (shoulderX + rightX) * 0.5f + w * 0.02f
+    val crossR = minOf(w, h) * 0.13f
     drawLine(
       color = tint,
-      start = Offset(cx - rx, midY - ry),
-      end = Offset(cx + rx, midY + ry),
+      start = Offset(cx - crossR, midY - crossR),
+      end = Offset(cx + crossR, midY + crossR),
       strokeWidth = strokePx,
       cap = StrokeCap.Round,
     )
     drawLine(
       color = tint,
-      start = Offset(cx + rx, midY - ry),
-      end = Offset(cx - rx, midY + ry),
+      start = Offset(cx + crossR, midY - crossR),
+      end = Offset(cx - crossR, midY + crossR),
       strokeWidth = strokePx,
       cap = StrokeCap.Round,
     )
@@ -330,20 +333,20 @@ fun AppleDeleteIcon(
 @Composable
 fun AppleStripChevronIcon(
   tint: Color,
-  modifier: Modifier = Modifier.size(width = 16.dp, height = 24.dp),
+  modifier: Modifier = Modifier.size(width = 9.dp, height = 14.dp),
 ) {
   Canvas(modifier = modifier) {
     val w = size.width
     val h = size.height
     val path = Path().apply {
-      moveTo(w * 0.30f, h * 0.14f)
-      lineTo(w * 0.72f, h * 0.50f)
-      lineTo(w * 0.30f, h * 0.86f)
+      moveTo(w * 0.22f, h * 0.14f)
+      lineTo(w * 0.78f, h * 0.50f)
+      lineTo(w * 0.22f, h * 0.86f)
     }
     drawPath(
       path = path,
       color = tint,
-      style = Stroke(width = 1.65.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
+      style = Stroke(width = 1.35.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
     )
   }
 }
@@ -351,61 +354,310 @@ fun AppleStripChevronIcon(
 @Composable
 fun AppleReturnIcon(
   tint: Color,
-  modifier: Modifier = Modifier.size(width = 20.dp, height = 15.dp),
+  modifier: Modifier = Modifier.size(width = 19.dp, height = 15.dp),
 ) {
   Canvas(modifier = modifier) {
     val w = size.width
     val h = size.height
     val strokePx = 1.35.dp.toPx()
-    val tailTopY = h * 0.16f
-    val shaftY = h * 0.60f
-    val hookStartX = w * 0.56f
-    val tailX = w * 0.88f
-    val tipX = w * 0.12f
-    val r = minOf(2.6.dp.toPx(), (shaftY - tailTopY) * 0.48f)
-    val chevronW = w * 0.22f
-    val chevronH = h * 0.28f
-
-    val returnPath =
-      Path().apply {
-        moveTo(hookStartX, tailTopY)
-        lineTo(tailX - r, tailTopY)
-        arcTo(
-          rect = Rect(
-            left = tailX - 2f * r,
-            top = tailTopY,
-            right = tailX,
-            bottom = tailTopY + 2f * r,
-          ),
-          startAngleDegrees = 270f,
-          sweepAngleDegrees = 90f,
-          forceMoveTo = false,
-        )
-        lineTo(tailX, shaftY - r)
-        arcTo(
-          rect = Rect(
-            left = tailX - 2f * r,
-            top = shaftY - 2f * r,
-            right = tailX,
-            bottom = shaftY,
-          ),
-          startAngleDegrees = 0f,
-          sweepAngleDegrees = 90f,
-          forceMoveTo = false,
-        )
-        lineTo(tipX, shaftY)
-      }
-
-    val chevronPath =
-      Path().apply {
-        moveTo(tipX + chevronW, shaftY - chevronH)
-        lineTo(tipX, shaftY)
-        lineTo(tipX + chevronW, shaftY + chevronH)
-      }
-
     val stroke = Stroke(width = strokePx, cap = StrokeCap.Round, join = StrokeJoin.Round)
+
+    val topY = h * 0.20f
+    val shaftY = h * 0.68f
+    val tailX = w * 0.82f
+    val tipX = w * 0.18f
+    val r = minOf(3.2.dp.toPx(), (shaftY - topY) * 0.45f)
+    val barbW = w * 0.24f
+    val barbH = h * 0.26f
+
+    // Authentic iOS curved return arrow (starts vertically at top right, curves 90° left, terminates in < arrowhead)
+    val returnPath = Path().apply {
+      moveTo(tailX, topY)
+      lineTo(tailX, shaftY - r)
+      arcTo(
+        rect = Rect(
+          left = tailX - 2f * r,
+          top = shaftY - 2f * r,
+          right = tailX,
+          bottom = shaftY,
+        ),
+        startAngleDegrees = 0f,
+        sweepAngleDegrees = 90f,
+        forceMoveTo = false,
+      )
+      lineTo(tipX, shaftY)
+    }
+
+    val arrowHeadPath = Path().apply {
+      moveTo(tipX + barbW, shaftY - barbH)
+      lineTo(tipX, shaftY)
+      lineTo(tipX + barbW, shaftY + barbH)
+    }
+
     drawPath(path = returnPath, color = tint, style = stroke)
-    drawPath(path = chevronPath, color = tint, style = stroke)
+    drawPath(path = arrowHeadPath, color = tint, style = stroke)
+  }
+}
+
+@Composable
+fun AppleIosEmojiIcon(
+  tint: Color,
+  modifier: Modifier = Modifier.size(21.dp),
+) {
+  Canvas(modifier = modifier) {
+    val w = size.width
+    val h = size.height
+    val strokeWidth = 1.35.dp.toPx()
+    val r = minOf(w, h) * 0.44f
+    val center = Offset(w * 0.5f, h * 0.5f)
+
+    // Face outline circle
+    drawCircle(
+      color = tint,
+      radius = r,
+      center = center,
+      style = Stroke(width = strokeWidth),
+    )
+
+    // Two circular dot eyes
+    val eyeRadius = 1.35.dp.toPx()
+    val eyeOffsetY = h * 0.38f
+    val eyeSpacingX = w * 0.17f
+    drawCircle(
+      color = tint,
+      radius = eyeRadius,
+      center = Offset(center.x - eyeSpacingX, eyeOffsetY),
+    )
+    drawCircle(
+      color = tint,
+      radius = eyeRadius,
+      center = Offset(center.x + eyeSpacingX, eyeOffsetY),
+    )
+
+    // Smiling mouth arc
+    val mouthPath = Path().apply {
+      val mouthRect = Rect(
+        left = center.x - w * 0.21f,
+        top = center.y - h * 0.04f,
+        right = center.x + w * 0.21f,
+        bottom = center.y + h * 0.26f,
+      )
+      arcTo(mouthRect, 10f, 160f, false)
+    }
+    drawPath(
+      path = mouthPath,
+      color = tint,
+      style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
+    )
+  }
+}
+
+@Composable
+fun AppleIosMicIcon(
+  tint: Color,
+  modifier: Modifier = Modifier.size(20.dp),
+) {
+  Canvas(modifier = modifier) {
+    val w = size.width
+    val h = size.height
+    val strokeWidth = 1.35.dp.toPx()
+    val stroke = Stroke(width = strokeWidth, cap = StrokeCap.Round, join = StrokeJoin.Round)
+
+    // Microphone capsule
+    val capW = w * 0.32f
+    val capH = h * 0.48f
+    val capLeft = (w - capW) * 0.5f
+    val capTop = h * 0.08f
+    drawRoundRect(
+      color = tint,
+      topLeft = Offset(capLeft, capTop),
+      size = Size(capW, capH),
+      cornerRadius = CornerRadius(capW * 0.5f, capW * 0.5f),
+      style = Fill,
+    )
+
+    // U-shaped cradle
+    val crW = w * 0.54f
+    val crLeft = (w - crW) * 0.5f
+    val crRight = crLeft + crW
+    val crTop = h * 0.30f
+    val crBottom = h * 0.68f
+
+    val cradlePath = Path().apply {
+      moveTo(crLeft, crTop)
+      lineTo(crLeft, crBottom - crW * 0.5f)
+      arcTo(
+        rect = Rect(crLeft, crBottom - crW, crRight, crBottom),
+        startAngleDegrees = 180f,
+        sweepAngleDegrees = -180f,
+        forceMoveTo = false,
+      )
+      lineTo(crRight, crTop)
+    }
+    drawPath(path = cradlePath, color = tint, style = stroke)
+
+    // Stem
+    val stemBottom = h * 0.88f
+    drawLine(
+      color = tint,
+      start = Offset(w * 0.5f, crBottom),
+      end = Offset(w * 0.5f, stemBottom),
+      strokeWidth = strokeWidth,
+      cap = StrokeCap.Round,
+    )
+
+    // Base
+    val baseW = w * 0.34f
+    drawLine(
+      color = tint,
+      start = Offset((w - baseW) * 0.5f, stemBottom),
+      end = Offset((w + baseW) * 0.5f, stemBottom),
+      strokeWidth = strokeWidth,
+      cap = StrokeCap.Round,
+    )
+  }
+}
+
+@Composable
+fun AppleIosClipboardIcon(
+  tint: Color,
+  modifier: Modifier = Modifier.size(20.dp),
+) {
+  Canvas(modifier = modifier) {
+    val w = size.width
+    val h = size.height
+    val strokeWidth = 1.35.dp.toPx()
+    val stroke = Stroke(width = strokeWidth, cap = StrokeCap.Round, join = StrokeJoin.Round)
+
+    val boardLeft = w * 0.16f
+    val boardRight = w * 0.84f
+    val boardTop = h * 0.16f
+    val boardBottom = h * 0.90f
+    val boardR = 3.dp.toPx()
+
+    val clipWidth = w * 0.34f
+    val clipLeft = (w - clipWidth) * 0.5f
+    val clipRight = clipLeft + clipWidth
+
+    val boardPath = Path().apply {
+      moveTo(clipRight, boardTop)
+      lineTo(boardRight - boardR, boardTop)
+      arcTo(
+        rect = Rect(boardRight - 2f * boardR, boardTop, boardRight, boardTop + 2f * boardR),
+        startAngleDegrees = 270f,
+        sweepAngleDegrees = 90f,
+        forceMoveTo = false,
+      )
+      lineTo(boardRight, boardBottom - boardR)
+      arcTo(
+        rect = Rect(boardRight - 2f * boardR, boardBottom - 2f * boardR, boardRight, boardBottom),
+        startAngleDegrees = 0f,
+        sweepAngleDegrees = 90f,
+        forceMoveTo = false,
+      )
+      lineTo(boardLeft + boardR, boardBottom)
+      arcTo(
+        rect = Rect(boardLeft, boardBottom - 2f * boardR, boardLeft + 2f * boardR, boardBottom),
+        startAngleDegrees = 90f,
+        sweepAngleDegrees = 90f,
+        forceMoveTo = false,
+      )
+      lineTo(boardLeft, boardTop + boardR)
+      arcTo(
+        rect = Rect(boardLeft, boardTop, boardLeft + 2f * boardR, boardTop + 2f * boardR),
+        startAngleDegrees = 180f,
+        sweepAngleDegrees = 90f,
+        forceMoveTo = false,
+      )
+      lineTo(clipLeft, boardTop)
+    }
+    drawPath(path = boardPath, color = tint, style = stroke)
+
+    val clipTop = h * 0.08f
+    val clipBottom = boardTop + h * 0.08f
+    val clipR = 2.dp.toPx()
+    drawRoundRect(
+      color = tint,
+      topLeft = Offset(clipLeft, clipTop),
+      size = Size(clipWidth, clipBottom - clipTop),
+      cornerRadius = CornerRadius(clipR, clipR),
+      style = stroke,
+    )
+
+    val lineInset = w * 0.28f
+    val lineRight = w * 0.72f
+    drawLine(
+      color = tint.copy(alpha = 0.70f),
+      start = Offset(lineInset, h * 0.44f),
+      end = Offset(lineRight, h * 0.44f),
+      strokeWidth = strokeWidth * 0.9f,
+      cap = StrokeCap.Round,
+    )
+    drawLine(
+      color = tint.copy(alpha = 0.70f),
+      start = Offset(lineInset, h * 0.62f),
+      end = Offset(lineRight - w * 0.12f, h * 0.62f),
+      strokeWidth = strokeWidth * 0.9f,
+      cap = StrokeCap.Round,
+    )
+  }
+}
+
+@Composable
+fun AppleIosGearIcon(
+  tint: Color,
+  modifier: Modifier = Modifier.size(20.dp),
+) {
+  Canvas(modifier = modifier) {
+    val w = size.width
+    val h = size.height
+    val strokeWidth = 1.35.dp.toPx()
+    val center = Offset(w * 0.5f, h * 0.5f)
+    val outerR = minOf(w, h) * 0.44f
+    val innerR = outerR * 0.74f
+    val holeR = outerR * 0.36f
+
+    val numTeeth = 6
+    val gearPath = Path()
+    val stepAngle = 360.0 / numTeeth
+    val toothWidthAngle = stepAngle * 0.40
+
+    for (i in 0 until numTeeth) {
+      val baseAngle = i * stepAngle
+      val a0 = Math.toRadians(baseAngle - toothWidthAngle * 0.5)
+      val a1 = Math.toRadians(baseAngle + toothWidthAngle * 0.5)
+      val a2 = Math.toRadians(baseAngle + stepAngle * 0.5 - toothWidthAngle * 0.5)
+
+      val p0 = Offset(center.x + (outerR * Math.cos(a0)).toFloat(), center.y + (outerR * Math.sin(a0)).toFloat())
+      val p1 = Offset(center.x + (outerR * Math.cos(a1)).toFloat(), center.y + (outerR * Math.sin(a1)).toFloat())
+      val p2 = Offset(center.x + (innerR * Math.cos(a2)).toFloat(), center.y + (innerR * Math.sin(a2)).toFloat())
+
+      if (i == 0) {
+        gearPath.moveTo(p0.x, p0.y)
+      } else {
+        gearPath.lineTo(p0.x, p0.y)
+      }
+      gearPath.lineTo(p1.x, p1.y)
+      gearPath.lineTo(p2.x, p2.y)
+    }
+    gearPath.close()
+
+    drawPath(
+      path = gearPath,
+      color = tint,
+      style = Stroke(
+        width = strokeWidth,
+        cap = StrokeCap.Round,
+        join = StrokeJoin.Round,
+        pathEffect = PathEffect.cornerPathEffect(1.6.dp.toPx()),
+      ),
+    )
+    drawCircle(
+      color = tint,
+      radius = holeR,
+      center = center,
+      style = Stroke(width = strokeWidth),
+    )
   }
 }
 
@@ -728,6 +980,7 @@ fun SuggestionStrip(
   onToggleTools: () -> Unit = {},
   onOpenClipboard: () -> Unit = {},
   onOpenVoice: () -> Unit = {},
+  onOpenSettings: () -> Unit = {},
   onQuickPasteClick: (String) -> Unit = {},
   onDismissQuickPaste: () -> Unit = {},
   onSuggestionClick: (String) -> Unit,
@@ -764,10 +1017,10 @@ fun SuggestionStrip(
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(4.dp),
   ) {
-    // Left '>' arrow toggle: tall slim icon matching function keys, zero outer container or border
+    // Left '>' arrow toggle: sleek Apple-style chevron shrunk to 9.dp x 14.dp
     Box(
       modifier = Modifier
-        .width(34.dp)
+        .width(30.dp)
         .fillMaxHeight()
         .clickable(
           interactionSource = remember { MutableInteractionSource() },
@@ -780,7 +1033,7 @@ fun SuggestionStrip(
       AppleStripChevronIcon(
         tint = functionKeyIconColor,
         modifier = Modifier
-          .size(width = 16.dp, height = 24.dp)
+          .size(width = 9.dp, height = 14.dp)
           .graphicsLayer { rotationZ = chevronRotation },
       )
     }
@@ -797,34 +1050,48 @@ fun SuggestionStrip(
         .fillMaxHeight(),
     ) { toolsShown ->
       if (toolsShown) {
-        // Expanded minimal iOS icon toolbar: pure icons matching function-key color, no boxes or labels
+        // Expanded minimal iOS icon toolbar: Clipboard, Voice dictation, and Settings gear
         Row(
           modifier = Modifier.fillMaxSize(),
           verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
           IosStripIconTool(
-            icon = Icons.Outlined.ContentPaste,
             contentDescription = "Clipboard",
             active = isClipboardActive,
             tint = functionKeyIconColor,
             onClick = onOpenClipboard,
             modifier = Modifier
-              .width(46.dp)
+              .width(42.dp)
               .fillMaxHeight()
               .testTag("strip_clipboard_button"),
-          )
+          ) {
+            AppleIosClipboardIcon(tint = if (isClipboardActive) Color(theme.accentColor) else functionKeyIconColor)
+          }
           IosStripIconTool(
-            icon = Icons.Rounded.Mic,
             contentDescription = "Voice typing",
             active = isVoiceActive,
             tint = functionKeyIconColor,
             onClick = onOpenVoice,
             modifier = Modifier
-              .width(46.dp)
+              .width(42.dp)
               .fillMaxHeight()
               .testTag("strip_voice_button"),
-          )
+          ) {
+            AppleIosMicIcon(tint = if (isVoiceActive) Color(theme.accentColor) else functionKeyIconColor)
+          }
+          IosStripIconTool(
+            contentDescription = "Settings",
+            active = false,
+            tint = functionKeyIconColor,
+            onClick = onOpenSettings,
+            modifier = Modifier
+              .width(42.dp)
+              .fillMaxHeight()
+              .testTag("strip_settings_button"),
+          ) {
+            AppleIosGearIcon(tint = functionKeyIconColor)
+          }
         }
       } else {
         // Normal Suggestions (with optional borderless, icon-free Quick-Paste suggestion)
@@ -1000,12 +1267,12 @@ fun SuggestionStrip(
 
 @Composable
 private fun IosStripIconTool(
-  icon: androidx.compose.ui.graphics.vector.ImageVector,
   contentDescription: String,
   active: Boolean,
   tint: Color,
   onClick: () -> Unit,
   modifier: Modifier = Modifier,
+  iconContent: @Composable () -> Unit,
 ) {
   Box(
     modifier = modifier.clickable(
@@ -1014,6 +1281,26 @@ private fun IosStripIconTool(
       onClick = onClick,
     ),
     contentAlignment = Alignment.Center,
+  ) {
+    iconContent()
+  }
+}
+
+@Composable
+private fun IosStripIconTool(
+  icon: androidx.compose.ui.graphics.vector.ImageVector,
+  contentDescription: String,
+  active: Boolean,
+  tint: Color,
+  onClick: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  IosStripIconTool(
+    contentDescription = contentDescription,
+    active = active,
+    tint = tint,
+    onClick = onClick,
+    modifier = modifier,
   ) {
     Icon(
       imageVector = icon,

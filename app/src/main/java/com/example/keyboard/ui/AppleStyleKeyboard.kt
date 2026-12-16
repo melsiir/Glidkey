@@ -264,6 +264,7 @@ fun AppleStyleKeyboard(
   onStopVoiceListening: (() -> Unit)? = null,
   onRequestMicPermission: (() -> Unit)? = null,
   onOpenSpeechSettings: (() -> Unit)? = null,
+  onOpenAppSettings: (() -> Unit)? = null,
   bottomInsetsModifier: Modifier = Modifier,
   modifier: Modifier = Modifier,
 ) {
@@ -587,6 +588,10 @@ fun AppleStyleKeyboard(
                 controller.setLayer(KeyboardLayer.VOICE)
                 onStartVoiceListening?.invoke()
               }
+            },
+            onOpenSettings = {
+              performTapFeedback(KeyClickKind.MODIFIER)
+              onOpenAppSettings?.invoke()
             },
             onQuickPasteClick = { clipText ->
               performTapFeedback(KeyClickKind.STANDARD)
@@ -2002,9 +2007,7 @@ private fun BottomControlRow(
         .trackCtrl(CTRL_EMOJI)
         .testTag("key_emoji"),
     ) {
-      Icon(
-        imageVector = Icons.Outlined.EmojiEmotions,
-        contentDescription = "Emoji",
+      AppleIosEmojiIcon(
         tint = Color(theme.specialKeyTextColor),
         modifier = Modifier.size(if (keyHeight < 38.dp) 18.dp else 21.dp),
       )

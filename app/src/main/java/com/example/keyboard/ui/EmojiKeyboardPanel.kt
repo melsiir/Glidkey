@@ -213,6 +213,12 @@ fun EmojiKeyboardLayer(
           isSearching = false
           searchQuery = ""
         },
+        onBackToAbc = {
+          onSearchKeyFeedback()
+          isSearching = false
+          searchQuery = ""
+          onBackToAbc()
+        },
       )
     } else {
       // Top Search Pill + Scrollable System Emoji Category Tabs
@@ -521,6 +527,7 @@ private fun EmojiInlineSearchView(
   onEmojiClick: (String) -> Unit,
   onKeyFeedback: () -> Unit,
   onExitSearch: () -> Unit,
+  onBackToAbc: () -> Unit,
 ) {
   val currentQuery by rememberUpdatedState(searchQuery)
   val scope = rememberCoroutineScope()
@@ -843,7 +850,7 @@ private fun EmojiInlineSearchView(
           theme = theme,
           fontSizeSp = functionFontSp,
           transparency = transparency,
-          onClick = onExitSearch,
+          onClick = onBackToAbc,
           modifier = Modifier
             .weight(1.45f)
             .fillMaxHeight()

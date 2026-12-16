@@ -938,7 +938,7 @@ fun ClipboardVoiceSubScreen(
                       when {
                         item.isSensitive -> "Password (temporary · 5 min)"
                         item.isPinned -> "Pinned"
-                        else -> "Temporary (clears in 5 min)"
+                        else -> "Recent"
                       },
                     style = MaterialTheme.typography.labelMedium,
                     color =

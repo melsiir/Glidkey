@@ -142,7 +142,7 @@ class OfflineSpeechRecognizerManager(
 
     destroyRecognizerInternal()
 
-    val useOnDevice = onDeviceSupported && !forceLegacyRecognizer
+    val useOnDevice = activeOfflineOnly && onDeviceSupported && !forceLegacyRecognizer
     val created =
       runCatching {
         if (useOnDevice && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -157,7 +157,7 @@ class OfflineSpeechRecognizerManager(
         it.copy(
           status = VoiceRecognitionStatus.UNAVAILABLE,
           rmsLevel = 0f,
-          errorMessage = "Could not initialize speech recognizer.",
+          errorMessage = "Could not initialize Google speech recognition.",
         )
       }
       return
@@ -172,7 +172,7 @@ class OfflineSpeechRecognizerManager(
         status = VoiceRecognitionStatus.CONNECTING,
         partialText = "",
         rmsLevel = 0.08f,
-        isOnDeviceEngine = useOnDevice || activeOfflineOnly,
+        isOnDeviceEngine = useOnDevice,
         errorMessage = null,
       )
     }
@@ -320,9 +320,11 @@ class OfflineSpeechRecognizerManager(
         putExtra(RecognizerIntent.EXTRA_LANGUAGE, bcp47)
         putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, bcp47)
         putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-        putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, preferOffline)
+        if (preferOffline) {
+          putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+        }
         putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
-        if (preferOffline && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
           putExtra(RecognizerIntent.EXTRA_ENABLE_FORMATTING, RecognizerIntent.FORMATTING_OPTIMIZE_QUALITY)
         }
       }
@@ -336,7 +338,7 @@ class OfflineSpeechRecognizerManager(
       return when (error) {
         SpeechRecognizer.ERROR_AUDIO -> "Audio recording error — check microphone."
         SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS ->
-          "Microphone permission needed for offline voice typing."
+          "Microphone permission needed for speech recognition."
         SpeechRecognizer.ERROR_NO_MATCH -> "Didn't catch that — tap mic to try again."
         SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "No speech heard — tap mic to speak."
         SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED,
@@ -344,11 +346,15 @@ class OfflineSpeechRecognizerManager(
           if (preferOffline) {
             "Offline ${language.displayName} voice pack not downloaded in Google Speech Services."
           } else {
-            "${language.displayName} speech recognition unavailable on this device."
+            "${language.displayName} speech recognition unavailable — check Google Speech Settings."
           }
         SpeechRecognizer.ERROR_NETWORK,
         SpeechRecognizer.ERROR_NETWORK_TIMEOUT ->
-          "Offline voice pack unavailable right now — check Google Speech Settings."
+          if (preferOffline) {
+            "Offline voice pack unavailable right now — check Google Speech Settings."
+          } else {
+            "No internet connection — tap gear to download ${language.displayName} offline."
+          }
         SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "Speech recognizer busy — tap to retry."
         else -> "Voice typing stopped — tap mic to try again."
       }

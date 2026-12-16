@@ -38,7 +38,8 @@ data class ClipboardSnippet(
 internal object ClipboardHistoryLogic {
   private const val MAX_UNPINNED = 30
   private const val MAX_PINNED = 40
-  const val UNPINNED_TTL_MS = 5 * 60 * 1000L
+  const val PASSWORD_TTL_MS = 5 * 60 * 1000L
+  const val UNPINNED_TTL_MS = PASSWORD_TTL_MS
 
   fun parseJson(raw: String?, pruneAtNowMs: Long? = null): List<ClipboardSnippet> {
     if (raw.isNullOrBlank()) return emptyList()
@@ -85,7 +86,12 @@ internal object ClipboardHistoryLogic {
   ): List<ClipboardSnippet> {
     val live =
       items.filter { item ->
-        item.isPinned || item.createdAtMs <= 0L || (nowMs - item.createdAtMs) < UNPINNED_TTL_MS
+        // Only sensitive password snippets expire after 5 minutes; keep the rest of unpinned items!
+        if (item.isSensitive) {
+          item.createdAtMs <= 0L || (nowMs - item.createdAtMs) < PASSWORD_TTL_MS
+        } else {
+          true
+        }
       }
     return sortAndTrim(live)
   }

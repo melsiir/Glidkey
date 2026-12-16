@@ -312,7 +312,7 @@ fun ClipboardKeyboardPanel(
         if (recent.isNotEmpty()) {
           item(key = "header_recent") {
             Text(
-              text = "TEMPORARY · 5 MIN",
+              text = "RECENT",
               fontFamily = LocalKeyboardFontFamily.current,
               fontSize = 10.5.sp,
               fontWeight = FontWeight.SemiBold,
@@ -741,12 +741,19 @@ fun VoiceDictationPanel(
               .testTag("voice_mic_orb"),
             contentAlignment = Alignment.Center,
           ) {
-            Icon(
-              imageVector = if (isListening) Icons.Rounded.Stop else Icons.Rounded.Mic,
-              contentDescription = if (isListening) "Stop listening" else "Start offline voice typing",
-              tint = Color(theme.onAccentColor),
-              modifier = Modifier.size(30.dp),
-            )
+            if (isListening) {
+              Icon(
+                imageVector = Icons.Rounded.Stop,
+                contentDescription = "Stop listening",
+                tint = Color(theme.onAccentColor),
+                modifier = Modifier.size(28.dp),
+              )
+            } else {
+              AppleIosMicIcon(
+                tint = Color(theme.onAccentColor),
+                modifier = Modifier.size(28.dp),
+              )
+            }
           }
         }
       }

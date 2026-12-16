@@ -85,6 +85,7 @@ class ClipboardAndVoiceRobolectricTest {
     var expanded = false
     var clipboardClicked = false
     var voiceClicked = false
+    var settingsClicked = false
 
     composeRule.setContent {
       val stateExpanded = remember { mutableStateOf(false) }
@@ -99,6 +100,7 @@ class ClipboardAndVoiceRobolectricTest {
         },
         onOpenClipboard = { clipboardClicked = true },
         onOpenVoice = { voiceClicked = true },
+        onOpenSettings = { settingsClicked = true },
         onSuggestionClick = {},
       )
     }
@@ -106,25 +108,31 @@ class ClipboardAndVoiceRobolectricTest {
     composeRule.onNodeWithTag("suggestion_slot_0").assertIsDisplayed()
     composeRule.onNodeWithTag("strip_clipboard_button").assertDoesNotExist()
     composeRule.onNodeWithTag("strip_voice_button").assertDoesNotExist()
+    composeRule.onNodeWithTag("strip_settings_button").assertDoesNotExist()
 
-    // Tap left '>' button -> hides suggestions and reveals icon-only Clipboard & Voice icons
+    // Tap left '>' button -> hides suggestions and reveals icon-only Clipboard, Voice, and Settings icons
     composeRule.onNodeWithTag("strip_tools_toggle").performClick()
     assertTrue(expanded)
     composeRule.onNodeWithTag("strip_clipboard_button").assertIsDisplayed()
     composeRule.onNodeWithTag("strip_voice_button").assertIsDisplayed()
+    composeRule.onNodeWithTag("strip_settings_button").assertIsDisplayed()
     // Ensure no text labels render beside the tool icons
     composeRule.onNodeWithText("Clipboard").assertDoesNotExist()
     composeRule.onNodeWithText("Voice").assertDoesNotExist()
+    composeRule.onNodeWithText("Settings").assertDoesNotExist()
 
     composeRule.onNodeWithTag("strip_clipboard_button").performClick()
     composeRule.onNodeWithTag("strip_voice_button").performClick()
+    composeRule.onNodeWithTag("strip_settings_button").performClick()
     assertTrue(clipboardClicked)
     assertTrue(voiceClicked)
+    assertTrue(settingsClicked)
 
     // Tap '>' again -> hides tool icons and restores suggestions
     composeRule.onNodeWithTag("strip_tools_toggle").performClick()
     composeRule.onNodeWithTag("suggestion_slot_0").assertIsDisplayed()
     composeRule.onNodeWithTag("strip_clipboard_button").assertDoesNotExist()
+    composeRule.onNodeWithTag("strip_settings_button").assertDoesNotExist()
   }
 
   @Test
@@ -276,6 +284,29 @@ class ClipboardAndVoiceRobolectricTest {
     val defaults = KeyboardSettings()
     assertTrue(defaults.clipboardEnabled)
     assertTrue(defaults.showQuickPasteSuggestion)
-    assertTrue(defaults.offlineSpeechOnly)
+    assertFalse(defaults.offlineSpeechOnly) // Online speech like Gboard by default
+  }
+
+  @Test
+  fun emojiSearchAbcButtonReturnsToOriginalKeyboard() {
+    var backToAbcCalled = false
+    composeRule.setContent {
+      com.example.keyboard.ui.EmojiKeyboardLayer(
+        theme = KeyboardThemePresets.iosLight,
+        totalHeight = 220.dp,
+        transparency = 0f,
+        onEmojiClick = {},
+        onBackToAbc = { backToAbcCalled = true },
+        onBackspaceTap = {},
+      )
+    }
+
+    // Open inline search
+    composeRule.onNodeWithTag("emoji_search_button").performClick()
+    composeRule.onNodeWithTag("emoji_search_back").assertIsDisplayed()
+
+    // Tap "ABC" on emoji search page -> directly calls onBackToAbc to switch back to original keyboard
+    composeRule.onNodeWithTag("emoji_search_back").performClick()
+    assertTrue(backToAbcCalled)
   }
 }

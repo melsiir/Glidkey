@@ -310,6 +310,13 @@ class GlideKeyImeService :
             onOpenSpeechSettings = {
               OfflineSpeechRecognizerManager.openGoogleSpeechSettings(this@GlideKeyImeService)
             },
+            onOpenAppSettings = {
+              val intent =
+                Intent(this@GlideKeyImeService, MainActivity::class.java).apply {
+                  addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                }
+              startActivity(intent)
+            },
             bottomInsetsModifier = bottomAndSideInsets,
           )
         }
