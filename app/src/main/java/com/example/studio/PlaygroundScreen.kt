@@ -1,9 +1,12 @@
 package com.example.studio
 
+import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.provider.Settings
 import android.view.inputmethod.InputMethodManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -22,6 +25,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -36,7 +40,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DarkMode
@@ -46,7 +49,9 @@ import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.SwapHoriz
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -77,8 +82,10 @@ import androidx.compose.ui.unit.sp
 import com.example.keyboard.engine.ImeActionType
 import com.example.keyboard.engine.KeyboardLanguage
 import com.example.keyboard.engine.KeyboardLayer
+import com.example.keyboard.engine.OfflineSpeechRecognizerManager
 import com.example.keyboard.theme.rememberResolvedKeyboardTheme
 import com.example.keyboard.ui.AppleStyleKeyboard
+import com.example.ui.theme.AppleEmerald
 
 @Composable
 fun PlaygroundScreen(
@@ -90,7 +97,20 @@ fun PlaygroundScreen(
   val imeStatus by viewModel.imeStatus.collectAsState()
   val composer by viewModel.sandboxTarget.state.collectAsState()
   val keyboardUiState by viewModel.keyboardController.uiState.collectAsState()
+  val clipboardSnippets by viewModel.clipboardSnippets.collectAsState()
+  val quickPasteText by viewModel.quickPasteText.collectAsState()
+  val voiceState by viewModel.voiceState.collectAsState()
+
+  val micPermissionLauncher =
+    rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+      viewModel.refreshMicPermission()
+      if (granted) {
+        viewModel.startVoiceListening()
+      }
+    }
+
   val systemDark = isSystemInDarkTheme()
+  val isStudioDark = isStudioDarkSurface()
   val activeTheme = rememberResolvedKeyboardTheme(settings = settings, isSystemDark = systemDark)
   val activeLanguage = remember(settings.activeLanguageCode) {
     KeyboardLanguage.fromCode(settings.activeLanguageCode)
@@ -121,8 +141,9 @@ fun PlaygroundScreen(
         .widthIn(max = 640.dp)
         .padding(horizontal = 16.dp),
     ) {
-      Spacer(modifier = Modifier.height(8.dp))
+      Spacer(modifier = Modifier.height(6.dp))
 
+      // Clean iOS 27 Top Navigation Header
       Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -131,11 +152,11 @@ fun PlaygroundScreen(
         Column {
           Text(
             text = "GlideKey",
-            style = MaterialTheme.typography.headlineSmall,
+            style = MaterialTheme.typography.displaySmall.copy(fontSize = 28.sp, lineHeight = 32.sp),
             color = MaterialTheme.colorScheme.onBackground,
           )
           Text(
-            text = activeTheme.name,
+            text = "${activeTheme.name} • ${activeLanguage.nativeName}",
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.primary,
           )
@@ -145,68 +166,28 @@ fun PlaygroundScreen(
           horizontalArrangement = Arrangement.spacedBy(8.dp),
           verticalAlignment = Alignment.CenterVertically,
         ) {
-          // Quick Language Switcher Pill
-          Surface(
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.surfaceVariant,
-            modifier = Modifier
-              .clip(CircleShape)
-              .clickable { viewModel.cycleActiveLanguage() }
-              .testTag("quick_language_toggle"),
-          ) {
-            Row(
-              modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp),
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(5.dp),
-            ) {
-              Icon(
-                imageVector = Icons.Outlined.Language,
-                contentDescription = "Switch language",
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(17.dp),
-              )
-              Text(
-                text = activeLanguage.nativeName,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-              )
-            }
-          }
-
-          // Quick Light / Dark Toggle Pill (fixes Bug 1)
-          Surface(
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.surfaceVariant,
-            modifier = Modifier
-              .clip(CircleShape)
-              .clickable { viewModel.toggleLightDark(activeTheme.isDark) }
-              .testTag("quick_theme_toggle"),
-          ) {
-            Row(
-              modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-              Icon(
-                imageVector =
-                  if (activeTheme.isDark) Icons.Outlined.LightMode
-                  else Icons.Outlined.DarkMode,
-                contentDescription = "Switch keyboard light or dark theme",
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(18.dp),
-              )
-              Text(
-                text = if (activeTheme.isDark) "Light" else "Dark",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-              )
-            }
-          }
+          GlassHeaderPill(
+            icon = Icons.Outlined.Language,
+            label = activeLanguage.shortBadge,
+            contentDescription = "Switch language",
+            onClick = { viewModel.cycleActiveLanguage() },
+            testTag = "quick_language_toggle",
+          )
+          GlassHeaderPill(
+            icon =
+              if (activeTheme.isDark) Icons.Outlined.LightMode
+              else Icons.Outlined.DarkMode,
+            label = if (activeTheme.isDark) "Light" else "Dark",
+            contentDescription = "Switch keyboard light or dark theme",
+            onClick = { viewModel.toggleLightDark(activeTheme.isDark) },
+            testTag = "quick_theme_toggle",
+          )
         }
       }
 
       Spacer(modifier = Modifier.height(10.dp))
 
+      // Compact Apple-style Setup Banner
       ImeSetupBanner(
         imeStatus = imeStatus,
         onOpenSettings = {
@@ -220,80 +201,127 @@ fun PlaygroundScreen(
 
       Spacer(modifier = Modifier.height(10.dp))
 
+      // iOS Messages-Style Sandbox Card
       Surface(
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(24.dp),
         color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 2.dp,
+        tonalElevation = 0.dp,
+        shadowElevation = if (isStudioDark) 0.dp else 1.dp,
         modifier = Modifier
           .weight(1f)
           .fillMaxWidth()
-          .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f), RoundedCornerShape(20.dp)),
+          .border(
+            width = 0.5.dp,
+            color = MaterialTheme.colorScheme.outline.copy(alpha = if (isStudioDark) 0.55f else 0.35f),
+            shape = RoundedCornerShape(24.dp),
+          ),
       ) {
         Column(modifier = Modifier.fillMaxSize()) {
-          LazyColumn(
-            state = listState,
+          Box(
             modifier = Modifier
               .weight(1f)
               .fillMaxWidth(),
-            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
           ) {
-            items(composer.submittedMessages) { msg ->
-              Box(
-                modifier = Modifier.fillMaxWidth(),
-                contentAlignment = Alignment.CenterEnd,
+            if (composer.submittedMessages.isEmpty()) {
+              Column(
+                modifier = Modifier
+                  .align(Alignment.Center)
+                  .padding(horizontal = 24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(6.dp),
               ) {
                 Box(
                   modifier = Modifier
-                    .widthIn(max = 280.dp)
-                    .clip(RoundedCornerShape(18.dp, 18.dp, 4.dp, 18.dp))
-                    .background(
-                      Brush.linearGradient(
-                        listOf(
-                          Color(activeTheme.accentColor),
-                          Color(activeTheme.accentColor).copy(alpha = 0.86f),
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)),
+                  contentAlignment = Alignment.Center,
+                ) {
+                  Icon(
+                    imageVector = Icons.Outlined.Gesture,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(22.dp),
+                  )
+                }
+                Text(
+                  text =
+                    if (activeLanguage == KeyboardLanguage.ARABIC) "جرّب الكتابة أو السحب هنا"
+                    else "Test Typing & Glide Trails",
+                  style = MaterialTheme.typography.titleMedium,
+                  color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                  text =
+                    if (activeLanguage == KeyboardLanguage.ARABIC) "اسحب بين الأحرف أو اضغط الإرسال للمعاينة"
+                    else "Messages you send appear here as iMessage bubbles",
+                  style = MaterialTheme.typography.labelMedium,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+              }
+            }
+
+            LazyColumn(
+              state = listState,
+              modifier = Modifier.fillMaxSize(),
+              contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+              verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+              items(composer.submittedMessages) { msg ->
+                Box(
+                  modifier = Modifier.fillMaxWidth(),
+                  contentAlignment = Alignment.CenterEnd,
+                ) {
+                  Box(
+                    modifier = Modifier
+                      .widthIn(max = 280.dp)
+                      .clip(RoundedCornerShape(19.dp, 19.dp, 5.dp, 19.dp))
+                      .background(
+                        Brush.verticalGradient(
+                          listOf(
+                            Color(activeTheme.accentColor),
+                            Color(activeTheme.accentColor).copy(alpha = 0.88f),
+                          )
                         )
                       )
+                      .padding(horizontal = 14.dp, vertical = 9.dp),
+                  ) {
+                    Text(
+                      text = msg,
+                      color = Color(activeTheme.onAccentColor),
+                      style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp),
                     )
-                    .padding(horizontal = 14.dp, vertical = 9.dp),
-                ) {
-                  Text(
-                    text = msg,
-                    color = Color(activeTheme.onAccentColor),
-                    style = MaterialTheme.typography.bodyMedium,
-                  )
+                  }
                 }
               }
             }
           }
 
+          IosInsetDivider()
+
+          // Quick Sandbox Mode Controls
           Row(
             modifier = Modifier
               .fillMaxWidth()
               .horizontalScroll(rememberScrollState())
-              .padding(horizontal = 12.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+              .padding(horizontal = 12.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
           ) {
-            HintChip(
-              icon = Icons.Outlined.Gesture,
-              label =
-                if (activeLanguage == KeyboardLanguage.ARABIC) "اسحب على الأحرف للكتابة السريعة"
-                else "Swipe across keys to glide",
-            )
-            HintChip(
+            SandboxPillChip(
               icon = Icons.Outlined.Dialpad,
               label =
-                if (keyboardUiState.layer == KeyboardLayer.NUMBER_PAD) "ABC"
-                else "123 Pad",
+                if (keyboardUiState.layer == KeyboardLayer.NUMBER_PAD) "ABC Keyboard"
+                else "123 Keypad",
               highlighted = keyboardUiState.layer == KeyboardLayer.NUMBER_PAD,
               onClick = {
                 val nextNumeric = keyboardUiState.layer != KeyboardLayer.NUMBER_PAD
                 viewModel.setPlaygroundEditorMode(nextNumeric, keyboardUiState.imeActionType)
               },
             )
-            HintChip(
+            SandboxPillChip(
               icon = Icons.Outlined.SwapHoriz,
-              label = "Action: ${keyboardUiState.imeActionType.name.lowercase().replaceFirstChar { it.uppercase() }}",
+              label = "Return: ${keyboardUiState.imeActionType.name.lowercase().replaceFirstChar { it.uppercase() }}",
+              highlighted = false,
               onClick = {
                 val modes = ImeActionType.entries
                 val next = modes[(modes.indexOf(keyboardUiState.imeActionType) + 1) % modes.size]
@@ -305,13 +333,19 @@ fun PlaygroundScreen(
             )
           }
 
+          // iMessage Pill Composer Bar
           Row(
             modifier = Modifier
               .fillMaxWidth()
-              .padding(horizontal = 12.dp, vertical = 10.dp)
-              .clip(RoundedCornerShape(22.dp))
-              .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f))
-              .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+              .padding(start = 12.dp, end = 12.dp, bottom = 10.dp, top = 2.dp)
+              .clip(CircleShape)
+              .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (isStudioDark) 0.85f else 0.65f))
+              .border(
+                width = 0.5.dp,
+                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.30f),
+                shape = CircleShape,
+              )
+              .padding(start = 16.dp, end = 5.dp, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
           ) {
             val pos = composer.selection.coerceIn(0, composer.text.length)
@@ -322,8 +356,8 @@ fun PlaygroundScreen(
               if (composer.text.isEmpty()) {
                 Text(
                   text =
-                    if (activeLanguage == KeyboardLanguage.ARABIC) "اكتب أو اسحب هنا..."
-                    else "Tap or swipe on the keyboard below...",
+                    if (activeLanguage == KeyboardLanguage.ARABIC) "iMessage • اكتب أو اسحب..."
+                    else "iMessage",
                   style = MaterialTheme.typography.bodyMedium,
                   color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -350,9 +384,7 @@ fun PlaygroundScreen(
             AnimatedVisibility(visible = composer.text.isNotEmpty()) {
               IconButton(
                 onClick = { viewModel.sandboxTarget.clearText() },
-                modifier = Modifier
-                  .size(36.dp)
-                  .testTag("clear_composer_button"),
+                modifier = Modifier.testTag("clear_composer_button"),
               ) {
                 Icon(
                   imageVector = Icons.Outlined.Close,
@@ -363,24 +395,30 @@ fun PlaygroundScreen(
               }
             }
 
+            // Iconic iMessage Circular Arrow-Up Send Button
+            val canSend = composer.text.isNotBlank()
             IconButton(
               onClick = { viewModel.keyboardController.onEnterTap(settings) },
-              enabled = composer.text.isNotBlank(),
-              modifier = Modifier
-                .size(38.dp)
-                .clip(CircleShape)
-                .background(
-                  if (composer.text.isNotBlank()) Color(activeTheme.accentColor)
-                  else MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
-                )
-                .testTag("send_message_button"),
+              enabled = canSend,
+              modifier = Modifier.testTag("send_message_button"),
             ) {
-              Icon(
-                imageVector = Icons.AutoMirrored.Rounded.Send,
-                contentDescription = "Send message",
-                tint = Color(activeTheme.onAccentColor),
-                modifier = Modifier.size(18.dp),
-              )
+              Box(
+                modifier = Modifier
+                  .size(34.dp)
+                  .clip(CircleShape)
+                  .background(
+                    if (canSend) Color(activeTheme.accentColor)
+                    else MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
+                  ),
+                contentAlignment = Alignment.Center,
+              ) {
+                Icon(
+                  imageVector = Icons.Rounded.ArrowUpward,
+                  contentDescription = "Send message",
+                  tint = Color.White,
+                  modifier = Modifier.size(19.dp),
+                )
+              }
             }
           }
         }
@@ -431,6 +469,9 @@ fun PlaygroundScreen(
         controller = viewModel.keyboardController,
         settings = settings,
         isSystemDark = systemDark,
+        clipboardSnippets = clipboardSnippets,
+        quickPasteText = quickPasteText,
+        voiceState = voiceState,
         onCycleLanguage = { delta -> viewModel.cycleActiveLanguage(delta) },
         onGlobeLongPress = {
           val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
@@ -440,6 +481,65 @@ fun PlaygroundScreen(
           val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
           imm?.showInputMethodPicker()
         },
+        onRecordRecentEmoji = { emoji -> viewModel.recordRecentEmoji(emoji) },
+        onPasteClipboardSnippet = { clip -> viewModel.pasteClipboardSnippet(clip) },
+        onDismissQuickPaste = { viewModel.dismissQuickPaste() },
+        onTogglePinSnippet = { id -> viewModel.togglePinSnippet(id) },
+        onDeleteClipboardSnippet = { id -> viewModel.deleteClipboardSnippet(id) },
+        onClearUnpinnedClipboard = { viewModel.clearUnpinnedClipboard() },
+        onSyncSystemClipboard = { viewModel.syncSystemClipboard() },
+        onToggleClipboardEnabled = { enabled -> viewModel.setClipboardEnabled(enabled) },
+        onStartVoiceListening = { viewModel.startVoiceListening() },
+        onStopVoiceListening = { viewModel.stopVoiceListening() },
+        onRequestMicPermission = {
+          micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        },
+        onOpenSpeechSettings = {
+          OfflineSpeechRecognizerManager.openGoogleSpeechSettings(context)
+        },
+      )
+    }
+  }
+}
+
+@Composable
+private fun GlassHeaderPill(
+  icon: androidx.compose.ui.graphics.vector.ImageVector,
+  label: String,
+  contentDescription: String,
+  onClick: () -> Unit,
+  testTag: String,
+) {
+  val isDark = isStudioDarkSurface()
+  Surface(
+    shape = CircleShape,
+    color = MaterialTheme.colorScheme.surface,
+    modifier = Modifier
+      .defaultMinSize(minHeight = 48.dp)
+      .clip(CircleShape)
+      .border(
+        width = 0.5.dp,
+        color = MaterialTheme.colorScheme.outline.copy(alpha = if (isDark) 0.55f else 0.35f),
+        shape = CircleShape,
+      )
+      .clickable(onClick = onClick)
+      .testTag(testTag),
+  ) {
+    Row(
+      modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+      Icon(
+        imageVector = icon,
+        contentDescription = contentDescription,
+        tint = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.size(17.dp),
+      )
+      Text(
+        text = label,
+        style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp),
+        color = MaterialTheme.colorScheme.onSurface,
       )
     }
   }
@@ -451,12 +551,17 @@ private fun ImeSetupBanner(
   onOpenSettings: () -> Unit,
   onSwitchPicker: () -> Unit,
 ) {
+  val isDark = isStudioDarkSurface()
   Surface(
-    shape = RoundedCornerShape(16.dp),
-    color =
-      if (imeStatus.isSelected) MaterialTheme.colorScheme.tertiary.copy(alpha = 0.12f)
-      else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
-    modifier = Modifier.fillMaxWidth(),
+    shape = RoundedCornerShape(18.dp),
+    color = MaterialTheme.colorScheme.surface,
+    modifier = Modifier
+      .fillMaxWidth()
+      .border(
+        width = 0.5.dp,
+        color = MaterialTheme.colorScheme.outline.copy(alpha = if (isDark) 0.55f else 0.35f),
+        shape = RoundedCornerShape(18.dp),
+      ),
   ) {
     Row(
       modifier = Modifier
@@ -470,22 +575,19 @@ private fun ImeSetupBanner(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
       ) {
-        Icon(
-          imageVector =
+        IosSquircleIcon(
+          icon =
             if (imeStatus.isSelected) Icons.Outlined.CheckCircle else Icons.Outlined.Keyboard,
-          contentDescription = null,
-          tint =
-            if (imeStatus.isSelected) MaterialTheme.colorScheme.tertiary
-            else MaterialTheme.colorScheme.primary,
-          modifier = Modifier.size(20.dp),
+          containerColor =
+            if (imeStatus.isSelected) AppleEmerald else MaterialTheme.colorScheme.primary,
         )
         Column {
           Text(
             text =
               when {
                 imeStatus.isSelected -> "System Keyboard Active"
-                imeStatus.isEnabled -> "GlideKey Enabled — Select as Default"
-                else -> "Use GlideKey Across All Apps"
+                imeStatus.isEnabled -> "Select GlideKey Keyboard"
+                else -> "Enable GlideKey"
               },
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurface,
@@ -493,9 +595,9 @@ private fun ImeSetupBanner(
           Text(
             text =
               when {
-                imeStatus.isSelected -> "Ready in Messages, Search & all apps"
-                imeStatus.isEnabled -> "Tap Switch to choose GlideKey Keyboard"
-                else -> "Open Keyboard Settings -> Manage keyboards -> GlideKey"
+                imeStatus.isSelected -> "Ready across Messages, Search & all apps"
+                imeStatus.isEnabled -> "Tap Switch to set GlideKey as active"
+                else -> "Allow GlideKey in System Keyboard Settings"
               },
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -507,21 +609,35 @@ private fun ImeSetupBanner(
 
       when {
         !imeStatus.isEnabled -> {
-          FilledTonalButton(
+          Button(
             onClick = onOpenSettings,
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-            modifier = Modifier.testTag("enable_ime_button"),
+            shape = CircleShape,
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+            colors = ButtonDefaults.buttonColors(
+              containerColor = MaterialTheme.colorScheme.primary,
+              contentColor = Color.White,
+            ),
+            modifier = Modifier
+              .defaultMinSize(minHeight = 48.dp)
+              .testTag("enable_ime_button"),
           ) {
-            Text("Enable", fontSize = 13.sp)
+            Text("Enable", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
           }
         }
         !imeStatus.isSelected -> {
-          FilledTonalButton(
+          Button(
             onClick = onSwitchPicker,
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-            modifier = Modifier.testTag("switch_ime_button"),
+            shape = CircleShape,
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+            colors = ButtonDefaults.buttonColors(
+              containerColor = MaterialTheme.colorScheme.primary,
+              contentColor = Color.White,
+            ),
+            modifier = Modifier
+              .defaultMinSize(minHeight = 48.dp)
+              .testTag("switch_ime_button"),
           ) {
-            Text("Switch", fontSize = 13.sp)
+            Text("Switch", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
           }
         }
       }
@@ -530,21 +646,22 @@ private fun ImeSetupBanner(
 }
 
 @Composable
-private fun HintChip(
+private fun SandboxPillChip(
   icon: androidx.compose.ui.graphics.vector.ImageVector,
   label: String,
-  highlighted: Boolean = false,
-  onClick: (() -> Unit)? = null,
+  highlighted: Boolean,
+  onClick: () -> Unit,
 ) {
   Row(
     modifier = Modifier
-      .clip(RoundedCornerShape(10.dp))
+      .defaultMinSize(minHeight = 48.dp)
+      .clip(CircleShape)
       .background(
-        if (highlighted) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
-        else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+        if (highlighted) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+        else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
       )
-      .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-      .padding(horizontal = 10.dp, vertical = 5.dp),
+      .clickable(onClick = onClick)
+      .padding(horizontal = 12.dp, vertical = 8.dp),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(5.dp),
   ) {
@@ -552,11 +669,11 @@ private fun HintChip(
       imageVector = icon,
       contentDescription = null,
       tint = MaterialTheme.colorScheme.primary,
-      modifier = Modifier.size(14.dp),
+      modifier = Modifier.size(15.dp),
     )
     Text(
       text = label,
-      style = MaterialTheme.typography.labelMedium,
+      style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
       color =
         if (highlighted) MaterialTheme.colorScheme.primary
         else MaterialTheme.colorScheme.onSurfaceVariant,

@@ -19,28 +19,32 @@ private val DarkColorScheme =
   darkColorScheme(
     primary = AppleBlueDark,
     onPrimary = Color.White,
-    primaryContainer = Color(0xFF14355E),
+    primaryContainer = Color(0xFF123057),
     onPrimaryContainer = Color(0xFFD6E6FF),
-    secondary = AppleIndigo,
+    secondary = AppleIndigoDark,
     onSecondary = Color.White,
-    tertiary = AppleEmerald,
+    secondaryContainer = Color(0xFF232242),
+    onSecondaryContainer = Color(0xFFE2E1FF),
+    tertiary = AppleEmeraldDark,
     background = StudioDarkBackground,
     onBackground = StudioDarkOnSurface,
     surface = StudioDarkSurface,
     onSurface = StudioDarkOnSurface,
     surfaceVariant = StudioDarkSurfaceVariant,
     onSurfaceVariant = StudioDarkOnSurfaceVariant,
-    outline = Color(0xFF323846),
+    outline = StudioDarkSeparator,
   )
 
 private val LightColorScheme =
   lightColorScheme(
     primary = AppleBlue,
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFE0EEFF),
+    primaryContainer = Color(0xFFE1F0FF),
     onPrimaryContainer = Color(0xFF002B5C),
     secondary = AppleIndigo,
     onSecondary = Color.White,
+    secondaryContainer = Color(0xFFEAE9FC),
+    onSecondaryContainer = Color(0xFF1E1B5E),
     tertiary = AppleEmerald,
     background = StudioLightBackground,
     onBackground = StudioLightOnSurface,
@@ -48,7 +52,7 @@ private val LightColorScheme =
     onSurface = StudioLightOnSurface,
     surfaceVariant = StudioLightSurfaceVariant,
     onSurfaceVariant = StudioLightOnSurfaceVariant,
-    outline = Color(0xFFD5DBE5),
+    outline = StudioLightSeparator,
   )
 
 @Composable

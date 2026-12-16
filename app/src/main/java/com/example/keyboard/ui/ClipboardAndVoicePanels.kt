@@ -1,0 +1,699 @@
+package com.example.keyboard.ui
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Backspace
+import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.outlined.CloudOff
+import androidx.compose.material.icons.outlined.ContentPaste
+import androidx.compose.material.icons.outlined.ContentPasteOff
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Keyboard
+import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.keyboard.data.ClipboardSnippet
+import com.example.keyboard.engine.KeyboardLanguage
+import com.example.keyboard.engine.VoiceDictationState
+import com.example.keyboard.engine.VoiceRecognitionStatus
+import com.example.keyboard.theme.KeyboardThemeSpec
+import com.example.ui.theme.AppleEmerald
+
+@Composable
+fun ClipboardKeyboardPanel(
+  snippets: List<ClipboardSnippet>,
+  clipboardEnabled: Boolean,
+  onToggleClipboardEnabled: (Boolean) -> Unit,
+  theme: KeyboardThemeSpec,
+  panelHeight: Dp,
+  transparency: Float,
+  onPasteSnippet: (String) -> Unit,
+  onTogglePin: (String) -> Unit,
+  onDeleteSnippet: (String) -> Unit,
+  onClearUnpinned: () -> Unit,
+  onBackToAbc: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  val pinned = snippets.filter { it.isPinned }
+  val recent = snippets.filterNot { it.isPinned }
+  val hasUnpinned = recent.isNotEmpty()
+  val cardAlpha = (0.94f - transparency * 0.25f).coerceIn(0.65f, 0.98f)
+  val borderColor = Color(theme.keyTextColor).copy(alpha = if (theme.isDark) 0.14f else 0.08f)
+  val fnColor = Color(theme.specialKeyTextColor)
+
+  Column(
+    modifier = modifier
+      .fillMaxWidth()
+      .height(panelHeight)
+      .padding(horizontal = 8.dp, vertical = 4.dp),
+  ) {
+    // Clean iOS Top Header: ABC back action | Title | Clear + Security Switch
+    Row(
+      modifier = Modifier
+        .fillMaxWidth()
+        .height(36.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+      Row(
+        modifier = Modifier
+          .clickable(
+            interactionSource = remember { MutableInteractionSource() },
+            indication = null,
+            onClick = onBackToAbc,
+          )
+          .padding(horizontal = 6.dp, vertical = 6.dp)
+          .testTag("clipboard_back_abc"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+      ) {
+        Icon(
+          imageVector = Icons.Outlined.Keyboard,
+          contentDescription = "Back to keyboard",
+          tint = fnColor,
+          modifier = Modifier.size(18.dp),
+        )
+        Text(
+          text = "ABC",
+          fontFamily = LocalKeyboardFontFamily.current,
+          fontSize = 12.5.sp,
+          fontWeight = FontWeight.SemiBold,
+          color = fnColor,
+        )
+      }
+
+      Text(
+        text =
+          if (clipboardEnabled && snippets.isNotEmpty()) "Clipboard · ${snippets.size}"
+          else "Clipboard",
+        fontFamily = LocalKeyboardFontFamily.current,
+        fontSize = 13.5.sp,
+        fontWeight = FontWeight.SemiBold,
+        color = Color(theme.keyTextColor).copy(alpha = 0.90f),
+      )
+
+      Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+      ) {
+        if (clipboardEnabled && hasUnpinned) {
+          Box(
+            modifier = Modifier
+              .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onClearUnpinned,
+              )
+              .padding(horizontal = 4.dp, vertical = 6.dp)
+              .testTag("clipboard_clear_button"),
+            contentAlignment = Alignment.Center,
+          ) {
+            Text(
+              text = "Clear",
+              fontFamily = LocalKeyboardFontFamily.current,
+              fontSize = 12.5.sp,
+              fontWeight = FontWeight.Medium,
+              color = Color(0xFFFF3B30),
+            )
+          }
+        }
+
+        CompactIosPanelSwitch(
+          checked = clipboardEnabled,
+          onCheckedChange = onToggleClipboardEnabled,
+          isDarkTheme = theme.isDark,
+          modifier = Modifier.testTag("clipboard_panel_toggle"),
+        )
+      }
+    }
+
+    Spacer(modifier = Modifier.height(6.dp))
+
+    if (!clipboardEnabled) {
+      Box(
+        modifier = Modifier
+          .weight(1f)
+          .fillMaxWidth()
+          .clip(RoundedCornerShape(16.dp))
+          .background(Color(theme.keyColor).copy(alpha = cardAlpha * 0.72f))
+          .border(0.5.dp, borderColor, RoundedCornerShape(16.dp))
+          .testTag("clipboard_disabled_state"),
+        contentAlignment = Alignment.Center,
+      ) {
+        Column(
+          horizontalAlignment = Alignment.CenterHorizontally,
+          verticalArrangement = Arrangement.spacedBy(6.dp),
+          modifier = Modifier.padding(horizontal = 28.dp),
+        ) {
+          Icon(
+            imageVector = Icons.Outlined.ContentPasteOff,
+            contentDescription = null,
+            tint = fnColor.copy(alpha = 0.75f),
+            modifier = Modifier.size(28.dp),
+          )
+          Text(
+            text = "Clipboard is Off",
+            fontFamily = LocalKeyboardFontFamily.current,
+            fontSize = 14.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = Color(theme.keyTextColor),
+          )
+          Text(
+            text = "Turn on the switch above to save copied items for quick pasting.",
+            fontFamily = LocalKeyboardFontFamily.current,
+            fontSize = 12.sp,
+            textAlign = TextAlign.Center,
+            color = Color(theme.keyTextColor).copy(alpha = 0.62f),
+          )
+        }
+      }
+    } else if (snippets.isEmpty()) {
+      Box(
+        modifier = Modifier
+          .weight(1f)
+          .fillMaxWidth()
+          .clip(RoundedCornerShape(16.dp))
+          .background(Color(theme.keyColor).copy(alpha = cardAlpha * 0.72f))
+          .border(0.5.dp, borderColor, RoundedCornerShape(16.dp)),
+        contentAlignment = Alignment.Center,
+      ) {
+        Column(
+          horizontalAlignment = Alignment.CenterHorizontally,
+          verticalArrangement = Arrangement.spacedBy(6.dp),
+          modifier = Modifier.padding(horizontal = 24.dp),
+        ) {
+          Icon(
+            imageVector = Icons.Outlined.ContentPaste,
+            contentDescription = null,
+            tint = fnColor.copy(alpha = 0.80f),
+            modifier = Modifier.size(26.dp),
+          )
+          Text(
+            text = "Clipboard History Empty",
+            fontFamily = LocalKeyboardFontFamily.current,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = Color(theme.keyTextColor),
+          )
+          Text(
+            text = "Copy text anywhere to save it here, or pin favorite snippets from Settings.",
+            fontFamily = LocalKeyboardFontFamily.current,
+            fontSize = 12.sp,
+            textAlign = TextAlign.Center,
+            color = Color(theme.keyTextColor).copy(alpha = 0.62f),
+          )
+        }
+      }
+    } else {
+      LazyColumn(
+        modifier = Modifier
+          .weight(1f)
+          .fillMaxWidth()
+          .testTag("clipboard_list"),
+        contentPadding = PaddingValues(vertical = 2.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+      ) {
+        if (pinned.isNotEmpty()) {
+          item(key = "header_pinned") {
+            Text(
+              text = "PINNED",
+              fontFamily = LocalKeyboardFontFamily.current,
+              fontSize = 10.5.sp,
+              fontWeight = FontWeight.SemiBold,
+              letterSpacing = 0.6.sp,
+              color = Color(theme.accentColor),
+              modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+            )
+          }
+          items(pinned, key = { "pin_${it.id}" }) { item ->
+            ClipboardSnippetCard(
+              snippet = item,
+              theme = theme,
+              cardAlpha = cardAlpha,
+              borderColor = borderColor,
+              onPaste = { onPasteSnippet(item.text) },
+              onTogglePin = { onTogglePin(item.id) },
+              onDelete = { onDeleteSnippet(item.id) },
+            )
+          }
+        }
+
+        if (recent.isNotEmpty()) {
+          item(key = "header_recent") {
+            Text(
+              text = "RECENT COPIES",
+              fontFamily = LocalKeyboardFontFamily.current,
+              fontSize = 10.5.sp,
+              fontWeight = FontWeight.SemiBold,
+              letterSpacing = 0.6.sp,
+              color = Color(theme.keyTextColor).copy(alpha = 0.55f),
+              modifier = Modifier.padding(
+                start = 6.dp,
+                end = 6.dp,
+                top = if (pinned.isNotEmpty()) 4.dp else 1.dp,
+                bottom = 1.dp,
+              ),
+            )
+          }
+          items(recent, key = { "rec_${it.id}" }) { item ->
+            ClipboardSnippetCard(
+              snippet = item,
+              theme = theme,
+              cardAlpha = cardAlpha,
+              borderColor = borderColor,
+              onPaste = { onPasteSnippet(item.text) },
+              onTogglePin = { onTogglePin(item.id) },
+              onDelete = { onDeleteSnippet(item.id) },
+            )
+          }
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun CompactIosPanelSwitch(
+  checked: Boolean,
+  onCheckedChange: (Boolean) -> Unit,
+  isDarkTheme: Boolean,
+  modifier: Modifier = Modifier,
+) {
+  val onColor = if (isDarkTheme) Color(0xFF30D158) else Color(0xFF34C759)
+  val offColor = if (isDarkTheme) Color(0xFF39393D) else Color(0xFFD5D5DC)
+  val trackColor by animateColorAsState(
+    targetValue = if (checked) onColor else offColor,
+    animationSpec = tween(durationMillis = 160),
+    label = "clipboard_panel_switch_track",
+  )
+  val thumbOffset by animateDpAsState(
+    targetValue = if (checked) 18.dp else 0.dp,
+    animationSpec = spring(dampingRatio = 0.80f, stiffness = Spring.StiffnessMedium),
+    label = "clipboard_panel_switch_thumb",
+  )
+
+  Box(
+    modifier = modifier
+      .size(width = 44.dp, height = 26.dp)
+      .clip(CircleShape)
+      .background(trackColor)
+      .toggleable(
+        value = checked,
+        role = Role.Switch,
+        interactionSource = remember { MutableInteractionSource() },
+        indication = null,
+        onValueChange = onCheckedChange,
+      )
+      .padding(2.dp),
+    contentAlignment = Alignment.CenterStart,
+  ) {
+    Box(
+      modifier = Modifier
+        .offset(x = thumbOffset)
+        .size(22.dp)
+        .shadow(2.dp, CircleShape, clip = false)
+        .clip(CircleShape)
+        .background(Color.White),
+    )
+  }
+}
+
+@Composable
+private fun ClipboardSnippetCard(
+  snippet: ClipboardSnippet,
+  theme: KeyboardThemeSpec,
+  cardAlpha: Float,
+  borderColor: Color,
+  onPaste: () -> Unit,
+  onTogglePin: () -> Unit,
+  onDelete: () -> Unit,
+) {
+  Row(
+    modifier = Modifier
+      .fillMaxWidth()
+      .clip(RoundedCornerShape(13.dp))
+      .background(Color(theme.keyColor).copy(alpha = cardAlpha))
+      .border(
+        width = if (snippet.isPinned) 0.75.dp else 0.5.dp,
+        color =
+          if (snippet.isPinned) Color(theme.accentColor).copy(alpha = 0.36f)
+          else borderColor,
+        shape = RoundedCornerShape(13.dp),
+      )
+      .clickable(onClick = onPaste)
+      .padding(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 8.dp)
+      .testTag("clipboard_item_${snippet.id}"),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(8.dp),
+  ) {
+    Text(
+      text = snippet.text.trim(),
+      fontFamily = LocalKeyboardFontFamily.current,
+      fontSize = 13.5.sp,
+      lineHeight = 17.5.sp,
+      maxLines = 2,
+      overflow = TextOverflow.Ellipsis,
+      color = Color(theme.keyTextColor),
+      modifier = Modifier.weight(1f),
+    )
+
+    Box(
+      modifier = Modifier
+        .size(34.dp)
+        .clip(CircleShape)
+        .background(
+          if (snippet.isPinned) Color(theme.accentColor).copy(alpha = 0.14f)
+          else Color.Transparent
+        )
+        .clickable(onClick = onTogglePin)
+        .testTag("clipboard_pin_${snippet.id}"),
+      contentAlignment = Alignment.Center,
+    ) {
+      Icon(
+        imageVector = if (snippet.isPinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
+        contentDescription = if (snippet.isPinned) "Unpin snippet" else "Pin snippet",
+        tint =
+          if (snippet.isPinned) Color(theme.accentColor)
+          else Color(theme.keyTextColor).copy(alpha = 0.52f),
+        modifier = Modifier.size(16.dp),
+      )
+    }
+
+    Box(
+      modifier = Modifier
+        .size(34.dp)
+        .clip(CircleShape)
+        .clickable(onClick = onDelete)
+        .testTag("clipboard_delete_${snippet.id}"),
+      contentAlignment = Alignment.Center,
+    ) {
+      Icon(
+        imageVector = Icons.Outlined.DeleteOutline,
+        contentDescription = "Delete snippet",
+        tint = Color(theme.keyTextColor).copy(alpha = 0.45f),
+        modifier = Modifier.size(16.dp),
+      )
+    }
+  }
+}
+
+@Composable
+fun VoiceDictationPanel(
+  voiceState: VoiceDictationState,
+  language: KeyboardLanguage,
+  theme: KeyboardThemeSpec,
+  panelHeight: Dp,
+  transparency: Float,
+  onStartListening: () -> Unit,
+  onStopListening: () -> Unit,
+  onRequestMicPermission: () -> Unit,
+  onOpenSpeechSettings: () -> Unit,
+  onBackspaceTap: () -> Unit,
+  onDoneToKeyboard: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  val fnColor = Color(theme.specialKeyTextColor)
+  val isListening =
+    voiceState.status == VoiceRecognitionStatus.LISTENING ||
+      voiceState.status == VoiceRecognitionStatus.CONNECTING
+
+  val animatedRms by animateFloatAsState(
+    targetValue = if (isListening) voiceState.rmsLevel.coerceIn(0.08f, 1f) else 0f,
+    animationSpec = tween(110),
+    label = "voice_rms",
+  )
+
+  val idlePulse by rememberInfiniteTransition(label = "voice_idle_pulse").animateFloat(
+    initialValue = 1f,
+    targetValue = 1.07f,
+    animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
+    label = "voice_pulse_scale",
+  )
+
+  Column(
+    modifier = modifier
+      .fillMaxWidth()
+      .height(panelHeight)
+      .padding(horizontal = 8.dp, vertical = 4.dp),
+  ) {
+    // Clean iOS Header: ABC back | Offline Language Label | Gear (Google TTS Settings) + Backspace
+    Row(
+      modifier = Modifier
+        .fillMaxWidth()
+        .height(36.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+      Row(
+        modifier = Modifier
+          .clickable(
+            interactionSource = remember { MutableInteractionSource() },
+            indication = null,
+            onClick = onDoneToKeyboard,
+          )
+          .padding(horizontal = 6.dp, vertical = 6.dp)
+          .testTag("voice_back_abc"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+      ) {
+        Icon(
+          imageVector = Icons.Outlined.Keyboard,
+          contentDescription = "Back to keyboard",
+          tint = fnColor,
+          modifier = Modifier.size(18.dp),
+        )
+        Text(
+          text = "ABC",
+          fontFamily = LocalKeyboardFontFamily.current,
+          fontSize = 12.5.sp,
+          fontWeight = FontWeight.SemiBold,
+          color = fnColor,
+        )
+      }
+
+      Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+      ) {
+        Icon(
+          imageVector = Icons.Outlined.CloudOff,
+          contentDescription = null,
+          tint = if (voiceState.isOnDeviceEngine) AppleEmerald else fnColor.copy(alpha = 0.78f),
+          modifier = Modifier.size(14.dp),
+        )
+        Text(
+          text = "Google Offline · ${language.displayName}",
+          fontFamily = LocalKeyboardFontFamily.current,
+          fontSize = 12.5.sp,
+          fontWeight = FontWeight.Medium,
+          color = Color(theme.keyTextColor).copy(alpha = 0.80f),
+        )
+      }
+
+      Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+      ) {
+        Box(
+          modifier = Modifier
+            .size(width = 36.dp, height = 36.dp)
+            .clickable(
+              interactionSource = remember { MutableInteractionSource() },
+              indication = null,
+              onClick = onOpenSpeechSettings,
+            )
+            .testTag("voice_settings_gear"),
+          contentAlignment = Alignment.Center,
+        ) {
+          Icon(
+            imageVector = Icons.Outlined.Settings,
+            contentDescription = "Google Speech & Voice Pack Settings",
+            tint = fnColor,
+            modifier = Modifier.size(19.dp),
+          )
+        }
+
+        Box(
+          modifier = Modifier
+            .size(width = 36.dp, height = 36.dp)
+            .clickable(
+              interactionSource = remember { MutableInteractionSource() },
+              indication = null,
+              onClick = onBackspaceTap,
+            )
+            .testTag("voice_backspace"),
+          contentAlignment = Alignment.Center,
+        ) {
+          Icon(
+            imageVector = Icons.AutoMirrored.Outlined.Backspace,
+            contentDescription = "Delete",
+            tint = fnColor,
+            modifier = Modifier.size(19.dp),
+          )
+        }
+      }
+    }
+
+    // Centered Live Transcript + Animated Siri-Style Mic Orb
+    Column(
+      modifier = Modifier
+        .weight(1f)
+        .fillMaxWidth(),
+      horizontalAlignment = Alignment.CenterHorizontally,
+      verticalArrangement = Arrangement.Center,
+    ) {
+      val headlineText =
+        when {
+          voiceState.partialText.isNotEmpty() -> voiceState.partialText
+          voiceState.status == VoiceRecognitionStatus.PERMISSION_REQUIRED ->
+            "Microphone access is needed for Google offline voice typing"
+          voiceState.status == VoiceRecognitionStatus.UNAVAILABLE ->
+            voiceState.errorMessage ?: "Speech recognition unavailable"
+          voiceState.status == VoiceRecognitionStatus.ERROR ->
+            voiceState.errorMessage ?: "Tap mic to try again"
+          voiceState.status == VoiceRecognitionStatus.CONNECTING ->
+            "Initializing on-device speech…"
+          voiceState.status == VoiceRecognitionStatus.LISTENING ->
+            "Listening… speak now"
+          voiceState.lastCommittedText.isNotEmpty() ->
+            "\"${voiceState.lastCommittedText}\""
+          else -> "Tap mic to dictate offline"
+        }
+
+      Text(
+        text = headlineText,
+        fontFamily = LocalKeyboardFontFamily.current,
+        fontSize = if (voiceState.partialText.isNotEmpty()) 16.sp else 14.sp,
+        fontWeight = if (voiceState.partialText.isNotEmpty()) FontWeight.Medium else FontWeight.Normal,
+        color =
+          if (voiceState.status == VoiceRecognitionStatus.ERROR) Color(0xFFFF3B30)
+          else Color(theme.keyTextColor).copy(alpha = if (voiceState.partialText.isNotEmpty()) 0.96f else 0.72f),
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+        textAlign = TextAlign.Center,
+        modifier = Modifier
+          .padding(horizontal = 20.dp)
+          .testTag("voice_status_text"),
+      )
+
+      Spacer(modifier = Modifier.height(14.dp))
+
+      if (voiceState.status == VoiceRecognitionStatus.PERMISSION_REQUIRED) {
+        Box(
+          modifier = Modifier
+            .clip(CircleShape)
+            .background(Color(theme.accentColor))
+            .clickable { onRequestMicPermission() }
+            .padding(horizontal = 22.dp, vertical = 10.dp)
+            .testTag("voice_grant_permission"),
+          contentAlignment = Alignment.Center,
+        ) {
+          Text(
+            text = "Allow Microphone",
+            fontFamily = LocalKeyboardFontFamily.current,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = Color(theme.onAccentColor),
+          )
+        }
+      } else {
+        Box(
+          modifier = Modifier.size(90.dp),
+          contentAlignment = Alignment.Center,
+        ) {
+          if (isListening) {
+            val outerScale = 1f + animatedRms * 0.42f
+            Box(
+              modifier = Modifier
+                .size(72.dp)
+                .graphicsLayer {
+                  scaleX = outerScale * idlePulse
+                  scaleY = outerScale * idlePulse
+                }
+                .clip(CircleShape)
+                .background(Color(theme.accentColor).copy(alpha = 0.22f)),
+            )
+          }
+
+          Box(
+            modifier = Modifier
+              .size(66.dp)
+              .clip(CircleShape)
+              .background(
+                Brush.verticalGradient(
+                  colors = listOf(
+                    Color(theme.accentColor),
+                    Color(theme.accentColor).copy(alpha = 0.85f),
+                  )
+                )
+              )
+              .clickable {
+                if (isListening) onStopListening() else onStartListening()
+              }
+              .testTag("voice_mic_orb"),
+            contentAlignment = Alignment.Center,
+          ) {
+            Icon(
+              imageVector = if (isListening) Icons.Rounded.Stop else Icons.Rounded.Mic,
+              contentDescription = if (isListening) "Stop listening" else "Start offline voice typing",
+              tint = Color(theme.onAccentColor),
+              modifier = Modifier.size(30.dp),
+            )
+          }
+        }
+      }
+    }
+  }
+}

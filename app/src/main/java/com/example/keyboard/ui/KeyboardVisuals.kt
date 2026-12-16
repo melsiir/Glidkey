@@ -1,15 +1,23 @@
 package com.example.keyboard.ui
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,9 +31,16 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Backspace
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.ContentPaste
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -506,11 +521,13 @@ fun KeyPopupBubble(
     }
   }
 
-  val bubbleWidthDp = 52.dp
-  val bubbleHeightDp = 60.dp
+  val keyWidthDp = with(density) { keyRect.width.toDp() }
+  val keyHeightDp = with(density) { keyRect.height.toDp() }
+  val bubbleWidthDp = (keyWidthDp * 1.30f).coerceIn(52.dp, 64.dp)
+  val bubbleHeightDp = (keyHeightDp * 1.32f).coerceIn(58.dp, 72.dp)
   val bubbleWidthPx = with(density) { bubbleWidthDp.toPx() }
   val bubbleHeightPx = with(density) { bubbleHeightDp.toPx() }
-  val liftOffsetPx = with(density) { 8.dp.toPx() }
+  val liftOffsetPx = with(density) { 10.dp.toPx() }
 
   val targetX = (keyRect.center.x - bubbleWidthPx / 2f)
     .coerceIn(4f, (containerWidthPx - bubbleWidthPx - 4f).coerceAtLeast(4f))
@@ -525,13 +542,19 @@ fun KeyPopupBubble(
         scaleY = animScale.value
         transformOrigin = TransformOrigin(0.5f, 1f)
       }
-      .shadow(8.dp, RoundedCornerShape(10.dp))
-      .clip(RoundedCornerShape(10.dp))
+      .shadow(
+        elevation = 10.dp,
+        shape = RoundedCornerShape(12.dp),
+        clip = false,
+        ambientColor = Color.Black.copy(alpha = if (theme.isDark) 0.45f else 0.16f),
+        spotColor = Color.Black.copy(alpha = if (theme.isDark) 0.55f else 0.22f),
+      )
+      .clip(RoundedCornerShape(12.dp))
       .background(Color(theme.popupBgColor))
       .border(
-        width = 0.75.dp,
-        color = Color(theme.keyShadowColor).copy(alpha = 0.28f),
-        shape = RoundedCornerShape(10.dp),
+        width = 0.5.dp,
+        color = Color(if (theme.isDark) 0x33FFFFFF else 0x1F000000),
+        shape = RoundedCornerShape(12.dp),
       ),
     contentAlignment = Alignment.Center,
   ) {
@@ -541,7 +564,7 @@ fun KeyPopupBubble(
       fontFamily = LocalKeyboardFontFamily.current,
       fontWeight = FontWeight.Normal,
       fontSize = fontSizeSp.sp,
-      letterSpacing = (-0.4).sp,
+      letterSpacing = (-0.5).sp,
       style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)),
       maxLines = 1,
       softWrap = false,
@@ -613,9 +636,34 @@ fun SuggestionStrip(
   theme: KeyboardThemeSpec,
   stripHeight: Dp = 40.dp,
   transparency: Float = 0f,
+  isToolsExpanded: Boolean = false,
+  isClipboardActive: Boolean = false,
+  isVoiceActive: Boolean = false,
+  quickPasteText: String? = null,
+  pinnedQuickSnippet: String? = null,
+  onToggleTools: () -> Unit = {},
+  onOpenClipboard: () -> Unit = {},
+  onOpenVoice: () -> Unit = {},
+  onQuickPasteClick: (String) -> Unit = {},
+  onDismissQuickPaste: () -> Unit = {},
   onSuggestionClick: (String) -> Unit,
   modifier: Modifier = Modifier,
 ) {
+  val chevronRotation by animateFloatAsState(
+    targetValue = if (isToolsExpanded) 180f else 0f,
+    animationSpec = spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow),
+    label = "strip_chevron_rot",
+  )
+
+  val functionKeyIconColor = Color(theme.specialKeyTextColor)
+
+  val activeQuickClip =
+    when {
+      !quickPasteText.isNullOrBlank() && liveSwipeWord == null -> quickPasteText to false
+      !pinnedQuickSnippet.isNullOrBlank() && liveSwipeWord == null -> pinnedQuickSnippet to true
+      else -> null
+    }
+
   val slots = remember(suggestions, liveSwipeWord) {
     val s0 = suggestions.getOrNull(1) ?: ""
     val s1 = liveSwipeWord ?: suggestions.getOrNull(0) ?: ""
@@ -623,82 +671,250 @@ fun SuggestionStrip(
     listOf(s0, s1, s2)
   }
 
-  val currentSlots by rememberUpdatedState(slots)
-  val currentOnClick by rememberUpdatedState(onSuggestionClick)
-  val bounds = remember { KeyBoundsTracker() }
-
   Row(
     modifier = modifier
       .fillMaxWidth()
       .height(stripHeight)
       .background(Color.Transparent)
-      .onGloballyPositioned { bounds.updateRoot(it) }
-      .pointerInput(Unit) {
-        awaitEachGesture {
-          val down = awaitFirstDown(requireUnconsumed = false)
-          down.consume()
-          while (true) {
-            val event = awaitPointerEvent(PointerEventPass.Main)
-            val change = event.changes.firstOrNull { it.id == down.id } ?: break
-            if (!change.pressed) {
-              change.consume()
-              val pos = change.position
-              bounds.recomputeAll()
-              val hitIdx = bounds.rects.entries.firstOrNull { (_, r) -> r.contains(pos) }?.key?.toIntOrNull()
-              val word = hitIdx?.let { currentSlots.getOrNull(it) }.orEmpty()
-              if (word.isNotBlank()) {
-                currentOnClick(word)
+      .padding(horizontal = 6.dp, vertical = 3.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(4.dp),
+  ) {
+    // Left '>' arrow toggle: clean icon matching function keys, zero outer container or border
+    Box(
+      modifier = Modifier
+        .width(38.dp)
+        .fillMaxHeight()
+        .clickable(
+          interactionSource = remember { MutableInteractionSource() },
+          indication = null,
+          onClick = onToggleTools,
+        )
+        .testTag("strip_tools_toggle"),
+      contentAlignment = Alignment.Center,
+    ) {
+      Icon(
+        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+        contentDescription = if (isToolsExpanded) "Show suggestions" else "Show clipboard and voice tools",
+        tint = functionKeyIconColor,
+        modifier = Modifier
+          .size(22.dp)
+          .graphicsLayer { rotationZ = chevronRotation },
+      )
+    }
+
+    AnimatedContent(
+      targetState = isToolsExpanded,
+      transitionSpec = {
+        (fadeIn(tween(170)) + slideInHorizontally(tween(180)) { -it / 6 }) togetherWith
+          (fadeOut(tween(130)) + slideOutHorizontally(tween(150)) { -it / 8 })
+      },
+      label = "strip_tools_swap",
+      modifier = Modifier
+        .weight(1f)
+        .fillMaxHeight(),
+    ) { toolsShown ->
+      if (toolsShown) {
+        // Expanded minimal iOS icon toolbar: pure icons matching function-key color, no boxes or labels
+        Row(
+          modifier = Modifier.fillMaxSize(),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          IosStripIconTool(
+            icon = Icons.Outlined.ContentPaste,
+            contentDescription = "Clipboard",
+            active = isClipboardActive,
+            tint = functionKeyIconColor,
+            onClick = onOpenClipboard,
+            modifier = Modifier
+              .width(46.dp)
+              .fillMaxHeight()
+              .testTag("strip_clipboard_button"),
+          )
+          IosStripIconTool(
+            icon = Icons.Rounded.Mic,
+            contentDescription = "Voice typing",
+            active = isVoiceActive,
+            tint = functionKeyIconColor,
+            onClick = onOpenVoice,
+            modifier = Modifier
+              .width(46.dp)
+              .fillMaxHeight()
+              .testTag("strip_voice_button"),
+          )
+        }
+      } else {
+        // Normal Suggestions (with optional iOS Quick-Paste / Pinned Snippet Pill)
+        Row(
+          modifier = Modifier.fillMaxSize(),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          if (activeQuickClip != null) {
+            val (clipText, isPinned) = activeQuickClip
+            Row(
+              modifier = Modifier
+                .widthIn(max = 175.dp)
+                .fillMaxHeight()
+                .clip(CircleShape)
+                .background(
+                  Color(theme.keyColor).copy(alpha = (0.94f - transparency * 0.25f).coerceIn(0.65f, 0.98f))
+                )
+                .border(
+                  width = 0.5.dp,
+                  color = Color(theme.accentColor).copy(alpha = 0.35f),
+                  shape = CircleShape,
+                )
+                .clickable { onQuickPasteClick(clipText) }
+                .padding(start = 9.dp, end = if (!isPinned) 4.dp else 10.dp)
+                .testTag("strip_quick_paste_chip"),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+              Icon(
+                imageVector = if (isPinned) Icons.Filled.PushPin else Icons.Outlined.ContentPaste,
+                contentDescription = if (isPinned) "Pinned snippet" else "Paste copied text",
+                tint = Color(theme.accentColor),
+                modifier = Modifier.size(14.dp),
+              )
+              Text(
+                text = clipText.replace('\n', ' ').trim(),
+                color = Color(theme.keyTextColor),
+                fontFamily = LocalKeyboardFontFamily.current,
+                fontWeight = FontWeight.Medium,
+                fontSize = 13.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+              )
+              if (!isPinned) {
+                Box(
+                  modifier = Modifier
+                    .size(22.dp)
+                    .clip(CircleShape)
+                    .clickable(
+                      interactionSource = remember { MutableInteractionSource() },
+                      indication = null,
+                      onClick = onDismissQuickPaste,
+                    )
+                    .testTag("strip_quick_paste_dismiss"),
+                  contentAlignment = Alignment.Center,
+                ) {
+                  Icon(
+                    imageVector = Icons.Outlined.Close,
+                    contentDescription = "Dismiss paste chip",
+                    tint = Color(theme.keyTextColor).copy(alpha = 0.55f),
+                    modifier = Modifier.size(13.dp),
+                  )
+                }
               }
-              break
+            }
+
+            Spacer(modifier = Modifier.width(4.dp))
+
+            // Remaining top 2 suggestions alongside quick-paste chip
+            val compactSlots = listOf(slots[1], slots[2])
+            compactSlots.forEachIndexed { idx, word ->
+              Box(
+                modifier = Modifier
+                  .weight(1f)
+                  .fillMaxHeight()
+                  .clip(RoundedCornerShape(7.dp))
+                  .clickable(enabled = word.isNotBlank()) { onSuggestionClick(word) }
+                  .testTag("suggestion_slot_$idx"),
+                contentAlignment = Alignment.Center,
+              ) {
+                Text(
+                  text = word,
+                  color = Color(theme.suggestionTextColor).copy(alpha = if (idx == 0) 0.96f else 0.86f),
+                  fontFamily = LocalKeyboardFontFamily.current,
+                  fontWeight = if (idx == 0) FontWeight.SemiBold else FontWeight.Normal,
+                  fontSize = 14.5.sp,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
+                  textAlign = TextAlign.Center,
+                )
+              }
+              if (idx == 0) {
+                Box(
+                  modifier = Modifier
+                    .width(1.dp)
+                    .height(16.dp)
+                    .background(Color(theme.suggestionTextColor).copy(alpha = 0.15f))
+                )
+              }
+            }
+          } else {
+            slots.forEachIndexed { index, word ->
+              val isCenter = index == 1
+              Box(
+                modifier = Modifier
+                  .weight(1f)
+                  .fillMaxHeight()
+                  .clip(RoundedCornerShape(7.dp))
+                  .background(
+                    if (isCenter && liveSwipeWord != null) {
+                      Color(theme.accentColor).copy(alpha = 0.16f)
+                    } else {
+                      Color.Transparent
+                    }
+                  )
+                  .clickable(enabled = word.isNotBlank()) { onSuggestionClick(word) }
+                  .testTag("suggestion_slot_$index"),
+                contentAlignment = Alignment.Center,
+              ) {
+                Text(
+                  text = word,
+                  color =
+                    if (isCenter && liveSwipeWord != null) Color(theme.suggestionHighlightColor)
+                    else Color(theme.suggestionTextColor).copy(alpha = if (isCenter) 0.96f else 0.86f),
+                  fontFamily = LocalKeyboardFontFamily.current,
+                  fontWeight = if (isCenter) FontWeight.SemiBold else FontWeight.Normal,
+                  fontSize = 15.sp,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
+                  textAlign = TextAlign.Center,
+                )
+              }
+              if (index < 2) {
+                Box(
+                  modifier = Modifier
+                    .width(1.dp)
+                    .height(16.dp)
+                    .background(Color(theme.suggestionTextColor).copy(alpha = 0.15f))
+                )
+              }
             }
           }
         }
       }
-      .padding(horizontal = 6.dp, vertical = 3.dp),
-    verticalAlignment = Alignment.CenterVertically,
-  ) {
-    slots.forEachIndexed { index, word ->
-      val isCenter = index == 1
-      val slotId = index.toString()
-      TrackKeyBoundsEffect(slotId, bounds)
-      Box(
-        modifier = Modifier
-          .weight(1f)
-          .fillMaxHeight()
-          .onGloballyPositioned { bounds.updateChild(slotId, it) }
-          .clip(RoundedCornerShape(7.dp))
-          .background(
-            if (isCenter && liveSwipeWord != null) {
-              Color(theme.accentColor).copy(alpha = 0.16f)
-            } else {
-              Color.Transparent
-            }
-          )
-          .testTag("suggestion_slot_$index"),
-        contentAlignment = Alignment.Center,
-      ) {
-        Text(
-          text = word,
-          color =
-            if (isCenter && liveSwipeWord != null) Color(theme.suggestionHighlightColor)
-            else Color(theme.suggestionTextColor).copy(alpha = if (isCenter) 0.96f else 0.86f),
-          fontFamily = LocalKeyboardFontFamily.current,
-          fontWeight = if (isCenter) FontWeight.SemiBold else FontWeight.Normal,
-          fontSize = 15.sp,
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis,
-          textAlign = TextAlign.Center,
-        )
-      }
-      if (index < 2) {
-        Box(
-          modifier = Modifier
-            .width(1.dp)
-            .height(16.dp)
-            .background(Color(theme.suggestionTextColor).copy(alpha = 0.15f))
-        )
-      }
     }
+  }
+}
+
+@Composable
+private fun IosStripIconTool(
+  icon: androidx.compose.ui.graphics.vector.ImageVector,
+  contentDescription: String,
+  active: Boolean,
+  tint: Color,
+  onClick: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  Box(
+    modifier = modifier.clickable(
+      interactionSource = remember { MutableInteractionSource() },
+      indication = null,
+      onClick = onClick,
+    ),
+    contentAlignment = Alignment.Center,
+  ) {
+    Icon(
+      imageVector = icon,
+      contentDescription = contentDescription,
+      tint = if (active) tint else tint.copy(alpha = 0.78f),
+      modifier = Modifier.size(20.dp),
+    )
   }
 }
 
@@ -818,274 +1034,6 @@ fun AppleKeycap(
   }
 }
 
-private val EMOJI_CATEGORIES = listOf(
-  "Smileys" to listOf(
-    "😀", "😃", "😄", "😁", "😅", "😂", "🤣",
-    "😊", "😇", "🙂", "😉", "😍", "🥰", "😘",
-    "😋", "😜", "🤪", "😎", "🤩", "🥳", "🤔",
-    "🤗", "😴", "😌", "😢", "😭", "🤯", "🥺",
-  ),
-  "Hands" to listOf(
-    "👍", "👎", "👏", "🙌", "🤝", "🙏", "✌️",
-    "🤞", "🤟", "🤘", "👌", "🤌", "👋", "🫶",
-    "💪", "☝️", "👆", "👇", "👈", "👉", "✍️",
-    "🫡", "🫲", "🖐️", "✋", "👊", "✊", "🫂",
-  ),
-  "Hearts" to listOf(
-    "❤️", "🧡", "💛", "💚", "💙", "💜", "🖤",
-    "🤍", "💖", "✨", "🔥", "💫", "⭐", "🌟",
-    "💥", "💯", "🎉", "🎊", "🏆", "🎯", "💎",
-    "⚡", "🌈", "☀️", "🌙", "❄️", "🍀", "🌹",
-  ),
-  "Food" to listOf(
-    "☕", "🍵", "🍕", "🍔", "🍟", "🌮", "🍣",
-    "🍎", "🍓", "🍉", "🍇", "🍑", "🥑", "🥐",
-    "🍰", "🎂", "🍫", "🍩", "🍪", "🍦", "🍿",
-    "🥤", "🧃", "🍯", "🥗", "🍜", "🍝", "🧁",
-  ),
-  "Travel" to listOf(
-    "📱", "💻", "⌨️", "🎧", "📸", "⌚", "💡",
-    "🔑", "🎨", "🎮", "⚽", "🏀", "🎵", "📚",
-    "🚀", "✈️", "🚗", "🚲", "🏡", "🏖️", "⛰️",
-    "🌍", "🛸", "⛵", "🎁", "🛍️", "📌", "🔔",
-  ),
-)
-
-private const val EMOJI_BACK_ABC = "__emoji_abc__"
-private const val EMOJI_BACKSPACE = "__emoji_del__"
-private const val EMOJI_CAT_PREFIX = "__emoji_cat_"
-
-@Composable
-fun EmojiKeyboardLayer(
-  theme: KeyboardThemeSpec,
-  totalHeight: Dp,
-  transparency: Float,
-  charScale: Float = 1f,
-  keyGap: Dp = 5.dp,
-  cancelToken: Int = 0,
-  isInputActive: () -> Boolean = { true },
-  onEmojiClick: (String) -> Unit,
-  onBackToAbc: () -> Unit,
-  onBackspace: (Boolean) -> Unit,
-  modifier: Modifier = Modifier,
-) {
-  val density = LocalDensity.current
-  val scope = rememberCoroutineScope()
-  var selectedCategory by remember { mutableIntStateOf(0) }
-  val emojis = EMOJI_CATEGORIES[selectedCategory].second
-  val emojiRows = remember(selectedCategory) { emojis.chunked(7) }
-  val compactHeight = totalHeight < 210.dp
-
-  val bounds = remember { KeyBoundsTracker() }
-  var pressedId by remember { mutableStateOf<String?>(null) }
-
-  val currentOnEmoji by rememberUpdatedState(onEmojiClick)
-  val currentOnBack by rememberUpdatedState(onBackToAbc)
-  val currentOnBackspace by rememberUpdatedState(onBackspace)
-  val currentIsInputActive by rememberUpdatedState(isInputActive)
-
-  Box(
-    modifier = modifier
-      .fillMaxWidth()
-      .height(totalHeight)
-      .padding(horizontal = 6.dp, vertical = 4.dp)
-      .onGloballyPositioned { bounds.updateRoot(it) }
-      .pointerInput(cancelToken) {
-        val maxDistPx = with(density) { 20.dp.toPx() }
-        awaitEachGesture {
-          val down = awaitFirstDown(requireUnconsumed = false)
-          val startHit = bounds.findKeyAt(down.position, maxDistPx) ?: return@awaitEachGesture
-          down.consume()
-          pressedId = startHit
-
-          var longTriggered = false
-          var repeatJob: Job? = null
-          try {
-            if (startHit == EMOJI_BACKSPACE) {
-              repeatJob =
-                scope.launch {
-                  delay(380L)
-                  longTriggered = true
-                  while (isActive && currentIsInputActive()) {
-                    currentOnBackspace(true)
-                    delay(70L)
-                  }
-                }
-            }
-
-            while (true) {
-              val event = awaitPointerEvent(PointerEventPass.Main)
-              val change = event.changes.firstOrNull { it.id == down.id } ?: break
-              if (!change.pressed) {
-                repeatJob?.cancel()
-                change.consume()
-                if (!longTriggered) {
-                  val target = bounds.findKeyAt(change.position, maxDistPx) ?: startHit
-                  when {
-                    target == EMOJI_BACK_ABC -> currentOnBack()
-                    target == EMOJI_BACKSPACE -> currentOnBackspace(false)
-                    target.startsWith(EMOJI_CAT_PREFIX) -> {
-                      val idx = target.removePrefix(EMOJI_CAT_PREFIX).toIntOrNull()
-                      if (idx != null && idx in EMOJI_CATEGORIES.indices) {
-                        selectedCategory = idx
-                      }
-                    }
-                    target.startsWith("em_") -> {
-                      val emoji = target.removePrefix("em_")
-                      if (emoji.isNotEmpty()) currentOnEmoji(emoji)
-                    }
-                  }
-                }
-                break
-              }
-            }
-          } finally {
-            repeatJob?.cancel()
-            pressedId = null
-          }
-        }
-      },
-  ) {
-    Column(modifier = Modifier.fillMaxSize()) {
-      // Category Pills Row (non-scrolling, zero touch contention)
-      Row(
-        modifier = Modifier
-          .fillMaxWidth()
-          .height(if (compactHeight) 26.dp else 32.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        EMOJI_CATEGORIES.forEachIndexed { index, (title, _) ->
-          val selected = selectedCategory == index
-          val catId = "$EMOJI_CAT_PREFIX$index"
-          TrackKeyBoundsEffect(catId, bounds)
-          Box(
-            modifier = Modifier
-              .weight(1f)
-              .height(if (compactHeight) 24.dp else 28.dp)
-              .onGloballyPositioned { bounds.updateChild(catId, it) }
-              .clip(RoundedCornerShape(14.dp))
-              .background(
-                if (selected) Color(theme.accentColor).copy(alpha = 0.20f)
-                else if (pressedId == catId) Color(theme.specialKeyPressedColor).copy(alpha = 0.5f)
-                else Color.Transparent
-              ),
-            contentAlignment = Alignment.Center,
-          ) {
-            Text(
-              text = title,
-              fontFamily = LocalKeyboardFontFamily.current,
-              fontSize = if (compactHeight) 10.5.sp else 11.5.sp,
-              fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
-              color =
-                if (selected) Color(theme.accentColor)
-                else Color(theme.keyTextColor).copy(alpha = 0.78f),
-            )
-          }
-        }
-      }
-
-      // 4x7 Crisp Emoji Grid
-      Column(
-        modifier = Modifier
-          .weight(1f)
-          .fillMaxWidth()
-          .padding(vertical = if (compactHeight) 2.dp else 4.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-      ) {
-        emojiRows.forEach { rowEmojis ->
-          Row(
-            modifier = Modifier
-              .weight(1f)
-              .fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
-          ) {
-            rowEmojis.forEach { emoji ->
-              androidx.compose.runtime.key(selectedCategory, emoji) {
-                val id = "em_$emoji"
-                val isPressed = pressedId == id
-                TrackKeyBoundsEffect(id, bounds)
-                Box(
-                  modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .onGloballyPositioned { bounds.updateChild(id, it) }
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(
-                      if (isPressed) Color(theme.keyPressedColor).copy(alpha = 0.75f)
-                      else Color.Transparent
-                    )
-                    .testTag("emoji_cell_$emoji"),
-                  contentAlignment = Alignment.Center,
-                ) {
-                  Text(text = emoji, fontSize = if (compactHeight) 18.sp else 23.sp)
-                }
-              }
-            }
-          }
-        }
-      }
-
-      // Bottom ABC + Backspace Bar
-      val modScale = (1f + (charScale - 1f) * 0.45f).coerceIn(0.85f, 1.15f)
-      Row(
-        modifier = Modifier
-          .fillMaxWidth()
-          .height(if (compactHeight) 34.dp else 42.dp)
-          .padding(top = 2.dp),
-        horizontalArrangement = Arrangement.spacedBy(keyGap),
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        TrackKeyBoundsEffect(EMOJI_BACK_ABC, bounds)
-        Box(
-          modifier = Modifier
-            .weight(1.3f)
-            .fillMaxHeight()
-            .onGloballyPositioned { bounds.updateChild(EMOJI_BACK_ABC, it) }
-            .testTag("emoji_back_abc"),
-        ) {
-          AppleKeycap(
-            label = "ABC",
-            isSpecial = true,
-            isPressed = pressedId == EMOJI_BACK_ABC,
-            theme = theme,
-            fontSizeSp = (if (compactHeight) 13.5f else 15f) * modScale,
-            transparency = transparency,
-            modifier = Modifier.fillMaxSize(),
-          )
-        }
-        Spacer(modifier = Modifier.weight(6.2f))
-        TrackKeyBoundsEffect(EMOJI_BACKSPACE, bounds)
-        Box(
-          modifier = Modifier
-            .weight(1.3f)
-            .fillMaxHeight()
-            .onGloballyPositioned { bounds.updateChild(EMOJI_BACKSPACE, it) }
-            .testTag("emoji_backspace"),
-        ) {
-          AppleKeycap(
-            label = "",
-            isSpecial = true,
-            isPressed = pressedId == EMOJI_BACKSPACE,
-            theme = theme,
-            transparency = transparency,
-            modifier = Modifier.fillMaxSize(),
-          ) {
-            Icon(
-              imageVector = Icons.AutoMirrored.Outlined.Backspace,
-              contentDescription = "Delete",
-              tint = Color(theme.specialKeyTextColor),
-              modifier = Modifier.size(if (compactHeight) 17.dp else 20.dp),
-            )
-          }
-        }
-      }
-    }
-  }
-}
-
 private val NUMPAD_SUBLETTERS = mapOf(
   "2" to "ABC",
   "3" to "DEF",
@@ -1111,7 +1059,12 @@ fun NumberPadLayer(
   cancelToken: Int = 0,
   isInputActive: () -> Boolean = { true },
   onCharacterTap: (String) -> Unit,
-  onBackspaceTap: (Boolean) -> Unit,
+  onBackspaceDownFeedback: () -> Unit = {},
+  onBackspaceTap: () -> Unit,
+  onBackspaceRepeatStart: () -> Unit = {},
+  onBackspaceRepeatStep: (Boolean) -> Unit = { onBackspaceTap() },
+  onBackspaceRepeatEnd: () -> Unit = {},
+  onBackspaceRepeatFeedback: (Boolean) -> Unit = {},
   onActionTap: () -> Unit,
   onSwitchToAbc: () -> Unit,
 ) {
@@ -1121,7 +1074,12 @@ fun NumberPadLayer(
   var pressedKey by remember { mutableStateOf<String?>(null) }
 
   val currentOnChar by rememberUpdatedState(onCharacterTap)
+  val currentOnBackspaceDownFeedback by rememberUpdatedState(onBackspaceDownFeedback)
   val currentOnBackspace by rememberUpdatedState(onBackspaceTap)
+  val currentOnBackspaceRepeatStart by rememberUpdatedState(onBackspaceRepeatStart)
+  val currentOnBackspaceRepeatStep by rememberUpdatedState(onBackspaceRepeatStep)
+  val currentOnBackspaceRepeatEnd by rememberUpdatedState(onBackspaceRepeatEnd)
+  val currentOnBackspaceRepeatFeedback by rememberUpdatedState(onBackspaceRepeatFeedback)
   val currentOnAction by rememberUpdatedState(onActionTap)
   val currentOnAbc by rememberUpdatedState(onSwitchToAbc)
   val currentIsInputActive by rememberUpdatedState(isInputActive)
@@ -1145,19 +1103,31 @@ fun NumberPadLayer(
           val startKey = bounds.findKeyAt(down.position, maxDistPx) ?: return@awaitEachGesture
           down.consume()
           pressedKey = startKey
-          var longTriggered = false
+          if (startKey == "__DEL__") {
+            currentOnBackspaceDownFeedback()
+          }
 
+          var longTriggered = false
+          var backspaceRepeatStarted = false
           var longJob: Job? = null
           try {
             longJob =
               when (startKey) {
                 "__DEL__" -> {
                   scope.launch {
-                    delay(380L)
+                    delay(300L)
+                    if (!isActive || !currentIsInputActive()) return@launch
                     longTriggered = true
+                    backspaceRepeatStarted = true
+                    currentOnBackspaceRepeatStart()
+                    currentOnBackspaceRepeatFeedback(true)
+                    delay(50L)
+                    var tick = 1
                     while (isActive && currentIsInputActive()) {
-                      currentOnBackspace(true)
-                      delay(70L)
+                      currentOnBackspaceRepeatStep(false)
+                      currentOnBackspaceRepeatFeedback(tick % 2 == 0)
+                      tick++
+                      delay(if (tick <= 8) 50L else 42L)
                     }
                   }
                 }
@@ -1183,7 +1153,7 @@ fun NumberPadLayer(
                 if (!longTriggered) {
                   val target = bounds.findKeyAt(change.position, maxDistPx) ?: startKey
                   when (target) {
-                    "__DEL__" -> currentOnBackspace(false)
+                    "__DEL__" -> currentOnBackspace()
                     "__ACTION__" -> currentOnAction()
                     else -> currentOnChar(target)
                   }
@@ -1193,6 +1163,9 @@ fun NumberPadLayer(
             }
           } finally {
             longJob?.cancel()
+            if (backspaceRepeatStarted) {
+              currentOnBackspaceRepeatEnd()
+            }
             pressedKey = null
           }
         }

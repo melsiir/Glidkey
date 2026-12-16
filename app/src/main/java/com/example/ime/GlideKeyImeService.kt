@@ -1,6 +1,7 @@
 package com.example.ime
 
 import android.content.Context
+import android.content.Intent
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
@@ -13,6 +14,7 @@ import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.view.inputmethod.InputMethodSubtype
+import com.example.MainActivity
 import com.example.R
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.WindowInsets
@@ -45,11 +47,15 @@ import androidx.savedstate.SavedStateRegistry
 import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import com.example.keyboard.data.ClipboardHistoryRepository
+import com.example.keyboard.data.ClipboardSnippet
 import com.example.keyboard.data.KeyboardPreferencesRepository
+import com.example.keyboard.data.SystemClipboardMonitor
 import com.example.keyboard.engine.GlideKeyController
 import com.example.keyboard.engine.ImeActionType
 import com.example.keyboard.engine.ImeInputTarget
 import com.example.keyboard.engine.KeyboardLanguage
+import com.example.keyboard.engine.OfflineSpeechRecognizerManager
 import com.example.keyboard.engine.WordDictionary
 import com.example.keyboard.theme.KeyboardSettings
 import com.example.keyboard.theme.KeyboardThemePresets
@@ -80,6 +86,9 @@ class GlideKeyImeService :
     get() = savedStateRegistryController.savedStateRegistry
 
   private lateinit var repository: KeyboardPreferencesRepository
+  private lateinit var clipboardRepository: ClipboardHistoryRepository
+  private lateinit var clipboardMonitor: SystemClipboardMonitor
+  private lateinit var speechManager: OfflineSpeechRecognizerManager
   private lateinit var controller: GlideKeyController
   private var inputComposeView: ComposeView? = null
   private var latestSettings = KeyboardSettings()
@@ -95,6 +104,7 @@ class GlideKeyImeService :
     lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
 
     repository = KeyboardPreferencesRepository(applicationContext)
+    clipboardRepository = ClipboardHistoryRepository(applicationContext)
     val imeTarget =
       ImeInputTarget(
         connectionProvider = { currentInputConnection },
@@ -105,6 +115,18 @@ class GlideKeyImeService :
         dictionaryProvider = { lang -> WordDictionary.getInstance(applicationContext, lang) },
         inputTarget = imeTarget,
       )
+    clipboardMonitor =
+      SystemClipboardMonitor(
+        context = applicationContext,
+        repository = clipboardRepository,
+        scope = serviceScope,
+        isEnabledProvider = { latestSettings.clipboardEnabled },
+      ).also { it.start() }
+
+    speechManager =
+      OfflineSpeechRecognizerManager(applicationContext) { spokenText ->
+        controller.onVoiceTextCommitted(spokenText, latestSettings)
+      }
   }
 
   override fun onEvaluateFullscreenMode(): Boolean {
@@ -159,6 +181,10 @@ class GlideKeyImeService :
 
       setContent {
         val settings by repository.settingsFlow.collectAsState(initial = KeyboardSettings())
+        val clipboardSnippets by clipboardRepository.snippetsFlow.collectAsState(initial = emptyList<ClipboardSnippet>())
+        val quickPasteText by clipboardMonitor.latestQuickPaste.collectAsState()
+        val voiceState by speechManager.state.collectAsState()
+
         latestSettings = settings
         val systemDark = isSystemInDarkTheme()
         val activeTheme = rememberResolvedKeyboardTheme(settings = settings, isSystemDark = systemDark)
@@ -216,9 +242,58 @@ class GlideKeyImeService :
             controller = controller,
             settings = settings,
             isSystemDark = systemDark,
+            clipboardSnippets = clipboardSnippets,
+            quickPasteText = quickPasteText,
+            voiceState = voiceState,
             onCycleLanguage = { delta -> cycleLanguage(settings, delta) },
             onGlobeLongPress = { switchKeyboard() },
             onSwitchSystemKeyboard = { switchKeyboard() },
+            onRecordRecentEmoji = { emoji ->
+              serviceScope.launch { repository.recordRecentEmoji(emoji) }
+            },
+            onPasteClipboardSnippet = { clipText ->
+              controller.onClipboardSnippetSelected(clipText, latestSettings)
+              clipboardMonitor.markPastedOrDismissed()
+            },
+            onDismissQuickPaste = { clipboardMonitor.markPastedOrDismissed() },
+            onTogglePinSnippet = { id ->
+              serviceScope.launch { clipboardRepository.togglePin(id) }
+            },
+            onDeleteClipboardSnippet = { id ->
+              serviceScope.launch { clipboardRepository.deleteSnippet(id) }
+            },
+            onClearUnpinnedClipboard = {
+              serviceScope.launch { clipboardRepository.clearUnpinned() }
+            },
+            onSyncSystemClipboard = { clipboardMonitor.syncFromSystemClipboard() },
+            onToggleClipboardEnabled = { enabled ->
+              latestSettings = latestSettings.copy(clipboardEnabled = enabled)
+              serviceScope.launch { repository.setClipboardEnabled(enabled) }
+              if (!enabled) {
+                clipboardMonitor.markPastedOrDismissed()
+              } else {
+                clipboardMonitor.syncFromSystemClipboard()
+              }
+            },
+            onStartVoiceListening = {
+              val lang = KeyboardLanguage.fromCode(latestSettings.activeLanguageCode)
+              speechManager.startListening(
+                language = lang,
+                preferOfflineOnly = latestSettings.offlineSpeechOnly,
+              )
+            },
+            onStopVoiceListening = { speechManager.stopListening() },
+            onRequestMicPermission = {
+              val intent =
+                Intent(this@GlideKeyImeService, MainActivity::class.java).apply {
+                  addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                  putExtra(MainActivity.EXTRA_REQUEST_MIC_PERMISSION, true)
+                }
+              startActivity(intent)
+            },
+            onOpenSpeechSettings = {
+              OfflineSpeechRecognizerManager.openGoogleSpeechSettings(this@GlideKeyImeService)
+            },
             bottomInsetsModifier = bottomAndSideInsets,
           )
         }
@@ -245,6 +320,8 @@ class GlideKeyImeService :
       actionType = actionType,
       settings = latestSettings,
     )
+    clipboardMonitor.syncFromSystemClipboard()
+    speechManager.refreshPermissionState()
     applyCurrentImeWindowAppearance(force = true)
     window?.window?.decorView?.post { applyCurrentImeWindowAppearance(force = true) }
   }
@@ -265,12 +342,15 @@ class GlideKeyImeService :
 
   override fun onFinishInputView(finishingInput: Boolean) {
     super.onFinishInputView(finishingInput)
+    speechManager.stopListening()
     controller.onInputSessionEnded()
     lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
   }
 
   override fun onWindowShown() {
     super.onWindowShown()
+    clipboardMonitor.syncFromSystemClipboard()
+    speechManager.refreshPermissionState()
     applyCurrentImeWindowAppearance(force = true)
     window?.window?.decorView?.post {
       applyCurrentImeWindowAppearance(force = true)
@@ -281,10 +361,13 @@ class GlideKeyImeService :
     super.onWindowHidden()
     lastAppliedBlurRadius = -1
     lastAppliedSemRadius = -1
+    speechManager.stopListening()
     controller.onInputSessionEnded()
   }
 
   override fun onDestroy() {
+    clipboardMonitor.stop()
+    speechManager.cancelAndDestroy()
     inputComposeView = null
     serviceScope.cancel()
     lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)

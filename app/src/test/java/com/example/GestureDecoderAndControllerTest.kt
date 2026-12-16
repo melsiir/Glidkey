@@ -419,4 +419,119 @@ class GestureDecoderAndControllerTest {
     assertEquals(null, defaults.customFontPath)
     assertEquals(null, defaults.customFontName)
   }
+
+  @Test
+  fun fastBackspaceRepeatDeletesCharactersWordsAndEmojisCleanly() {
+    val dict = loadDictionary("english_words.txt")
+    val target = SandboxInputTarget()
+    val controller = GlideKeyController(dict, target)
+    val settings = KeyboardSettings()
+
+    // 1. Atomic emoji & multi-char delete without splitting surrogate pairs
+    target.commitText("Hi 😀👍🏻")
+    controller.onBackspaceRepeatStart(settings)
+    assertEquals("Hi 😀", target.state.value.text) // deletes 👍🏻 atomically
+    controller.onBackspaceRepeatStep(deleteWholeWord = false)
+    assertEquals("Hi ", target.state.value.text) // deletes 😀 atomically
+
+    // 2. Accelerated whole-word deletion during prolonged hold
+    target.clearText()
+    target.commitText("hello world keyboard")
+    controller.onBackspaceRepeatStart(settings)
+    assertEquals("hello world keyboar", target.state.value.text)
+    controller.onBackspaceRepeatStep(deleteWholeWord = true)
+    assertEquals("hello world ", target.state.value.text)
+    controller.onBackspaceRepeatStep(deleteWholeWord = true)
+    assertEquals("hello ", target.state.value.text)
+    controller.onBackspaceRepeatEnd(settings)
+    assertEquals(com.example.keyboard.engine.ShiftState.OFF, controller.uiState.value.shiftState)
+  }
+
+  @Test
+  fun systemEmojiCatalogDiscoversEmojisFlagsAndSearchesByName() {
+    val catalog = com.example.keyboard.engine.SystemEmojiCatalog.getOrBuildBlocking()
+    assertTrue("Expected dynamically discovered catalog to load", catalog.isLoaded)
+    assertTrue(
+      "Expected hundreds of system emojis discovered dynamically, got ${catalog.allEntries.size}",
+      catalog.allEntries.size > 300,
+    )
+
+    val fireMatches = com.example.keyboard.engine.SystemEmojiCatalog.search("fire", catalog)
+    assertTrue("Expected 🔥 in 'fire' search results", fireMatches.any { it.emoji == "🔥" })
+
+    val flags = catalog.byCategory[com.example.keyboard.engine.EmojiCategory.FLAGS].orEmpty()
+    assertTrue("Expected dynamic ISO flags", flags.size > 150)
+
+    val saMatches = com.example.keyboard.engine.SystemEmojiCatalog.search("saudi", catalog)
+    assertTrue("Expected Saudi flag in search results", saMatches.any { it.emoji == "🇸🇦" })
+  }
+
+  @Test
+  fun clipboardLogicPinsDeduplicatesAndPreservesPinnedOnClear() {
+    val initial = emptyList<com.example.keyboard.data.ClipboardSnippet>()
+    val step1 = com.example.keyboard.data.ClipboardHistoryLogic.recordText(initial, "first clip", 100L)
+    val step2 = com.example.keyboard.data.ClipboardHistoryLogic.recordText(step1, "email@example.com", 200L, pinByDefault = true)
+    val step3 = com.example.keyboard.data.ClipboardHistoryLogic.recordText(step2, "third clip", 300L)
+
+    // Pinned snippet should sort first even when newer unpinned items are added
+    assertEquals("email@example.com", step3.first().text)
+    assertTrue(step3.first().isPinned)
+    assertEquals(3, step3.size)
+
+    // Re-copying a pinned snippet preserves its pinned state and updates timestamp without duplicating
+    val step4 = com.example.keyboard.data.ClipboardHistoryLogic.recordText(step3, "email@example.com", 400L)
+    assertEquals(3, step4.size)
+    assertTrue(step4.first { it.text == "email@example.com" }.isPinned)
+
+    // Clearing unpinned removes only non-pinned entries
+    val cleared = com.example.keyboard.data.ClipboardHistoryLogic.clearUnpinned(step4)
+    assertEquals(1, cleared.size)
+    assertEquals("email@example.com", cleared.single().text)
+  }
+
+  @Test
+  fun controllerCommitsClipboardAndVoiceWithSmartSpacingAndTracksWordPrefix() {
+    val dict = loadDictionary("english_words.txt")
+    val target = SandboxInputTarget()
+    val controller = GlideKeyController(dict, target)
+    val settings = KeyboardSettings()
+
+    // Voice dictation at start of sentence capitalizes first character
+    controller.onVoiceTextCommitted("hello world", settings)
+    assertEquals("Hello world", target.state.value.text)
+    assertTrue(controller.uiState.value.hasActiveWordPrefix)
+
+    // Subsequent voice utterance adds a leading space automatically
+    controller.onVoiceTextCommitted("how are you", settings)
+    assertEquals("Hello world how are you", target.state.value.text)
+
+    // Clipboard snippet ending with punctuation clears active word prefix for quick-paste bar
+    controller.onClipboardSnippetSelected("!", settings)
+    assertEquals("Hello world how are you!", target.state.value.text)
+    assertFalse(controller.uiState.value.hasActiveWordPrefix)
+
+    controller.onCharacterTap("t", settings)
+    assertTrue(controller.uiState.value.hasActiveWordPrefix)
+    controller.onSpaceTap(settings)
+    assertFalse(controller.uiState.value.hasActiveWordPrefix)
+  }
+
+  @Test
+  fun offlineSpeechMapsLanguagesAndErrorMessagesCleanly() {
+    assertEquals("en-US", com.example.keyboard.engine.OfflineSpeechRecognizerManager.bcp47TagFor(KeyboardLanguage.ENGLISH))
+    assertEquals("ar-SA", com.example.keyboard.engine.OfflineSpeechRecognizerManager.bcp47TagFor(KeyboardLanguage.ARABIC))
+    assertEquals("fr-FR", com.example.keyboard.engine.OfflineSpeechRecognizerManager.bcp47TagFor(KeyboardLanguage.FRENCH))
+    assertEquals("es-ES", com.example.keyboard.engine.OfflineSpeechRecognizerManager.bcp47TagFor(KeyboardLanguage.SPANISH))
+    assertEquals("de-DE", com.example.keyboard.engine.OfflineSpeechRecognizerManager.bcp47TagFor(KeyboardLanguage.GERMAN))
+
+    val msg =
+      com.example.keyboard.engine.OfflineSpeechRecognizerManager.mapSpeechErrorMessage(
+        android.speech.SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE,
+        KeyboardLanguage.ARABIC,
+        preferOffline = true,
+      )
+    assertTrue(msg.contains("Offline", ignoreCase = true))
+    assertTrue(msg.contains("Arabic", ignoreCase = true))
+  }
 }
+

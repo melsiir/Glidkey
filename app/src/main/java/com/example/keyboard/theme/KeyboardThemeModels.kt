@@ -120,6 +120,10 @@ data class KeyboardSettings(
   val wallpaperImagePath: String? = null,
   val wallpaperBlurRadiusDp: Float = 24f,
   val wallpaperDimAmount: Float = 0.20f,
+  val recentEmojis: List<String> = emptyList(),
+  val clipboardEnabled: Boolean = true,
+  val showQuickPasteSuggestion: Boolean = true,
+  val offlineSpeechOnly: Boolean = true,
 ) {
   fun resolveEffectiveDark(systemDark: Boolean): Boolean {
     return when (appearanceMode) {

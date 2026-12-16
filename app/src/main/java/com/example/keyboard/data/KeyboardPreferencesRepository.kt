@@ -21,7 +21,7 @@ import com.example.keyboard.theme.TrailStyle
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
-private val Context.glideKeyDataStore: DataStore<Preferences> by preferencesDataStore(name = "glidekey_settings")
+internal val Context.glideKeyDataStore: DataStore<Preferences> by preferencesDataStore(name = "glidekey_settings")
 
 class KeyboardPreferencesRepository(private val context: Context) {
 
@@ -69,6 +69,10 @@ class KeyboardPreferencesRepository(private val context: Context) {
     val WALLPAPER_IMAGE_PATH = stringPreferencesKey("wallpaper_image_path")
     val WALLPAPER_BLUR_RADIUS_DP = floatPreferencesKey("wallpaper_blur_radius_dp")
     val WALLPAPER_DIM_AMOUNT = floatPreferencesKey("wallpaper_dim_amount")
+    val RECENT_EMOJIS = stringPreferencesKey("recent_emojis")
+    val CLIPBOARD_ENABLED = booleanPreferencesKey("clipboard_enabled")
+    val SHOW_QUICK_PASTE = booleanPreferencesKey("show_quick_paste")
+    val OFFLINE_SPEECH_ONLY = booleanPreferencesKey("offline_speech_only")
   }
 
   val settingsFlow: Flow<KeyboardSettings> =
@@ -136,6 +140,14 @@ class KeyboardPreferencesRepository(private val context: Context) {
         wallpaperImagePath = prefs[Keys.WALLPAPER_IMAGE_PATH],
         wallpaperBlurRadiusDp = (prefs[Keys.WALLPAPER_BLUR_RADIUS_DP] ?: 24f).coerceIn(8f, 50f),
         wallpaperDimAmount = (prefs[Keys.WALLPAPER_DIM_AMOUNT] ?: 0.20f).coerceIn(0f, 0.70f),
+        recentEmojis =
+          prefs[Keys.RECENT_EMOJIS]
+            ?.split("\u001F")
+            ?.filter { it.isNotEmpty() }
+            ?: emptyList(),
+        clipboardEnabled = prefs[Keys.CLIPBOARD_ENABLED] ?: true,
+        showQuickPasteSuggestion = prefs[Keys.SHOW_QUICK_PASTE] ?: true,
+        offlineSpeechOnly = prefs[Keys.OFFLINE_SPEECH_ONLY] ?: true,
       )
     }
 
@@ -388,5 +400,30 @@ class KeyboardPreferencesRepository(private val context: Context) {
     context.glideKeyDataStore.edit {
       it[Keys.WALLPAPER_DIM_AMOUNT] = dim.coerceIn(0f, 0.70f)
     }
+  }
+
+  suspend fun recordRecentEmoji(emoji: String) {
+    if (emoji.isBlank()) return
+    context.glideKeyDataStore.edit { prefs ->
+      val current =
+        prefs[Keys.RECENT_EMOJIS]
+          ?.split("\u001F")
+          ?.filter { it.isNotEmpty() && it != emoji }
+          .orEmpty()
+      val updated = (listOf(emoji) + current).take(35)
+      prefs[Keys.RECENT_EMOJIS] = updated.joinToString("\u001F")
+    }
+  }
+
+  suspend fun setClipboardEnabled(enabled: Boolean) {
+    context.glideKeyDataStore.edit { it[Keys.CLIPBOARD_ENABLED] = enabled }
+  }
+
+  suspend fun setShowQuickPasteSuggestion(enabled: Boolean) {
+    context.glideKeyDataStore.edit { it[Keys.SHOW_QUICK_PASTE] = enabled }
+  }
+
+  suspend fun setOfflineSpeechOnly(enabled: Boolean) {
+    context.glideKeyDataStore.edit { it[Keys.OFFLINE_SPEECH_ONLY] = enabled }
   }
 }

@@ -46,27 +46,35 @@ jobs:
             echo "Generated test debug.keystore"
           fi
 
-      - name: Prepare release test signature keystore
+      - name: Prepare release signature keystore
         env:
           SECRET_KEYSTORE_B64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
           SECRET_STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           SECRET_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           SECRET_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
         run: |
-          KEYSTORE_FILE="${{ runner.temp }}/test-upload-key.jks"
+          KEYSTORE_FILE="${{ runner.temp }}/release-upload-key.jks"
+          TARGET_ALIAS="${SECRET_KEY_ALIAS:-dexter}"
+          REPO_KEYSTORE=$(find . -maxdepth 3 -type f \( -name "*.jks" -o -name "*.keystore" -o -name "*.p12" \) ! -name "debug.keystore" -not -path "*/.git/*" -not -path "*/build/*" -not -path "*/.gradle/*" | sort | head -n 1)
+
           if [ -n "$SECRET_KEYSTORE_B64" ]; then
             echo "$SECRET_KEYSTORE_B64" | base64 -d > "$KEYSTORE_FILE"
             STORE_PW="$SECRET_STORE_PASSWORD"
-            KEY_PW="$SECRET_KEY_PASSWORD"
-            TARGET_ALIAS="${SECRET_KEY_ALIAS:-dexter}"
-            if [ -n "$TARGET_ALIAS" ] && [ "$TARGET_ALIAS" != "upload" ]; then
-              echo "Mapping alias '$TARGET_ALIAS' to 'upload'..."
-              keytool -changealias -alias "$TARGET_ALIAS" -destalias "upload" -keystore "$KEYSTORE_FILE" -storepass "$STORE_PW" -keypass "$KEY_PW" || true
+            KEY_PW="${SECRET_KEY_PASSWORD:-$SECRET_STORE_PASSWORD}"
+            echo "Using repository RELEASE_KEYSTORE_BASE64 secret"
+          elif [ -n "$REPO_KEYSTORE" ]; then
+            cp "$REPO_KEYSTORE" "$KEYSTORE_FILE"
+            STORE_PW="$SECRET_STORE_PASSWORD"
+            KEY_PW="${SECRET_KEY_PASSWORD:-$SECRET_STORE_PASSWORD}"
+            if [ -z "$STORE_PW" ]; then
+              echo "::error::Found keystore '$REPO_KEYSTORE' in repository, but STORE_PASSWORD secret is not set."
+              exit 1
             fi
-            echo "Using repository release keystore secret"
+            echo "Using repository keystore file: $REPO_KEYSTORE"
           else
             STORE_PW="testpass123"
             KEY_PW="testpass123"
+            TARGET_ALIAS="upload"
             rm -f "$KEYSTORE_FILE"
             keytool -genkeypair -v \
               -keystore "$KEYSTORE_FILE" \
@@ -80,6 +88,19 @@ jobs:
               -dname "CN=GlideKey Test CI,OU=Mobile,O=GlideKey,L=San Francisco,ST=CA,C=US"
             echo "Generated ephemeral test release keystore (alias: upload)"
           fi
+
+          if [ -n "$TARGET_ALIAS" ] && [ "$TARGET_ALIAS" != "upload" ]; then
+            if ! keytool -list -keystore "$KEYSTORE_FILE" -storepass "$STORE_PW" -alias "upload" >/dev/null 2>&1; then
+              echo "Mapping keystore alias '$TARGET_ALIAS' -> 'upload'..."
+              keytool -changealias \
+                -alias "$TARGET_ALIAS" \
+                -destalias "upload" \
+                -keystore "$KEYSTORE_FILE" \
+                -storepass "$STORE_PW" \
+                -keypass "$KEY_PW"
+            fi
+          fi
+
           echo "KEYSTORE_PATH=$KEYSTORE_FILE" >> "$GITHUB_ENV"
           echo "STORE_PASSWORD=$STORE_PW" >> "$GITHUB_ENV"
           echo "KEY_PASSWORD=$KEY_PW" >> "$GITHUB_ENV"

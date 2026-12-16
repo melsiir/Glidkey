@@ -18,6 +18,8 @@ enum class KeyboardLayer {
   SYMBOLS_EXT,
   EMOJI,
   NUMBER_PAD,
+  CLIPBOARD,
+  VOICE,
 }
 
 enum class ImeActionType {
@@ -38,6 +40,10 @@ enum class ShiftState {
 interface KeyboardInputTarget {
   fun commitText(text: String)
   fun deleteBeforeCursor(count: Int)
+  fun prepareFastDelete() {}
+  fun fastDeleteForRepeat(deleteWholeWord: Boolean) {
+    deleteBeforeCursor(1)
+  }
   fun hasSelection(): Boolean = false
   fun deleteSelection() {}
   fun replaceWordBeforeCursor(oldLength: Int, newWord: String)
@@ -45,6 +51,111 @@ interface KeyboardInputTarget {
   fun sendEnter()
   fun getTextBeforeCursor(maxChars: Int): String
   fun getTextAfterCursor(maxChars: Int): String
+}
+
+internal object GraphemeDeleteHelper {
+  fun trailingGraphemeLength(text: CharSequence): Int {
+    val len = text.length
+    if (len <= 0) return 0
+    if (len == 1) return 1
+
+    val icuLen =
+      runCatching {
+        val bi = android.icu.text.BreakIterator.getCharacterInstance()
+        bi.setText(text.toString())
+        val end = bi.last()
+        val prev = bi.previous()
+        if (prev != android.icu.text.BreakIterator.DONE && end > prev) end - prev else -1
+      }.getOrDefault(-1)
+    if (icuLen in 1..len) return icuLen
+
+    // Fallback for pre-ICU or plain JVM unit-test environments: handles variation selectors,
+    // keycaps, Fitzpatrick skin tones, ZWJ sequences, and paired country flags atomically.
+    var idx = len
+    fun prevCp(endIdx: Int): Int = if (endIdx > 0) Character.codePointBefore(text, endIdx) else -1
+
+    // Trailing variation selectors, keycap combiner, or tag cancel end
+    while (idx > 0) {
+      val cp = prevCp(idx)
+      if (cp == 0xFE0F || cp == 0xFE0E || cp == 0x20E3 || cp in 0xE0020..0xE007F) {
+        idx -= Character.charCount(cp)
+      } else {
+        break
+      }
+    }
+    if (idx <= 0) return len
+
+    var cp = prevCp(idx)
+    idx -= Character.charCount(cp)
+
+    // Country flags: two adjacent regional indicators (0x1F1E6..0x1F1FF)
+    if (cp in 0x1F1E6..0x1F1FF && idx > 0 && prevCp(idx) in 0x1F1E6..0x1F1FF) {
+      val firstFlag = prevCp(idx)
+      idx -= Character.charCount(firstFlag)
+      return (len - idx).coerceIn(1, len)
+    }
+
+    // Fitzpatrick skin tone modifier attaches to preceding base emoji (and optional ZWJ chain)
+    if (cp in 0x1F3FB..0x1F3FF && idx > 0) {
+      while (idx > 0 && (prevCp(idx) == 0xFE0F || prevCp(idx) == 0xFE0E)) {
+        idx -= Character.charCount(prevCp(idx))
+      }
+      if (idx > 0) {
+        cp = prevCp(idx)
+        idx -= Character.charCount(cp)
+      }
+    }
+
+    // Zero-Width Joiner (U+200D) sequences
+    while (idx > 0 && prevCp(idx) == 0x200D) {
+      idx -= Character.charCount(0x200D)
+      while (idx > 0 && (prevCp(idx) == 0xFE0F || prevCp(idx) == 0xFE0E)) {
+        idx -= Character.charCount(prevCp(idx))
+      }
+      if (idx > 0) {
+        val nextCp = prevCp(idx)
+        idx -= Character.charCount(nextCp)
+        if (nextCp in 0x1F3FB..0x1F3FF && idx > 0) {
+          val baseCp = prevCp(idx)
+          idx -= Character.charCount(baseCp)
+        }
+      }
+    }
+
+    return (len - idx).coerceIn(1, len)
+  }
+
+  fun trailingWordDeleteLength(text: CharSequence): Int {
+    val len = text.length
+    if (len <= 0) return 0
+    var idx = len
+    // First consume trailing horizontal spaces (stop at newline if non-empty before it)
+    while (idx > 0 && (text[idx - 1] == ' ' || text[idx - 1] == '\t')) {
+      idx--
+    }
+    if (idx == 0) return len
+
+    if (text[idx - 1] == '\n' || text[idx - 1] == '\r') {
+      return if (idx < len) len - idx else 1
+    }
+
+    val lastCp = Character.codePointBefore(text, idx)
+    if (Character.isLetterOrDigit(lastCp) || lastCp == '_'.code || lastCp == '\''.code) {
+      while (idx > 0) {
+        val cp = Character.codePointBefore(text, idx)
+        if (Character.isLetterOrDigit(cp) || cp == '_'.code || cp == '\''.code) {
+          idx -= Character.charCount(cp)
+        } else {
+          break
+        }
+      }
+      return (len - idx).coerceAtLeast(1)
+    }
+
+    // For emojis or punctuation runs, remove at least one full trailing grapheme cluster
+    val grapheme = trailingGraphemeLength(text.subSequence(0, idx))
+    return (len - (idx - grapheme)).coerceAtLeast(1)
+  }
 }
 
 data class SandboxComposerState(
@@ -102,10 +213,38 @@ class SandboxInputTarget : KeyboardInputTarget {
     }
     _state.update { current ->
       val pos = current.selection.coerceIn(0, current.text.length)
-      val delCount = min(count, pos)
+      if (pos == 0) return@update current
+      val delCount =
+        if (count == 1) {
+          val windowStart = max(0, pos - 24)
+          GraphemeDeleteHelper.trailingGraphemeLength(current.text.subSequence(windowStart, pos))
+        } else {
+          min(count, pos)
+        }
       if (delCount == 0) return@update current
       val nextText = current.text.removeRange(pos - delCount, pos)
       val nextPos = pos - delCount
+      current.copy(text = nextText, selection = nextPos, selectionEnd = nextPos)
+    }
+  }
+
+  override fun fastDeleteForRepeat(deleteWholeWord: Boolean) {
+    _state.update { current ->
+      val pos = min(current.selection, current.selectionEnd).coerceIn(0, current.text.length)
+      val end = max(current.selection, current.selectionEnd).coerceIn(0, current.text.length)
+      if (pos != end) {
+        val nextText = current.text.removeRange(pos, end)
+        return@update current.copy(text = nextText, selection = pos, selectionEnd = pos)
+      }
+      if (pos == 0) return@update current
+      val windowStart = max(0, pos - if (deleteWholeWord) 48 else 24)
+      val slice = current.text.subSequence(windowStart, pos)
+      val delCount =
+        if (deleteWholeWord) GraphemeDeleteHelper.trailingWordDeleteLength(slice)
+        else GraphemeDeleteHelper.trailingGraphemeLength(slice)
+      val safeDel = min(delCount, pos)
+      val nextText = current.text.removeRange(pos - safeDel, pos)
+      val nextPos = pos - safeDel
       current.copy(text = nextText, selection = nextPos, selectionEnd = nextPos)
     }
   }
@@ -192,6 +331,10 @@ class ImeInputTarget(
     connectionProvider()?.commitText(text, 1)
   }
 
+  override fun prepareFastDelete() {
+    connectionProvider()?.finishComposingText()
+  }
+
   override fun deleteBeforeCursor(count: Int) {
     if (count <= 0) return
     val ic = connectionProvider() ?: return
@@ -199,12 +342,32 @@ class ImeInputTarget(
       deleteSelection()
       return
     }
+    ic.finishComposingText()
     if (count == 1) {
-      ic.finishComposingText()
-      ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DEL))
-      ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DEL))
+      val before = ic.getTextBeforeCursor(20, 0)
+      if (!before.isNullOrEmpty()) {
+        val graphemeLen = GraphemeDeleteHelper.trailingGraphemeLength(before)
+        ic.deleteSurroundingText(graphemeLen, 0)
+      } else {
+        ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DEL))
+        ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DEL))
+      }
     } else {
       ic.deleteSurroundingText(count, 0)
+    }
+  }
+
+  override fun fastDeleteForRepeat(deleteWholeWord: Boolean) {
+    val ic = connectionProvider() ?: return
+    val before = ic.getTextBeforeCursor(if (deleteWholeWord) 48 else 20, 0)
+    if (!before.isNullOrEmpty()) {
+      val delLen =
+        if (deleteWholeWord) GraphemeDeleteHelper.trailingWordDeleteLength(before)
+        else GraphemeDeleteHelper.trailingGraphemeLength(before)
+      ic.deleteSurroundingText(delLen, 0)
+    } else {
+      ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DEL))
+      ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DEL))
     }
   }
 
@@ -248,6 +411,7 @@ data class KeyboardUiState(
   val liveSwipeCandidate: String? = null,
   val lastGestureWordLength: Int = 0,
   val lastCommittedWasGesture: Boolean = false,
+  val hasActiveWordPrefix: Boolean = false,
 )
 
 class GlideKeyController(
@@ -473,6 +637,61 @@ class GlideKeyController(
     syncAutoCapitalization(settings)
   }
 
+  /**
+   * Called once when the user begins holding Backspace. Handles any active selection or
+   * trailing gesture word, flushes composing text once, and deletes the first character cleanly.
+   */
+  fun onBackspaceRepeatStart(settings: KeyboardSettings) {
+    if (inputTarget.hasSelection()) {
+      inputTarget.deleteSelection()
+      _uiState.update {
+        it.copy(
+          lastCommittedWasGesture = false,
+          lastGestureWordLength = 0,
+          liveSwipeCandidate = null,
+        )
+      }
+      return
+    }
+    val state = _uiState.value
+    if (state.lastCommittedWasGesture && state.lastGestureWordLength > 0) {
+      val before = inputTarget.getTextBeforeCursor(state.lastGestureWordLength + 2)
+      val delCount =
+        if (before.endsWith(" ") && before.length > state.lastGestureWordLength) {
+          state.lastGestureWordLength + 1
+        } else {
+          state.lastGestureWordLength
+        }
+      inputTarget.deleteBeforeCursor(delCount)
+      _uiState.update {
+        it.copy(
+          lastCommittedWasGesture = false,
+          lastGestureWordLength = 0,
+          liveSwipeCandidate = null,
+        )
+      }
+      inputTarget.prepareFastDelete()
+      return
+    }
+    inputTarget.prepareFastDelete()
+    inputTarget.fastDeleteForRepeat(deleteWholeWord = false)
+  }
+
+  /**
+   * Ultra-fast repeat step while Backspace is held. Deliberately skips selection IPC,
+   * dictionary predictions, and Compose state updates so text deletion runs at full speed.
+   */
+  fun onBackspaceRepeatStep(deleteWholeWord: Boolean) {
+    inputTarget.fastDeleteForRepeat(deleteWholeWord)
+  }
+
+  /**
+   * Synchronizes Shift capitalization and tap predictions ONCE after Backspace hold ends.
+   */
+  fun onBackspaceRepeatEnd(settings: KeyboardSettings) {
+    syncAutoCapitalization(settings)
+  }
+
   fun onEnterTap(settings: KeyboardSettings) {
     inputTarget.sendEnter()
     _uiState.update {
@@ -490,6 +709,44 @@ class GlideKeyController(
     _uiState.update {
       it.copy(lastCommittedWasGesture = false, lastGestureWordLength = 0)
     }
+  }
+
+  fun onClipboardSnippetSelected(text: String, settings: KeyboardSettings) {
+    if (text.isEmpty()) return
+    inputTarget.commitText(text)
+    _uiState.update {
+      it.copy(
+        lastCommittedWasGesture = false,
+        lastGestureWordLength = 0,
+        liveSwipeCandidate = null,
+      )
+    }
+    syncAutoCapitalization(settings)
+  }
+
+  fun onVoiceTextCommitted(spokenText: String, settings: KeyboardSettings) {
+    val clean = spokenText.trim()
+    if (clean.isEmpty()) return
+    val before = inputTarget.getTextBeforeCursor(4)
+    val needsLeadingSpace =
+      before.isNotEmpty() && !before.last().isWhitespace() && before.last() !in listOf('(', '"', '\'', '/')
+    val shouldCap =
+      _uiState.value.language.hasShiftCase &&
+        settings.autoCapitalizeEnabled &&
+        (before.isEmpty() || before.trimEnd().isEmpty() ||
+          before.trimEnd().lastOrNull() in listOf('.', '!', '?'))
+    val formatted =
+      if (shouldCap) clean.replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
+      else clean
+    inputTarget.commitText(if (needsLeadingSpace) " $formatted" else formatted)
+    _uiState.update {
+      it.copy(
+        lastCommittedWasGesture = false,
+        lastGestureWordLength = 0,
+        liveSwipeCandidate = null,
+      )
+    }
+    syncAutoCapitalization(settings)
   }
 
   fun onSpaceTrackpadMove(stepDelta: Int) {
@@ -603,7 +860,12 @@ class GlideKeyController(
         maxResults = 3,
         language = lang,
       )
-    _uiState.update { it.copy(suggestions = preds) }
+    _uiState.update {
+      it.copy(
+        suggestions = preds,
+        hasActiveWordPrefix = token.isNotEmpty(),
+      )
+    }
   }
 
   private fun shouldAutoCapitalize(settings: KeyboardSettings, language: KeyboardLanguage): Boolean {

@@ -9,10 +9,16 @@ import android.view.inputmethod.InputMethodManager
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.ime.GlideKeyImeService
+import com.example.keyboard.data.ClipboardHistoryRepository
+import com.example.keyboard.data.ClipboardSnippet
 import com.example.keyboard.data.KeyboardPreferencesRepository
+import com.example.keyboard.data.SystemClipboardMonitor
 import com.example.keyboard.engine.GlideKeyController
 import com.example.keyboard.engine.ImeActionType
+import com.example.keyboard.engine.KeyboardLanguage
+import com.example.keyboard.engine.OfflineSpeechRecognizerManager
 import com.example.keyboard.engine.SandboxInputTarget
+import com.example.keyboard.engine.VoiceDictationState
 import com.example.keyboard.engine.WordDictionary
 import com.example.keyboard.theme.GlobeKeyAction
 import com.example.keyboard.theme.KeyPopupAnimation
@@ -39,6 +45,7 @@ data class ImeStatus(
 class StudioViewModel(application: Application) : AndroidViewModel(application) {
 
   private val repository = KeyboardPreferencesRepository(application)
+  private val clipboardRepository = ClipboardHistoryRepository(application)
 
   val sandboxTarget = SandboxInputTarget()
   val keyboardController =
@@ -54,16 +61,48 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
       initialValue = KeyboardSettings(),
     )
 
+  val clipboardSnippets: StateFlow<List<ClipboardSnippet>> =
+    clipboardRepository.snippetsFlow.stateIn(
+      scope = viewModelScope,
+      started = SharingStarted.WhileSubscribed(5000),
+      initialValue = emptyList(),
+    )
+
+  private val clipboardMonitor =
+    SystemClipboardMonitor(
+      context = application,
+      repository = clipboardRepository,
+      scope = viewModelScope,
+      isEnabledProvider = { settings.value.clipboardEnabled },
+    )
+
+  val quickPasteText: StateFlow<String?> = clipboardMonitor.latestQuickPaste
+
+  private val speechManager =
+    OfflineSpeechRecognizerManager(application) { spokenText ->
+      keyboardController.onVoiceTextCommitted(spokenText, settings.value)
+    }
+
+  val voiceState: StateFlow<VoiceDictationState> = speechManager.state
+
   private val _imeStatus = MutableStateFlow(ImeStatus())
   val imeStatus: StateFlow<ImeStatus> = _imeStatus.asStateFlow()
 
   init {
     refreshImeStatus()
+    clipboardMonitor.start()
+    speechManager.refreshPermissionState()
     keyboardController.configureForEditor(
       isNumeric = false,
       actionType = ImeActionType.SEND,
       settings = settings.value,
     )
+  }
+
+  override fun onCleared() {
+    clipboardMonitor.stop()
+    speechManager.cancelAndDestroy()
+    super.onCleared()
   }
 
   fun setPlaygroundEditorMode(isNumeric: Boolean, actionType: ImeActionType) {
@@ -314,4 +353,76 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
       repository.setUseWallpaperBackground(false)
     }
   }
+
+  fun recordRecentEmoji(emoji: String) {
+    viewModelScope.launch {
+      repository.recordRecentEmoji(emoji)
+    }
+  }
+
+  fun setClipboardEnabled(enabled: Boolean) {
+    viewModelScope.launch { repository.setClipboardEnabled(enabled) }
+    if (!enabled) {
+      clipboardMonitor.markPastedOrDismissed()
+    } else {
+      clipboardMonitor.syncFromSystemClipboard()
+    }
+  }
+
+  fun setShowQuickPasteSuggestion(enabled: Boolean) {
+    viewModelScope.launch { repository.setShowQuickPasteSuggestion(enabled) }
+  }
+
+  fun setOfflineSpeechOnly(offlineOnly: Boolean) {
+    viewModelScope.launch { repository.setOfflineSpeechOnly(offlineOnly) }
+  }
+
+  fun syncSystemClipboard() {
+    clipboardMonitor.syncFromSystemClipboard()
+  }
+
+  fun pasteClipboardSnippet(text: String) {
+    keyboardController.onClipboardSnippetSelected(text, settings.value)
+    clipboardMonitor.markPastedOrDismissed()
+  }
+
+  fun dismissQuickPaste() {
+    clipboardMonitor.markPastedOrDismissed()
+  }
+
+  fun addPinnedSnippet(text: String) {
+    val clean = text.trim()
+    if (clean.isEmpty()) return
+    viewModelScope.launch { clipboardRepository.addPinnedSnippet(clean) }
+  }
+
+  fun togglePinSnippet(id: String) {
+    viewModelScope.launch { clipboardRepository.togglePin(id) }
+  }
+
+  fun deleteClipboardSnippet(id: String) {
+    viewModelScope.launch { clipboardRepository.deleteSnippet(id) }
+  }
+
+  fun clearUnpinnedClipboard() {
+    viewModelScope.launch { clipboardRepository.clearUnpinned() }
+  }
+
+  fun startVoiceListening() {
+    val lang = KeyboardLanguage.fromCode(settings.value.activeLanguageCode)
+    speechManager.startListening(
+      language = lang,
+      preferOfflineOnly = settings.value.offlineSpeechOnly,
+    )
+  }
+
+  fun stopVoiceListening() {
+    speechManager.stopListening()
+  }
+
+  fun refreshMicPermission() {
+    speechManager.refreshPermissionState()
+  }
+
+  fun hasMicPermission(): Boolean = speechManager.hasMicPermission()
 }
