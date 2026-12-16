@@ -479,7 +479,8 @@ fun VoiceDictationPanel(
   transparency: Float,
   onStartListening: () -> Unit,
   onStopListening: () -> Unit,
-  onRequestMicPermission: () -> Unit,
+  onOpenImeSettings: () -> Unit = {},
+  onSwitchSystemKeyboard: () -> Unit = {},
   onOpenSpeechSettings: () -> Unit,
   onBackspaceTap: () -> Unit,
   onBackspaceRepeatStart: () -> Unit = {},
@@ -489,15 +490,7 @@ fun VoiceDictationPanel(
   modifier: Modifier = Modifier,
 ) {
   val fnColor = Color(theme.specialKeyTextColor)
-  val isListening =
-    voiceState.status == VoiceRecognitionStatus.LISTENING ||
-      voiceState.status == VoiceRecognitionStatus.CONNECTING
-
-  val animatedRms by animateFloatAsState(
-    targetValue = if (isListening) voiceState.rmsLevel.coerceIn(0.08f, 1f) else 0f,
-    animationSpec = tween(110),
-    label = "voice_rms",
-  )
+  val isConnecting = voiceState.status == VoiceRecognitionStatus.CONNECTING
 
   val idlePulse by rememberInfiniteTransition(label = "voice_idle_pulse").animateFloat(
     initialValue = 1f,
@@ -512,7 +505,7 @@ fun VoiceDictationPanel(
       .height(panelHeight)
       .padding(horizontal = 8.dp, vertical = 4.dp),
   ) {
-    // Clean iOS Header: ABC back | Offline Language Label | Gear (Google TTS Settings) + Backspace
+    // Clean iOS Header: ABC back | Voice Input Method Label | Gear (Google Speech Settings) + Backspace
     Row(
       modifier = Modifier
         .fillMaxWidth()
@@ -554,15 +547,22 @@ fun VoiceDictationPanel(
         Icon(
           imageVector = Icons.Outlined.CloudOff,
           contentDescription = null,
-          tint = if (voiceState.isOnDeviceEngine) AppleEmerald else fnColor.copy(alpha = 0.78f),
+          tint =
+            if (voiceState.status == VoiceRecognitionStatus.IDLE && voiceState.activeVoiceImeLabel != null) {
+              AppleEmerald
+            } else {
+              fnColor.copy(alpha = 0.78f)
+            },
           modifier = Modifier.size(14.dp),
         )
         Text(
-          text = "Google Offline · ${language.displayName}",
+          text = "${voiceState.activeVoiceImeLabel ?: "Voice IME"} · ${language.displayName}",
           fontFamily = LocalKeyboardFontFamily.current,
           fontSize = 12.5.sp,
           fontWeight = FontWeight.Medium,
           color = Color(theme.keyTextColor).copy(alpha = 0.80f),
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
         )
       }
 
@@ -583,7 +583,7 @@ fun VoiceDictationPanel(
         ) {
           Icon(
             imageVector = Icons.Outlined.Settings,
-            contentDescription = "Google Speech & Voice Pack Settings",
+            contentDescription = "Google Speech & Offline Pack Settings",
             tint = fnColor,
             modifier = Modifier.size(19.dp),
           )
@@ -642,7 +642,7 @@ fun VoiceDictationPanel(
       }
     }
 
-    // Centered Live Transcript + Animated Siri-Style Mic Orb
+    // Centered Status + Action Controls
     Column(
       modifier = Modifier
         .weight(1f)
@@ -652,30 +652,32 @@ fun VoiceDictationPanel(
     ) {
       val headlineText =
         when {
-          voiceState.partialText.isNotEmpty() -> voiceState.partialText
-          voiceState.status == VoiceRecognitionStatus.PERMISSION_REQUIRED ->
-            "Microphone access is needed for Google offline voice typing"
+          voiceState.status == VoiceRecognitionStatus.VOICE_IME_DISABLED ->
+            voiceState.errorMessage ?: "Enable Google Voice Typing in Keyboard Settings"
           voiceState.status == VoiceRecognitionStatus.UNAVAILABLE ->
-            voiceState.errorMessage ?: "Speech recognition unavailable"
+            voiceState.errorMessage ?: "No Voice Input Method installed"
           voiceState.status == VoiceRecognitionStatus.ERROR ->
-            voiceState.errorMessage ?: "Tap mic to try again"
+            voiceState.errorMessage ?: "Could not switch to Voice Input — tap mic to retry"
           voiceState.status == VoiceRecognitionStatus.CONNECTING ->
-            "Initializing on-device speech…"
-          voiceState.status == VoiceRecognitionStatus.LISTENING ->
-            "Listening… speak now"
+            "Opening Google Voice…"
           voiceState.lastCommittedText.isNotEmpty() ->
             "\"${voiceState.lastCommittedText}\""
-          else -> "Tap mic to dictate offline"
+          else -> "Tap mic for Google Voice Typing"
         }
 
       Text(
         text = headlineText,
         fontFamily = LocalKeyboardFontFamily.current,
-        fontSize = if (voiceState.partialText.isNotEmpty()) 16.sp else 14.sp,
-        fontWeight = if (voiceState.partialText.isNotEmpty()) FontWeight.Medium else FontWeight.Normal,
+        fontSize = 14.sp,
+        fontWeight = FontWeight.Normal,
         color =
-          if (voiceState.status == VoiceRecognitionStatus.ERROR) Color(0xFFFF3B30)
-          else Color(theme.keyTextColor).copy(alpha = if (voiceState.partialText.isNotEmpty()) 0.96f else 0.72f),
+          if (voiceState.status == VoiceRecognitionStatus.ERROR ||
+            voiceState.status == VoiceRecognitionStatus.VOICE_IME_DISABLED
+          ) {
+            Color(0xFFFF3B30)
+          } else {
+            Color(theme.keyTextColor).copy(alpha = 0.78f)
+          },
         maxLines = 2,
         overflow = TextOverflow.Ellipsis,
         textAlign = TextAlign.Center,
@@ -686,73 +688,116 @@ fun VoiceDictationPanel(
 
       Spacer(modifier = Modifier.height(14.dp))
 
-      if (voiceState.status == VoiceRecognitionStatus.PERMISSION_REQUIRED) {
-        Box(
-          modifier = Modifier
-            .clip(CircleShape)
-            .background(Color(theme.accentColor))
-            .clickable { onRequestMicPermission() }
-            .padding(horizontal = 22.dp, vertical = 10.dp)
-            .testTag("voice_grant_permission"),
-          contentAlignment = Alignment.Center,
-        ) {
-          Text(
-            text = "Allow Microphone",
-            fontFamily = LocalKeyboardFontFamily.current,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = Color(theme.onAccentColor),
-          )
-        }
-      } else {
-        Box(
-          modifier = Modifier.size(90.dp),
-          contentAlignment = Alignment.Center,
-        ) {
-          if (isListening) {
-            val outerScale = 1f + animatedRms * 0.42f
+      when (voiceState.status) {
+        VoiceRecognitionStatus.VOICE_IME_DISABLED -> {
+          Row(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
             Box(
               modifier = Modifier
-                .size(72.dp)
-                .graphicsLayer {
-                  scaleX = outerScale * idlePulse
-                  scaleY = outerScale * idlePulse
-                }
                 .clip(CircleShape)
-                .background(Color(theme.accentColor).copy(alpha = 0.22f)),
-            )
+                .background(Color(theme.accentColor))
+                .clickable { onOpenImeSettings() }
+                .padding(horizontal = 20.dp, vertical = 10.dp)
+                .testTag("voice_enable_ime_button"),
+              contentAlignment = Alignment.Center,
+            ) {
+              Text(
+                text = "Enable Voice Typing",
+                fontFamily = LocalKeyboardFontFamily.current,
+                fontSize = 13.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = Color(theme.onAccentColor),
+              )
+            }
+            Box(
+              modifier = Modifier
+                .clip(CircleShape)
+                .background(Color(theme.specialKeyColor).copy(alpha = 0.85f))
+                .clickable { onSwitchSystemKeyboard() }
+                .padding(horizontal = 14.dp, vertical = 10.dp)
+                .testTag("voice_picker_fallback_button"),
+              contentAlignment = Alignment.Center,
+            ) {
+              Text(
+                text = "IME Picker",
+                fontFamily = LocalKeyboardFontFamily.current,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                color = Color(theme.specialKeyTextColor),
+              )
+            }
           }
-
+        }
+        VoiceRecognitionStatus.UNAVAILABLE -> {
           Box(
             modifier = Modifier
-              .size(66.dp)
               .clip(CircleShape)
-              .background(
-                Brush.verticalGradient(
-                  colors = listOf(
-                    Color(theme.accentColor),
-                    Color(theme.accentColor).copy(alpha = 0.85f),
-                  )
-                )
-              )
-              .clickable {
-                if (isListening) onStopListening() else onStartListening()
-              }
-              .testTag("voice_mic_orb"),
+              .background(Color(theme.accentColor))
+              .clickable { onOpenSpeechSettings() }
+              .padding(horizontal = 20.dp, vertical = 10.dp)
+              .testTag("voice_install_speech_button"),
             contentAlignment = Alignment.Center,
           ) {
-            if (isListening) {
-              Icon(
-                imageVector = Icons.Rounded.Stop,
-                contentDescription = "Stop listening",
-                tint = Color(theme.onAccentColor),
-                modifier = Modifier.size(28.dp),
+            Text(
+              text = "Install Google Speech",
+              fontFamily = LocalKeyboardFontFamily.current,
+              fontSize = 13.5.sp,
+              fontWeight = FontWeight.SemiBold,
+              color = Color(theme.onAccentColor),
+            )
+          }
+        }
+        else -> {
+          Box(
+            modifier = Modifier.size(90.dp),
+            contentAlignment = Alignment.Center,
+          ) {
+            if (isConnecting) {
+              Box(
+                modifier = Modifier
+                  .size(72.dp)
+                  .graphicsLayer {
+                    scaleX = 1.15f * idlePulse
+                    scaleY = 1.15f * idlePulse
+                  }
+                  .clip(CircleShape)
+                  .background(Color(theme.accentColor).copy(alpha = 0.22f)),
               )
-            } else {
-              AppleIosMicIcon(
-                tint = Color(theme.onAccentColor),
-                modifier = Modifier.size(28.dp),
-              )
+            }
+
+            Box(
+              modifier = Modifier
+                .size(66.dp)
+                .clip(CircleShape)
+                .background(
+                  Brush.verticalGradient(
+                    colors = listOf(
+                      Color(theme.accentColor),
+                      Color(theme.accentColor).copy(alpha = 0.85f),
+                    )
+                  )
+                )
+                .clickable {
+                  if (isConnecting) onStopListening() else onStartListening()
+                }
+                .testTag("voice_mic_orb"),
+              contentAlignment = Alignment.Center,
+            ) {
+              if (isConnecting) {
+                Icon(
+                  imageVector = Icons.Rounded.Stop,
+                  contentDescription = "Cancel voice switch",
+                  tint = Color(theme.onAccentColor),
+                  modifier = Modifier.size(28.dp),
+                )
+              } else {
+                AppleIosMicIcon(
+                  tint = Color(theme.onAccentColor),
+                  modifier = Modifier.size(28.dp),
+                )
+              }
             }
           }
         }

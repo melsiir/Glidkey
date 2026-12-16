@@ -55,7 +55,10 @@ import com.example.keyboard.engine.GlideKeyController
 import com.example.keyboard.engine.ImeActionType
 import com.example.keyboard.engine.ImeInputTarget
 import com.example.keyboard.engine.KeyboardLanguage
-import com.example.keyboard.engine.OfflineSpeechRecognizerManager
+import com.example.keyboard.engine.KeyboardLayer
+import com.example.keyboard.engine.VoiceImeAvailability
+import com.example.keyboard.engine.VoiceImeManager
+import com.example.keyboard.engine.VoiceImeOption
 import com.example.keyboard.engine.WordDictionary
 import com.example.keyboard.theme.KeyboardSettings
 import com.example.keyboard.theme.KeyboardThemePresets
@@ -88,7 +91,7 @@ class GlideKeyImeService :
   private lateinit var repository: KeyboardPreferencesRepository
   private lateinit var clipboardRepository: ClipboardHistoryRepository
   private lateinit var clipboardMonitor: SystemClipboardMonitor
-  private lateinit var speechManager: OfflineSpeechRecognizerManager
+  private lateinit var voiceImeManager: VoiceImeManager
   private lateinit var controller: GlideKeyController
   private var inputComposeView: ComposeView? = null
   private var latestSettings = KeyboardSettings()
@@ -138,8 +141,8 @@ class GlideKeyImeService :
       }
     }
 
-    speechManager =
-      OfflineSpeechRecognizerManager(applicationContext) { spokenText ->
+    voiceImeManager =
+      VoiceImeManager(applicationContext) { spokenText ->
         controller.onVoiceTextCommitted(spokenText, latestSettings)
       }
   }
@@ -198,7 +201,7 @@ class GlideKeyImeService :
         val settings by repository.settingsFlow.collectAsState(initial = KeyboardSettings())
         val clipboardSnippets by clipboardRepository.snippetsFlow.collectAsState(initial = emptyList<ClipboardSnippet>())
         val quickPasteText by clipboardMonitor.latestQuickPaste.collectAsState()
-        val voiceState by speechManager.state.collectAsState()
+        val voiceState by voiceImeManager.state.collectAsState()
 
         latestSettings = settings
         val systemDark = isSystemInDarkTheme()
@@ -292,23 +295,14 @@ class GlideKeyImeService :
               }
             },
             onStartVoiceListening = {
-              val lang = KeyboardLanguage.fromCode(latestSettings.activeLanguageCode)
-              speechManager.startListening(
-                language = lang,
-                preferOfflineOnly = latestSettings.offlineSpeechOnly,
-              )
+              handleVoiceImeLaunch()
             },
-            onStopVoiceListening = { speechManager.stopListening() },
-            onRequestMicPermission = {
-              val intent =
-                Intent(this@GlideKeyImeService, MainActivity::class.java).apply {
-                  addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                  putExtra(MainActivity.EXTRA_REQUEST_MIC_PERMISSION, true)
-                }
-              startActivity(intent)
+            onStopVoiceListening = { voiceImeManager.resetToIdle() },
+            onOpenImeSettings = {
+              VoiceImeManager.openInputMethodSettings(this@GlideKeyImeService)
             },
             onOpenSpeechSettings = {
-              OfflineSpeechRecognizerManager.openGoogleSpeechSettings(this@GlideKeyImeService)
+              VoiceImeManager.openGoogleSpeechSettings(this@GlideKeyImeService)
             },
             onOpenAppSettings = {
               val intent =
@@ -353,7 +347,10 @@ class GlideKeyImeService :
       settings = latestSettings,
     )
     clipboardMonitor.syncFromSystemClipboard()
-    speechManager.refreshPermissionState()
+    voiceImeManager.refreshAvailability(
+      language = KeyboardLanguage.fromCode(latestSettings.activeLanguageCode),
+      preferredImeId = latestSettings.preferredVoiceImeId,
+    )
     applyCurrentImeWindowAppearance(force = true)
     window?.window?.decorView?.post { applyCurrentImeWindowAppearance(force = true) }
   }
@@ -375,7 +372,7 @@ class GlideKeyImeService :
   override fun onFinishInputView(finishingInput: Boolean) {
     super.onFinishInputView(finishingInput)
     clipboardMonitor.consumePresentedQuickPaste()
-    speechManager.stopListening()
+    voiceImeManager.resetToIdle()
     controller.onInputSessionEnded()
     lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
   }
@@ -383,7 +380,10 @@ class GlideKeyImeService :
   override fun onWindowShown() {
     super.onWindowShown()
     clipboardMonitor.syncFromSystemClipboard()
-    speechManager.refreshPermissionState()
+    voiceImeManager.refreshAvailability(
+      language = KeyboardLanguage.fromCode(latestSettings.activeLanguageCode),
+      preferredImeId = latestSettings.preferredVoiceImeId,
+    )
     applyCurrentImeWindowAppearance(force = true)
     window?.window?.decorView?.post {
       applyCurrentImeWindowAppearance(force = true)
@@ -395,13 +395,13 @@ class GlideKeyImeService :
     lastAppliedBlurRadius = -1
     lastAppliedSemRadius = -1
     clipboardMonitor.consumePresentedQuickPaste()
-    speechManager.stopListening()
+    voiceImeManager.resetToIdle()
     controller.onInputSessionEnded()
   }
 
   override fun onDestroy() {
     clipboardMonitor.stop()
-    speechManager.cancelAndDestroy()
+    voiceImeManager.resetToIdle()
     inputComposeView = null
     serviceScope.cancel()
     lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
@@ -590,6 +590,53 @@ class GlideKeyImeService :
     } else {
       val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
       imm?.showInputMethodPicker()
+    }
+  }
+
+  private fun handleVoiceImeLaunch() {
+    val lang = KeyboardLanguage.fromCode(latestSettings.activeLanguageCode)
+    when (
+      val availability =
+        VoiceImeManager.discoverVoiceImes(
+          context = this@GlideKeyImeService,
+          language = lang,
+          preferredImeId = latestSettings.preferredVoiceImeId,
+        )
+    ) {
+      is VoiceImeAvailability.Available -> {
+        val result = switchToVoiceIme(availability.selected)
+        if (result.isSuccess) {
+          voiceImeManager.markSwitchedToVoiceIme(availability.selected)
+          controller.setLayer(KeyboardLayer.QWERTY)
+        } else {
+          voiceImeManager.markError(
+            "Unable to switch to ${availability.selected.label} — use IME Picker or Keyboard Settings."
+          )
+          controller.setLayer(KeyboardLayer.VOICE)
+        }
+      }
+      is VoiceImeAvailability.Disabled -> {
+        voiceImeManager.markVoiceImeDisabled(availability.installed.firstOrNull()?.label)
+        controller.setLayer(KeyboardLayer.VOICE)
+      }
+      VoiceImeAvailability.NotInstalled -> {
+        voiceImeManager.markVoiceImeUnavailable()
+        controller.setLayer(KeyboardLayer.VOICE)
+      }
+    }
+  }
+
+  private fun switchToVoiceIme(voiceIme: VoiceImeOption): Result<Unit> {
+    val subtype = voiceIme.subtype
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && subtype != null) {
+      val withSubtype =
+        runCatching {
+          switchInputMethod(voiceIme.imeId, subtype)
+        }
+      if (withSubtype.isSuccess) return withSubtype
+    }
+    return runCatching {
+      switchInputMethod(voiceIme.imeId)
     }
   }
 }

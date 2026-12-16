@@ -36,6 +36,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -785,6 +786,56 @@ fun IosTopBar(
         Spacer(modifier = Modifier.width(8.dp))
         trailingContent()
       }
+    }
+  }
+}
+
+@Composable
+fun IosRadioOptionRow(
+  title: String,
+  subtitle: String? = null,
+  selected: Boolean,
+  onClick: () -> Unit,
+  modifier: Modifier = Modifier,
+  testTag: String? = null,
+) {
+  Row(
+    modifier = modifier
+      .fillMaxWidth()
+      .defaultMinSize(minHeight = 48.dp)
+      .clip(RoundedCornerShape(12.dp))
+      .clickable(onClick = onClick)
+      .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
+      .semantics { role = Role.RadioButton }
+      .padding(vertical = 6.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.SpaceBetween,
+  ) {
+    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+      Text(
+        text = title,
+        style = MaterialTheme.typography.bodyLarge.copy(
+          fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+        ),
+        color = MaterialTheme.colorScheme.onSurface,
+      )
+      if (!subtitle.isNullOrBlank()) {
+        Text(
+          text = subtitle,
+          style = MaterialTheme.typography.labelMedium,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
+      }
+    }
+    if (selected) {
+      Icon(
+        imageVector = Icons.Rounded.Check,
+        contentDescription = "Selected",
+        tint = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.size(20.dp),
+      )
     }
   }
 }

@@ -1,6 +1,5 @@
 package com.example.studio
 
-import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -63,6 +62,8 @@ import androidx.compose.ui.unit.sp
 import com.example.keyboard.audio.KeyClickKind
 import com.example.keyboard.audio.KeyClickSoundPlayer
 import com.example.keyboard.engine.KeyboardLanguage
+import com.example.keyboard.engine.VoiceImeAvailability
+import com.example.keyboard.engine.VoiceImeManager
 import com.example.keyboard.theme.GlobeKeyAction
 import com.example.keyboard.theme.KeyPopupAnimation
 import com.example.keyboard.theme.KeyboardFontManager
@@ -812,19 +813,34 @@ fun ClipboardVoiceSubScreen(
   viewModel: StudioViewModel,
   onBack: () -> Unit,
 ) {
+  val context = LocalContext.current
   val snippets by viewModel.clipboardSnippets.collectAsState()
   var newPinnedDraft by remember { mutableStateOf("") }
-  var hasMicPermission by remember { mutableStateOf(viewModel.hasMicPermission()) }
+  val activeLanguage = remember(settings.activeLanguageCode) {
+    KeyboardLanguage.fromCode(settings.activeLanguageCode)
+  }
+  var voiceAvailability by remember(activeLanguage, settings.preferredVoiceImeId) {
+    mutableStateOf(
+      VoiceImeManager.discoverVoiceImes(
+        context = context,
+        language = activeLanguage,
+        preferredImeId = settings.preferredVoiceImeId,
+      )
+    )
+  }
 
-  val micPermissionLauncher =
-    rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-      viewModel.refreshMicPermission()
-      hasMicPermission = granted || viewModel.hasMicPermission()
-    }
+  androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+    voiceAvailability =
+      VoiceImeManager.discoverVoiceImes(
+        context = context,
+        language = activeLanguage,
+        preferredImeId = settings.preferredVoiceImeId,
+      )
+  }
 
   SettingsSubScreenScaffold(
     title = "Clipboard & Voice",
-    subtitle = "Manage pinned snippets, quick-paste chips, and Google offline dictation",
+    subtitle = "Manage pinned snippets, quick-paste chips, and Android Voice Input Method",
     onBack = onBack,
   ) {
     item {
@@ -979,16 +995,11 @@ fun ClipboardVoiceSubScreen(
 
     item {
       Column {
-        IosSectionHeader("Google Offline Speech-to-Text")
+        IosSectionHeader("Android Voice Input Method")
         IosGroupedCard {
-          IosToggleRow(
-            title = "Prefer On-Device Offline Model",
-            subtitle = "Use Google offline speech packs when installed (like Gboard)",
-            checked = settings.offlineSpeechOnly,
-            onCheckedChange = { viewModel.setOfflineSpeechOnly(it) },
-            testTag = "toggle_offline_speech_only",
-          )
-          IosInsetDivider()
+          val availability = voiceAvailability
+          val isAvailable = availability is VoiceImeAvailability.Available
+
           Row(
             modifier = Modifier
               .fillMaxWidth()
@@ -1002,37 +1013,114 @@ fun ClipboardVoiceSubScreen(
               horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
               IosSquircleIcon(
-                icon = if (hasMicPermission) Icons.Outlined.CheckCircle else Icons.Rounded.Mic,
-                containerColor = if (hasMicPermission) AppleEmerald else MaterialTheme.colorScheme.primary,
+                icon = if (isAvailable) Icons.Outlined.CheckCircle else Icons.Rounded.Mic,
+                containerColor = if (isAvailable) AppleEmerald else MaterialTheme.colorScheme.primary,
               )
               Column {
                 Text(
-                  text = if (hasMicPermission) "Microphone Granted" else "Microphone Access Required",
+                  text =
+                    when (availability) {
+                      is VoiceImeAvailability.Available -> "${availability.selected.label} Ready"
+                      is VoiceImeAvailability.Disabled -> "Google Voice Typing Disabled"
+                      VoiceImeAvailability.NotInstalled -> "No Voice Input Method Found"
+                    },
                   style = MaterialTheme.typography.bodyLarge,
                   color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
                   text =
-                    if (hasMicPermission) "Ready for offline voice typing"
-                    else "Tap Allow to dictate from the keyboard",
+                    when (availability) {
+                      is VoiceImeAvailability.Available ->
+                        "Mic switches to system Voice IME with downloaded offline packs"
+                      is VoiceImeAvailability.Disabled ->
+                        "Enable Google Voice Typing in Android Keyboard Settings"
+                      VoiceImeAvailability.NotInstalled ->
+                        "Install Speech Recognition & Synthesis from Google"
+                    },
                   style = MaterialTheme.typography.labelMedium,
                   color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
               }
             }
-            if (!hasMicPermission) {
-              Button(
-                onClick = { micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO) },
-                shape = CircleShape,
-                modifier = Modifier
-                  .defaultMinSize(minHeight = 48.dp)
-                  .testTag("settings_grant_mic_button"),
-              ) {
-                Text("Allow", fontWeight = FontWeight.SemiBold)
+            when (availability) {
+              is VoiceImeAvailability.Disabled -> {
+                Button(
+                  onClick = { VoiceImeManager.openInputMethodSettings(context) },
+                  shape = CircleShape,
+                  modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("settings_enable_voice_ime_button"),
+                ) {
+                  Text("Enable", fontWeight = FontWeight.SemiBold)
+                }
               }
+              VoiceImeAvailability.NotInstalled -> {
+                Button(
+                  onClick = { VoiceImeManager.openGoogleSpeechSettings(context) },
+                  shape = CircleShape,
+                  modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("settings_install_voice_ime_button"),
+                ) {
+                  Text("Install", fontWeight = FontWeight.SemiBold)
+                }
+              }
+              is VoiceImeAvailability.Available -> Unit
             }
           }
+
+          if (availability is VoiceImeAvailability.Available && availability.allEnabled.size > 1) {
+            IosInsetDivider()
+            IosRadioOptionRow(
+              title = "Automatic (Prefer Google Voice Typing)",
+              subtitle = "Use Google Voice Typing when enabled",
+              selected = settings.preferredVoiceImeId == null,
+              onClick = { viewModel.setPreferredVoiceImeId(null) },
+              testTag = "voice_ime_auto",
+            )
+            availability.allEnabled.forEach { option ->
+              IosInsetDivider()
+              IosRadioOptionRow(
+                title = option.label,
+                subtitle = option.packageName,
+                selected = settings.preferredVoiceImeId == option.imeId,
+                onClick = { viewModel.setPreferredVoiceImeId(option.imeId) },
+                testTag = "voice_ime_option_${option.packageName}",
+              )
+            }
+          }
+
+          IosInsetDivider()
+          Row(
+            modifier = Modifier
+              .fillMaxWidth()
+              .defaultMinSize(minHeight = 48.dp)
+              .clickable { VoiceImeManager.openGoogleSpeechSettings(context) }
+              .testTag("settings_offline_voice_packs_row"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+          ) {
+            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+              Text(
+                text = "Offline Language Packs",
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+              )
+              Text(
+                text = "Download offline speech models in Google Speech Services",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            }
+            Text(
+              text = "Open",
+              style = MaterialTheme.typography.labelLarge,
+              color = MaterialTheme.colorScheme.primary,
+              fontWeight = FontWeight.SemiBold,
+            )
+          }
         }
+        IosSectionFooter("GlideKey delegates voice dictation to Android's Voice Input Method (like FlorisBoard), so Google Voice Typing handles audio capture and offline language models natively without requiring microphone permission in GlideKey.")
       }
     }
   }

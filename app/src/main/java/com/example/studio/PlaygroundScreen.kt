@@ -1,6 +1,5 @@
 package com.example.studio
 
-import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.provider.Settings
@@ -82,7 +81,7 @@ import androidx.compose.ui.unit.sp
 import com.example.keyboard.engine.ImeActionType
 import com.example.keyboard.engine.KeyboardLanguage
 import com.example.keyboard.engine.KeyboardLayer
-import com.example.keyboard.engine.OfflineSpeechRecognizerManager
+import com.example.keyboard.engine.VoiceImeManager
 import com.example.keyboard.theme.rememberResolvedKeyboardTheme
 import com.example.keyboard.ui.AppleStyleKeyboard
 import com.example.ui.theme.AppleEmerald
@@ -101,13 +100,26 @@ fun PlaygroundScreen(
   val quickPasteText by viewModel.quickPasteText.collectAsState()
   val voiceState by viewModel.voiceState.collectAsState()
 
-  val micPermissionLauncher =
-    rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-      viewModel.refreshMicPermission()
-      if (granted) {
-        viewModel.startVoiceListening()
-      }
+  val systemVoiceLauncher =
+    rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+      viewModel.handleSystemVoiceActivityResult(result.resultCode, result.data)
     }
+
+  val launchPlaygroundVoice = {
+    viewModel.markLaunchingSystemVoice()
+    val intent =
+      VoiceImeManager.buildSystemVoiceIntent(
+        context = context,
+        language = KeyboardLanguage.fromCode(settings.activeLanguageCode),
+      )
+    runCatching {
+      systemVoiceLauncher.launch(intent)
+    }.onFailure {
+      viewModel.markVoiceError(
+        "Google Speech Recognition is unavailable — tap gear to check Google Speech Services."
+      )
+    }
+  }
 
   val systemDark = isSystemInDarkTheme()
   val isStudioDark = isStudioDarkSurface()
@@ -489,13 +501,13 @@ fun PlaygroundScreen(
         onClearUnpinnedClipboard = { viewModel.clearUnpinnedClipboard() },
         onSyncSystemClipboard = { viewModel.syncSystemClipboard() },
         onToggleClipboardEnabled = { enabled -> viewModel.setClipboardEnabled(enabled) },
-        onStartVoiceListening = { viewModel.startVoiceListening() },
-        onStopVoiceListening = { viewModel.stopVoiceListening() },
-        onRequestMicPermission = {
-          micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        onStartVoiceListening = { launchPlaygroundVoice() },
+        onStopVoiceListening = { viewModel.resetVoiceState() },
+        onOpenImeSettings = {
+          VoiceImeManager.openInputMethodSettings(context)
         },
         onOpenSpeechSettings = {
-          OfflineSpeechRecognizerManager.openGoogleSpeechSettings(context)
+          VoiceImeManager.openGoogleSpeechSettings(context)
         },
         onOpenAppSettings = {},
       )

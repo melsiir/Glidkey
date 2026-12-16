@@ -1,14 +1,11 @@
 package com.example
 
-import android.Manifest
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
@@ -96,68 +93,32 @@ private enum class StudioTab(
 }
 
 class MainActivity : ComponentActivity() {
-  private val micPermissionRequestCounter = mutableIntStateOf(0)
-
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     enableEdgeToEdge()
-    if (intent?.getBooleanExtra(EXTRA_REQUEST_MIC_PERMISSION, false) == true) {
-      micPermissionRequestCounter.intValue += 1
-    }
     setContent {
       val studioViewModel: StudioViewModel = viewModel()
       val settings by studioViewModel.settings.collectAsState()
       val effectiveDark = settings.resolveEffectiveDark(isSystemInDarkTheme())
       val useDynamic = settings.selectedThemeId == KeyboardThemePresets.MATERIAL_YOU_ID
       GlideKeyStudioTheme(darkTheme = effectiveDark, dynamicColor = useDynamic) {
-        GlideKeyStudioApp(
-          studioViewModel = studioViewModel,
-          micPermissionRequestTrigger = micPermissionRequestCounter.intValue,
-        )
+        GlideKeyStudioApp(studioViewModel = studioViewModel)
       }
     }
-  }
-
-  override fun onNewIntent(intent: Intent) {
-    super.onNewIntent(intent)
-    setIntent(intent)
-    if (intent.getBooleanExtra(EXTRA_REQUEST_MIC_PERMISSION, false)) {
-      micPermissionRequestCounter.intValue += 1
-    }
-  }
-
-  companion object {
-    const val EXTRA_REQUEST_MIC_PERMISSION = "extra_request_mic_permission"
   }
 }
 
 @Composable
 fun GlideKeyStudioApp(
   studioViewModel: StudioViewModel = viewModel(),
-  micPermissionRequestTrigger: Int = 0,
 ) {
   var currentTab by rememberSaveable { mutableStateOf(StudioTab.PLAYGROUND) }
   var settingsResetTrigger by rememberSaveable { mutableIntStateOf(0) }
 
-  val micPermissionLauncher =
-    rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-      studioViewModel.refreshMicPermission()
-    }
-
-  LaunchedEffect(micPermissionRequestTrigger) {
-    if (micPermissionRequestTrigger > 0) {
-      if (!studioViewModel.hasMicPermission()) {
-        micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-      } else {
-        studioViewModel.refreshMicPermission()
-      }
-    }
-  }
-
   LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
     studioViewModel.refreshImeStatus()
     studioViewModel.syncSystemClipboard()
-    studioViewModel.refreshMicPermission()
+    studioViewModel.refreshVoiceImeAvailability()
   }
 
   BackHandler(enabled = currentTab != StudioTab.PLAYGROUND) {

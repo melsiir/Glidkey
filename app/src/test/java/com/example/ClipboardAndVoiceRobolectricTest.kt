@@ -1,9 +1,12 @@
 package com.example
 
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.provider.Settings
 import android.speech.RecognizerIntent
-import android.speech.tts.TextToSpeech
+import android.view.inputmethod.InputMethodInfo
+import android.view.inputmethod.InputMethodSubtype
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.test.assertIsDisplayed
@@ -16,8 +19,10 @@ import androidx.test.core.app.ApplicationProvider
 import com.example.keyboard.data.ClipboardHistoryLogic
 import com.example.keyboard.data.ClipboardSnippet
 import com.example.keyboard.engine.KeyboardLanguage
-import com.example.keyboard.engine.OfflineSpeechRecognizerManager
 import com.example.keyboard.engine.VoiceDictationState
+import com.example.keyboard.engine.VoiceImeManager
+import com.example.keyboard.engine.VoiceImeOption
+import com.example.keyboard.engine.VoiceRecognitionStatus
 import com.example.keyboard.theme.KeyboardSettings
 import com.example.keyboard.theme.KeyboardThemePresets
 import com.example.keyboard.ui.ClipboardKeyboardPanel
@@ -55,29 +60,119 @@ class ClipboardAndVoiceRobolectricTest {
   }
 
   @Test
-  fun speechIntentConfiguresGoogleOfflineExtrasAndTtsSettingsTargets() {
+  fun systemVoiceIntentAndSettingsTargetsAreConfiguredCleanly() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
     val intent =
-      OfflineSpeechRecognizerManager.buildRecognizerIntent(
+      VoiceImeManager.buildSystemVoiceIntent(
+        context = context,
         language = KeyboardLanguage.ENGLISH,
-        preferOffline = true,
       )
     assertEquals(RecognizerIntent.ACTION_RECOGNIZE_SPEECH, intent.action)
-    assertTrue(intent.getBooleanExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false))
-    assertTrue(intent.getBooleanExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false))
     assertEquals("en-US", intent.getStringExtra(RecognizerIntent.EXTRA_LANGUAGE))
+    assertTrue(intent.hasExtra(RecognizerIntent.EXTRA_PROMPT))
 
-    val context = ApplicationProvider.getApplicationContext<Context>()
-    val settingsIntents = OfflineSpeechRecognizerManager.buildSpeechSettingsIntents(context)
+    val settingsIntents = VoiceImeManager.buildSpeechSettingsIntents(context)
     assertTrue(settingsIntents.isNotEmpty())
-    val first = settingsIntents.first()
-    assertEquals(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA, first.action)
-    assertEquals(OfflineSpeechRecognizerManager.GOOGLE_TTS_PACKAGE, first.`package`)
-    assertTrue((first.flags and Intent.FLAG_ACTIVITY_NEW_TASK) != 0)
+    assertEquals(Settings.ACTION_VOICE_INPUT_SETTINGS, settingsIntents.first().action)
+    assertTrue((settingsIntents.first().flags and Intent.FLAG_ACTIVITY_NEW_TASK) != 0)
     assertTrue(
       settingsIntents.any {
-        it.dataString == OfflineSpeechRecognizerManager.GOOGLE_TTS_PLAY_STORE_URL
+        it.dataString == VoiceImeManager.GOOGLE_TTS_PLAY_STORE_URL
       }
     )
+  }
+
+  @Test
+  fun systemVoiceResultAndErrorsAreHandledProperly() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    var committed = ""
+    val manager = VoiceImeManager(context) { committed = it }
+
+    val resultData =
+      Intent().apply {
+        putStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS, arrayListOf("hello world"))
+      }
+    assertTrue(manager.handleSystemVoiceActivityResult(Activity.RESULT_OK, resultData))
+    assertEquals("hello world", committed)
+    assertEquals(VoiceRecognitionStatus.IDLE, manager.state.value.status)
+
+    assertFalse(
+      manager.handleSystemVoiceActivityResult(RecognizerIntent.RESULT_NO_MATCH, null)
+    )
+    assertEquals(VoiceRecognitionStatus.ERROR, manager.state.value.status)
+
+    assertTrue(manager.handleSystemVoiceActivityResult(Activity.RESULT_CANCELED, null))
+    assertEquals(VoiceRecognitionStatus.IDLE, manager.state.value.status)
+  }
+
+  @Test
+  fun florisStyleVoiceImeDiscoveryMatchesVoiceModeSubtypeAndGoogleTts() {
+    val gboardInfo =
+      InputMethodInfo(
+        "com.google.android.inputmethod.latin",
+        "com.android.inputmethod.latin.LatinIME",
+        "Gboard",
+        null,
+      )
+    val googleTtsVoiceInfo =
+      InputMethodInfo(
+        VoiceImeManager.GOOGLE_TTS_PACKAGE,
+        "com.google.android.apps.speech.tts.googletts.service.GoogleVoiceTypingIme",
+        "Google Voice Typing",
+        null,
+      )
+    val futoVoiceInfo =
+      InputMethodInfo(
+        "org.futo.voiceinput",
+        "org.futo.voiceinput.VoiceImeService",
+        "FUTO Voice Input",
+        null,
+      )
+
+    val voiceSubtypeEn =
+      InputMethodSubtype.InputMethodSubtypeBuilder()
+        .setSubtypeLocale("en_US")
+        .setSubtypeMode(VoiceImeManager.SUBTYPE_MODE_VOICE)
+        .build()
+    val voiceSubtypeAr =
+      InputMethodSubtype.InputMethodSubtypeBuilder()
+        .setSubtypeLocale("ar")
+        .setSubtypeMode(VoiceImeManager.SUBTYPE_MODE_VOICE)
+        .build()
+    val keyboardSubtype =
+      InputMethodSubtype.InputMethodSubtypeBuilder()
+        .setSubtypeLocale("en_US")
+        .setSubtypeMode("keyboard")
+        .build()
+
+    val options =
+      VoiceImeManager.buildVoiceImeOptions(
+        candidates = listOf(gboardInfo, futoVoiceInfo, googleTtsVoiceInfo),
+        ownPackage = "com.aistudio.glidekey.vqrmtx",
+        language = KeyboardLanguage.ARABIC,
+        isEnabledList = true,
+        subtypeProvider = { info ->
+          when (info.packageName) {
+            gboardInfo.packageName -> listOf(keyboardSubtype)
+            googleTtsVoiceInfo.packageName -> listOf(voiceSubtypeEn, voiceSubtypeAr)
+            futoVoiceInfo.packageName -> listOf(voiceSubtypeEn)
+            else -> emptyList()
+          }
+        },
+        labelProvider = { it.serviceName },
+      )
+
+    assertEquals(2, options.size)
+    // Google Voice Typing prioritized by default when no custom preferred ID is set
+    val defaultSelected = VoiceImeManager.selectPreferredVoiceIme(options, preferredImeId = null)
+    assertEquals(googleTtsVoiceInfo.id, defaultSelected?.imeId)
+    assertEquals("ar", defaultSelected?.subtype?.locale)
+
+    // User preference selects FUTO Voice Input if chosen
+    val customSelected =
+      VoiceImeManager.selectPreferredVoiceIme(options, preferredImeId = futoVoiceInfo.id)
+    assertEquals(futoVoiceInfo.id, customSelected?.imeId)
+    assertEquals("en_US", customSelected?.subtype?.locale)
   }
 
   @Test
@@ -181,7 +276,8 @@ class ClipboardAndVoiceRobolectricTest {
         transparency = 0f,
         onStartListening = {},
         onStopListening = {},
-        onRequestMicPermission = {},
+        onOpenImeSettings = {},
+        onSwitchSystemKeyboard = {},
         onOpenSpeechSettings = { gearClicked = true },
         onBackspaceTap = {},
         onDoneToKeyboard = {},
@@ -268,7 +364,8 @@ class ClipboardAndVoiceRobolectricTest {
         transparency = 0f,
         onStartListening = {},
         onStopListening = {},
-        onRequestMicPermission = {},
+        onOpenImeSettings = {},
+        onSwitchSystemKeyboard = {},
         onOpenSpeechSettings = {},
         onBackspaceTap = { backspaceTapped = true },
         onDoneToKeyboard = {},
@@ -280,11 +377,37 @@ class ClipboardAndVoiceRobolectricTest {
   }
 
   @Test
-  fun keyboardSettingsDefaultsEnableClipboardAndOfflineSpeech() {
+  fun voicePanelShowsEnableActionWhenVoiceImeDisabled() {
+    var enableClicked = false
+    composeRule.setContent {
+      VoiceDictationPanel(
+        voiceState = VoiceDictationState(
+          status = VoiceRecognitionStatus.VOICE_IME_DISABLED,
+          errorMessage = "Enable Google Voice Typing in Keyboard Settings",
+        ),
+        language = KeyboardLanguage.ENGLISH,
+        theme = KeyboardThemePresets.iosLight,
+        panelHeight = 220.dp,
+        transparency = 0f,
+        onStartListening = {},
+        onStopListening = {},
+        onOpenImeSettings = { enableClicked = true },
+        onSwitchSystemKeyboard = {},
+        onOpenSpeechSettings = {},
+        onBackspaceTap = {},
+        onDoneToKeyboard = {},
+      )
+    }
+    composeRule.onNodeWithTag("voice_enable_ime_button").assertIsDisplayed().performClick()
+    assertTrue(enableClicked)
+  }
+
+  @Test
+  fun keyboardSettingsDefaultsEnableClipboardAndAutoVoiceIme() {
     val defaults = KeyboardSettings()
     assertTrue(defaults.clipboardEnabled)
     assertTrue(defaults.showQuickPasteSuggestion)
-    assertFalse(defaults.offlineSpeechOnly) // Online speech like Gboard by default
+    assertEquals(null, defaults.preferredVoiceImeId)
   }
 
   @Test

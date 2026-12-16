@@ -598,21 +598,18 @@ class GestureDecoderAndControllerTest {
   }
 
   @Test
-  fun offlineSpeechMapsLanguagesAndErrorMessagesCleanly() {
-    assertEquals("en-US", com.example.keyboard.engine.OfflineSpeechRecognizerManager.bcp47TagFor(KeyboardLanguage.ENGLISH))
-    assertEquals("ar-SA", com.example.keyboard.engine.OfflineSpeechRecognizerManager.bcp47TagFor(KeyboardLanguage.ARABIC))
-    assertEquals("fr-FR", com.example.keyboard.engine.OfflineSpeechRecognizerManager.bcp47TagFor(KeyboardLanguage.FRENCH))
-    assertEquals("es-ES", com.example.keyboard.engine.OfflineSpeechRecognizerManager.bcp47TagFor(KeyboardLanguage.SPANISH))
-    assertEquals("de-DE", com.example.keyboard.engine.OfflineSpeechRecognizerManager.bcp47TagFor(KeyboardLanguage.GERMAN))
+  fun voiceImeMapsLanguagesAndErrorMessagesCleanly() {
+    assertEquals("en-US", com.example.keyboard.engine.VoiceImeManager.bcp47TagFor(KeyboardLanguage.ENGLISH))
+    assertEquals("ar-SA", com.example.keyboard.engine.VoiceImeManager.bcp47TagFor(KeyboardLanguage.ARABIC))
+    assertEquals("fr-FR", com.example.keyboard.engine.VoiceImeManager.bcp47TagFor(KeyboardLanguage.FRENCH))
+    assertEquals("es-ES", com.example.keyboard.engine.VoiceImeManager.bcp47TagFor(KeyboardLanguage.SPANISH))
+    assertEquals("de-DE", com.example.keyboard.engine.VoiceImeManager.bcp47TagFor(KeyboardLanguage.GERMAN))
 
     val msg =
-      com.example.keyboard.engine.OfflineSpeechRecognizerManager.mapSpeechErrorMessage(
-        android.speech.SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE,
-        KeyboardLanguage.ARABIC,
-        preferOffline = true,
+      com.example.keyboard.engine.VoiceImeManager.mapSystemVoiceResultError(
+        android.speech.RecognizerIntent.RESULT_NETWORK_ERROR,
       )
-    assertTrue(msg.contains("Offline", ignoreCase = true))
-    assertTrue(msg.contains("Arabic", ignoreCase = true))
+    assertTrue(msg.contains("offline", ignoreCase = true))
   }
 }
 

@@ -76,10 +76,10 @@ import com.example.keyboard.engine.KeyLayoutCoords
 import com.example.keyboard.engine.KeyPoint
 import com.example.keyboard.engine.KeyboardLanguage
 import com.example.keyboard.engine.KeyboardLayer
-import com.example.keyboard.engine.OfflineSpeechRecognizerManager
 import com.example.keyboard.engine.ShiftState
 import com.example.keyboard.engine.SystemEmojiCatalog
 import com.example.keyboard.engine.VoiceDictationState
+import com.example.keyboard.engine.VoiceImeManager
 import com.example.keyboard.engine.VoiceRecognitionStatus
 import com.example.keyboard.theme.GlobeKeyAction
 import com.example.keyboard.theme.KeyboardSettings
@@ -262,7 +262,7 @@ fun AppleStyleKeyboard(
   onToggleClipboardEnabled: ((Boolean) -> Unit)? = null,
   onStartVoiceListening: (() -> Unit)? = null,
   onStopVoiceListening: (() -> Unit)? = null,
-  onRequestMicPermission: (() -> Unit)? = null,
+  onOpenImeSettings: (() -> Unit)? = null,
   onOpenSpeechSettings: (() -> Unit)? = null,
   onOpenAppSettings: (() -> Unit)? = null,
   bottomInsetsModifier: Modifier = Modifier,
@@ -291,9 +291,7 @@ fun AppleStyleKeyboard(
     } else if (uiState.layer == KeyboardLayer.VOICE) {
       isStripToolsExpanded = true
     } else {
-      if (voiceState.status == VoiceRecognitionStatus.LISTENING ||
-        voiceState.status == VoiceRecognitionStatus.CONNECTING
-      ) {
+      if (voiceState.status == VoiceRecognitionStatus.CONNECTING) {
         onStopVoiceListening?.invoke()
       }
     }
@@ -673,16 +671,24 @@ fun AppleStyleKeyboard(
                 performTapFeedback(KeyClickKind.MODIFIER)
                 onStopVoiceListening?.invoke()
               },
-              onRequestMicPermission = {
+              onOpenImeSettings = {
                 performTapFeedback(KeyClickKind.MODIFIER)
-                onRequestMicPermission?.invoke()
+                if (onOpenImeSettings != null) {
+                  onOpenImeSettings()
+                } else {
+                  VoiceImeManager.openInputMethodSettings(context)
+                }
+              },
+              onSwitchSystemKeyboard = {
+                performTapFeedback(KeyClickKind.MODIFIER)
+                onSwitchSystemKeyboard?.invoke()
               },
               onOpenSpeechSettings = {
                 performTapFeedback(KeyClickKind.MODIFIER)
                 if (onOpenSpeechSettings != null) {
                   onOpenSpeechSettings()
                 } else {
-                  OfflineSpeechRecognizerManager.openGoogleSpeechSettings(context)
+                  VoiceImeManager.openGoogleSpeechSettings(context)
                 }
               },
               onBackspaceTap = {
