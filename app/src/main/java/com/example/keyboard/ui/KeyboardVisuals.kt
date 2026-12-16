@@ -38,7 +38,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentPaste
-import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -448,72 +447,6 @@ fun AppleIosEmojiIcon(
       path = mouthPath,
       color = tint,
       style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
-    )
-  }
-}
-
-@Composable
-fun AppleIosMicIcon(
-  tint: Color,
-  modifier: Modifier = Modifier.size(20.dp),
-) {
-  Canvas(modifier = modifier) {
-    val w = size.width
-    val h = size.height
-    val strokeWidth = 1.35.dp.toPx()
-    val stroke = Stroke(width = strokeWidth, cap = StrokeCap.Round, join = StrokeJoin.Round)
-
-    // Microphone capsule
-    val capW = w * 0.32f
-    val capH = h * 0.48f
-    val capLeft = (w - capW) * 0.5f
-    val capTop = h * 0.08f
-    drawRoundRect(
-      color = tint,
-      topLeft = Offset(capLeft, capTop),
-      size = Size(capW, capH),
-      cornerRadius = CornerRadius(capW * 0.5f, capW * 0.5f),
-      style = Fill,
-    )
-
-    // U-shaped cradle
-    val crW = w * 0.54f
-    val crLeft = (w - crW) * 0.5f
-    val crRight = crLeft + crW
-    val crTop = h * 0.30f
-    val crBottom = h * 0.68f
-
-    val cradlePath = Path().apply {
-      moveTo(crLeft, crTop)
-      lineTo(crLeft, crBottom - crW * 0.5f)
-      arcTo(
-        rect = Rect(crLeft, crBottom - crW, crRight, crBottom),
-        startAngleDegrees = 180f,
-        sweepAngleDegrees = -180f,
-        forceMoveTo = false,
-      )
-      lineTo(crRight, crTop)
-    }
-    drawPath(path = cradlePath, color = tint, style = stroke)
-
-    // Stem
-    val stemBottom = h * 0.88f
-    drawLine(
-      color = tint,
-      start = Offset(w * 0.5f, crBottom),
-      end = Offset(w * 0.5f, stemBottom),
-      strokeWidth = strokeWidth,
-      cap = StrokeCap.Round,
-    )
-
-    // Base
-    val baseW = w * 0.34f
-    drawLine(
-      color = tint,
-      start = Offset((w - baseW) * 0.5f, stemBottom),
-      end = Offset((w + baseW) * 0.5f, stemBottom),
-      strokeWidth = strokeWidth,
-      cap = StrokeCap.Round,
     )
   }
 }
@@ -974,12 +907,10 @@ fun SuggestionStrip(
   transparency: Float = 0f,
   isToolsExpanded: Boolean = false,
   isClipboardActive: Boolean = false,
-  isVoiceActive: Boolean = false,
   quickPasteText: String? = null,
   pinnedQuickSnippet: String? = null,
   onToggleTools: () -> Unit = {},
   onOpenClipboard: () -> Unit = {},
-  onOpenVoice: () -> Unit = {},
   onOpenSettings: () -> Unit = {},
   onQuickPasteClick: (String) -> Unit = {},
   onDismissQuickPaste: () -> Unit = {},
@@ -1050,7 +981,7 @@ fun SuggestionStrip(
         .fillMaxHeight(),
     ) { toolsShown ->
       if (toolsShown) {
-        // Expanded minimal iOS icon toolbar: Clipboard, Voice dictation, and Settings gear
+        // Expanded minimal iOS icon toolbar: Clipboard and Settings gear
         Row(
           modifier = Modifier.fillMaxSize(),
           verticalAlignment = Alignment.CenterVertically,
@@ -1067,18 +998,6 @@ fun SuggestionStrip(
               .testTag("strip_clipboard_button"),
           ) {
             AppleIosClipboardIcon(tint = if (isClipboardActive) Color(theme.accentColor) else functionKeyIconColor)
-          }
-          IosStripIconTool(
-            contentDescription = "Voice typing",
-            active = isVoiceActive,
-            tint = functionKeyIconColor,
-            onClick = onOpenVoice,
-            modifier = Modifier
-              .width(42.dp)
-              .fillMaxHeight()
-              .testTag("strip_voice_button"),
-          ) {
-            AppleIosMicIcon(tint = if (isVoiceActive) Color(theme.accentColor) else functionKeyIconColor)
           }
           IosStripIconTool(
             contentDescription = "Settings",

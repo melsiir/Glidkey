@@ -1,20 +1,12 @@
 package com.example.keyboard.ui
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,13 +14,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
@@ -36,35 +26,23 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PushPin
-import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.ContentPasteOff
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.PushPin
-import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.rounded.Mic
-import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -74,15 +52,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.keyboard.data.ClipboardSnippet
-import com.example.keyboard.engine.KeyboardLanguage
-import com.example.keyboard.engine.VoiceDictationState
-import com.example.keyboard.engine.VoiceRecognitionStatus
 import com.example.keyboard.theme.KeyboardThemeSpec
-import com.example.ui.theme.AppleEmerald
-
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
 
 @Composable
 fun ClipboardKeyboardPanel(
@@ -466,342 +438,6 @@ private fun ClipboardSnippetCard(
         tint = Color(theme.keyTextColor).copy(alpha = 0.45f),
         modifier = Modifier.size(16.dp),
       )
-    }
-  }
-}
-
-@Composable
-fun VoiceDictationPanel(
-  voiceState: VoiceDictationState,
-  language: KeyboardLanguage,
-  theme: KeyboardThemeSpec,
-  panelHeight: Dp,
-  transparency: Float,
-  onStartListening: () -> Unit,
-  onStopListening: () -> Unit,
-  onOpenImeSettings: () -> Unit = {},
-  onSwitchSystemKeyboard: () -> Unit = {},
-  onOpenSpeechSettings: () -> Unit,
-  onBackspaceTap: () -> Unit,
-  onBackspaceRepeatStart: () -> Unit = {},
-  onBackspaceRepeatStep: () -> Unit = { onBackspaceTap() },
-  onBackspaceRepeatEnd: () -> Unit = {},
-  onDoneToKeyboard: () -> Unit,
-  modifier: Modifier = Modifier,
-) {
-  val fnColor = Color(theme.specialKeyTextColor)
-  val isConnecting = voiceState.status == VoiceRecognitionStatus.CONNECTING
-
-  val idlePulse by rememberInfiniteTransition(label = "voice_idle_pulse").animateFloat(
-    initialValue = 1f,
-    targetValue = 1.07f,
-    animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
-    label = "voice_pulse_scale",
-  )
-
-  Column(
-    modifier = modifier
-      .fillMaxWidth()
-      .height(panelHeight)
-      .padding(horizontal = 8.dp, vertical = 4.dp),
-  ) {
-    // Clean iOS Header: ABC back | Voice Input Method Label | Gear (Google Speech Settings) + Backspace
-    Row(
-      modifier = Modifier
-        .fillMaxWidth()
-        .height(36.dp),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-      Row(
-        modifier = Modifier
-          .clickable(
-            interactionSource = remember { MutableInteractionSource() },
-            indication = null,
-            onClick = onDoneToKeyboard,
-          )
-          .padding(horizontal = 6.dp, vertical = 6.dp)
-          .testTag("voice_back_abc"),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-      ) {
-        Icon(
-          imageVector = Icons.Outlined.Keyboard,
-          contentDescription = "Back to keyboard",
-          tint = fnColor,
-          modifier = Modifier.size(18.dp),
-        )
-        Text(
-          text = "ABC",
-          fontFamily = LocalKeyboardFontFamily.current,
-          fontSize = 12.5.sp,
-          fontWeight = FontWeight.SemiBold,
-          color = fnColor,
-        )
-      }
-
-      Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
-      ) {
-        Icon(
-          imageVector = Icons.Outlined.CloudOff,
-          contentDescription = null,
-          tint =
-            if (voiceState.status == VoiceRecognitionStatus.IDLE && voiceState.activeVoiceImeLabel != null) {
-              AppleEmerald
-            } else {
-              fnColor.copy(alpha = 0.78f)
-            },
-          modifier = Modifier.size(14.dp),
-        )
-        Text(
-          text = "${voiceState.activeVoiceImeLabel ?: "Voice IME"} · ${language.displayName}",
-          fontFamily = LocalKeyboardFontFamily.current,
-          fontSize = 12.5.sp,
-          fontWeight = FontWeight.Medium,
-          color = Color(theme.keyTextColor).copy(alpha = 0.80f),
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis,
-        )
-      }
-
-      Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-      ) {
-        Box(
-          modifier = Modifier
-            .size(width = 36.dp, height = 36.dp)
-            .clickable(
-              interactionSource = remember { MutableInteractionSource() },
-              indication = null,
-              onClick = onOpenSpeechSettings,
-            )
-            .testTag("voice_settings_gear"),
-          contentAlignment = Alignment.Center,
-        ) {
-          Icon(
-            imageVector = Icons.Outlined.Settings,
-            contentDescription = "Google Speech & Offline Pack Settings",
-            tint = fnColor,
-            modifier = Modifier.size(19.dp),
-          )
-        }
-
-        val voiceScope = rememberCoroutineScope()
-        val currentTap by rememberUpdatedState(onBackspaceTap)
-        val currentStart by rememberUpdatedState(onBackspaceRepeatStart)
-        val currentStep by rememberUpdatedState(onBackspaceRepeatStep)
-        val currentEnd by rememberUpdatedState(onBackspaceRepeatEnd)
-        Box(
-          modifier = Modifier
-            .size(width = 36.dp, height = 36.dp)
-            .pointerInput(Unit) {
-              awaitEachGesture {
-                val down = awaitFirstDown(requireUnconsumed = false)
-                down.consume()
-                var repeated = false
-                val job =
-                  voiceScope.launch {
-                    delay(320L)
-                    repeated = true
-                    currentStart()
-                    while (isActive) {
-                      currentStep()
-                      delay(110L)
-                    }
-                  }
-                try {
-                  while (true) {
-                    val ev = awaitPointerEvent(PointerEventPass.Main)
-                    val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
-                    if (!ch.pressed) {
-                      ch.consume()
-                      break
-                    }
-                  }
-                } finally {
-                  job.cancel()
-                  if (repeated) {
-                    currentEnd()
-                  } else {
-                    currentTap()
-                  }
-                }
-              }
-            }
-            .testTag("voice_backspace"),
-          contentAlignment = Alignment.Center,
-        ) {
-          AppleDeleteIcon(
-            tint = fnColor,
-            modifier = Modifier.size(20.dp),
-          )
-        }
-      }
-    }
-
-    // Centered Status + Action Controls
-    Column(
-      modifier = Modifier
-        .weight(1f)
-        .fillMaxWidth(),
-      horizontalAlignment = Alignment.CenterHorizontally,
-      verticalArrangement = Arrangement.Center,
-    ) {
-      val headlineText =
-        when {
-          voiceState.status == VoiceRecognitionStatus.VOICE_IME_DISABLED ->
-            voiceState.errorMessage ?: "Enable Google Voice Typing in Keyboard Settings"
-          voiceState.status == VoiceRecognitionStatus.UNAVAILABLE ->
-            voiceState.errorMessage ?: "No Voice Input Method installed"
-          voiceState.status == VoiceRecognitionStatus.ERROR ->
-            voiceState.errorMessage ?: "Could not switch to Voice Input — tap mic to retry"
-          voiceState.status == VoiceRecognitionStatus.CONNECTING ->
-            "Opening Google Voice…"
-          voiceState.lastCommittedText.isNotEmpty() ->
-            "\"${voiceState.lastCommittedText}\""
-          else -> "Tap mic for Google Voice Typing"
-        }
-
-      Text(
-        text = headlineText,
-        fontFamily = LocalKeyboardFontFamily.current,
-        fontSize = 14.sp,
-        fontWeight = FontWeight.Normal,
-        color =
-          if (voiceState.status == VoiceRecognitionStatus.ERROR ||
-            voiceState.status == VoiceRecognitionStatus.VOICE_IME_DISABLED
-          ) {
-            Color(0xFFFF3B30)
-          } else {
-            Color(theme.keyTextColor).copy(alpha = 0.78f)
-          },
-        maxLines = 2,
-        overflow = TextOverflow.Ellipsis,
-        textAlign = TextAlign.Center,
-        modifier = Modifier
-          .padding(horizontal = 20.dp)
-          .testTag("voice_status_text"),
-      )
-
-      Spacer(modifier = Modifier.height(14.dp))
-
-      when (voiceState.status) {
-        VoiceRecognitionStatus.VOICE_IME_DISABLED -> {
-          Row(
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-          ) {
-            Box(
-              modifier = Modifier
-                .clip(CircleShape)
-                .background(Color(theme.accentColor))
-                .clickable { onOpenImeSettings() }
-                .padding(horizontal = 20.dp, vertical = 10.dp)
-                .testTag("voice_enable_ime_button"),
-              contentAlignment = Alignment.Center,
-            ) {
-              Text(
-                text = "Enable Voice Typing",
-                fontFamily = LocalKeyboardFontFamily.current,
-                fontSize = 13.5.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = Color(theme.onAccentColor),
-              )
-            }
-            Box(
-              modifier = Modifier
-                .clip(CircleShape)
-                .background(Color(theme.specialKeyColor).copy(alpha = 0.85f))
-                .clickable { onSwitchSystemKeyboard() }
-                .padding(horizontal = 14.dp, vertical = 10.dp)
-                .testTag("voice_picker_fallback_button"),
-              contentAlignment = Alignment.Center,
-            ) {
-              Text(
-                text = "IME Picker",
-                fontFamily = LocalKeyboardFontFamily.current,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium,
-                color = Color(theme.specialKeyTextColor),
-              )
-            }
-          }
-        }
-        VoiceRecognitionStatus.UNAVAILABLE -> {
-          Box(
-            modifier = Modifier
-              .clip(CircleShape)
-              .background(Color(theme.accentColor))
-              .clickable { onOpenSpeechSettings() }
-              .padding(horizontal = 20.dp, vertical = 10.dp)
-              .testTag("voice_install_speech_button"),
-            contentAlignment = Alignment.Center,
-          ) {
-            Text(
-              text = "Install Google Speech",
-              fontFamily = LocalKeyboardFontFamily.current,
-              fontSize = 13.5.sp,
-              fontWeight = FontWeight.SemiBold,
-              color = Color(theme.onAccentColor),
-            )
-          }
-        }
-        else -> {
-          Box(
-            modifier = Modifier.size(90.dp),
-            contentAlignment = Alignment.Center,
-          ) {
-            if (isConnecting) {
-              Box(
-                modifier = Modifier
-                  .size(72.dp)
-                  .graphicsLayer {
-                    scaleX = 1.15f * idlePulse
-                    scaleY = 1.15f * idlePulse
-                  }
-                  .clip(CircleShape)
-                  .background(Color(theme.accentColor).copy(alpha = 0.22f)),
-              )
-            }
-
-            Box(
-              modifier = Modifier
-                .size(66.dp)
-                .clip(CircleShape)
-                .background(
-                  Brush.verticalGradient(
-                    colors = listOf(
-                      Color(theme.accentColor),
-                      Color(theme.accentColor).copy(alpha = 0.85f),
-                    )
-                  )
-                )
-                .clickable {
-                  if (isConnecting) onStopListening() else onStartListening()
-                }
-                .testTag("voice_mic_orb"),
-              contentAlignment = Alignment.Center,
-            ) {
-              if (isConnecting) {
-                Icon(
-                  imageVector = Icons.Rounded.Stop,
-                  contentDescription = "Cancel voice switch",
-                  tint = Color(theme.onAccentColor),
-                  modifier = Modifier.size(28.dp),
-                )
-              } else {
-                AppleIosMicIcon(
-                  tint = Color(theme.onAccentColor),
-                  modifier = Modifier.size(28.dp),
-                )
-              }
-            }
-          }
-        }
-      }
     }
   }
 }

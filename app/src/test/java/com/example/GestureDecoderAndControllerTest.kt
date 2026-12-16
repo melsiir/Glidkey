@@ -555,10 +555,10 @@ class GestureDecoderAndControllerTest {
   }
 
   @Test
-  fun backspaceWordTapDeletesWholeWordsCleanlyForVoiceDictation() {
+  fun backspaceWordTapDeletesWholeWordsCleanly() {
     val dict = loadDictionary("english_words.txt")
     val target = SandboxInputTarget()
-    target.commitText("hello world voice")
+    target.commitText("hello world typing")
     val controller = GlideKeyController(dict, target)
     val settings = KeyboardSettings()
 
@@ -571,45 +571,20 @@ class GestureDecoderAndControllerTest {
   }
 
   @Test
-  fun controllerCommitsClipboardAndVoiceWithSmartSpacingAndTracksWordPrefix() {
+  fun controllerCommitsClipboardWithSmartSpacingAndTracksWordPrefix() {
     val dict = loadDictionary("english_words.txt")
     val target = SandboxInputTarget()
     val controller = GlideKeyController(dict, target)
     val settings = KeyboardSettings()
 
-    // Voice dictation at start of sentence capitalizes first character
-    controller.onVoiceTextCommitted("hello world", settings)
-    assertEquals("Hello world", target.state.value.text)
-    assertTrue(controller.uiState.value.hasActiveWordPrefix)
-
-    // Subsequent voice utterance adds a leading space automatically
-    controller.onVoiceTextCommitted("how are you", settings)
-    assertEquals("Hello world how are you", target.state.value.text)
-
-    // Clipboard snippet ending with punctuation clears active word prefix for quick-paste bar
-    controller.onClipboardSnippetSelected("!", settings)
-    assertEquals("Hello world how are you!", target.state.value.text)
-    assertFalse(controller.uiState.value.hasActiveWordPrefix)
-
     controller.onCharacterTap("t", settings)
     assertTrue(controller.uiState.value.hasActiveWordPrefix)
     controller.onSpaceTap(settings)
     assertFalse(controller.uiState.value.hasActiveWordPrefix)
-  }
 
-  @Test
-  fun voiceImeMapsLanguagesAndErrorMessagesCleanly() {
-    assertEquals("en-US", com.example.keyboard.engine.VoiceImeManager.bcp47TagFor(KeyboardLanguage.ENGLISH))
-    assertEquals("ar-SA", com.example.keyboard.engine.VoiceImeManager.bcp47TagFor(KeyboardLanguage.ARABIC))
-    assertEquals("fr-FR", com.example.keyboard.engine.VoiceImeManager.bcp47TagFor(KeyboardLanguage.FRENCH))
-    assertEquals("es-ES", com.example.keyboard.engine.VoiceImeManager.bcp47TagFor(KeyboardLanguage.SPANISH))
-    assertEquals("de-DE", com.example.keyboard.engine.VoiceImeManager.bcp47TagFor(KeyboardLanguage.GERMAN))
-
-    val msg =
-      com.example.keyboard.engine.VoiceImeManager.mapSystemVoiceResultError(
-        android.speech.RecognizerIntent.RESULT_NETWORK_ERROR,
-      )
-    assertTrue(msg.contains("offline", ignoreCase = true))
+    controller.onClipboardSnippetSelected("hello!", settings)
+    assertEquals("T hello!", target.state.value.text)
+    assertFalse(controller.uiState.value.hasActiveWordPrefix)
   }
 }
 

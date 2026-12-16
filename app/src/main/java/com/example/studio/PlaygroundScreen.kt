@@ -4,8 +4,6 @@ import android.content.Context
 import android.content.Intent
 import android.provider.Settings
 import android.view.inputmethod.InputMethodManager
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -81,7 +79,6 @@ import androidx.compose.ui.unit.sp
 import com.example.keyboard.engine.ImeActionType
 import com.example.keyboard.engine.KeyboardLanguage
 import com.example.keyboard.engine.KeyboardLayer
-import com.example.keyboard.engine.VoiceImeManager
 import com.example.keyboard.theme.rememberResolvedKeyboardTheme
 import com.example.keyboard.ui.AppleStyleKeyboard
 import com.example.ui.theme.AppleEmerald
@@ -98,28 +95,6 @@ fun PlaygroundScreen(
   val keyboardUiState by viewModel.keyboardController.uiState.collectAsState()
   val clipboardSnippets by viewModel.clipboardSnippets.collectAsState()
   val quickPasteText by viewModel.quickPasteText.collectAsState()
-  val voiceState by viewModel.voiceState.collectAsState()
-
-  val systemVoiceLauncher =
-    rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-      viewModel.handleSystemVoiceActivityResult(result.resultCode, result.data)
-    }
-
-  val launchPlaygroundVoice = {
-    viewModel.markLaunchingSystemVoice()
-    val intent =
-      VoiceImeManager.buildSystemVoiceIntent(
-        context = context,
-        language = KeyboardLanguage.fromCode(settings.activeLanguageCode),
-      )
-    runCatching {
-      systemVoiceLauncher.launch(intent)
-    }.onFailure {
-      viewModel.markVoiceError(
-        "Google Speech Recognition is unavailable — tap gear to check Google Speech Services."
-      )
-    }
-  }
 
   val systemDark = isSystemInDarkTheme()
   val isStudioDark = isStudioDarkSurface()
@@ -483,7 +458,6 @@ fun PlaygroundScreen(
         isSystemDark = systemDark,
         clipboardSnippets = clipboardSnippets,
         quickPasteText = quickPasteText,
-        voiceState = voiceState,
         onCycleLanguage = { delta -> viewModel.cycleActiveLanguage(delta) },
         onGlobeLongPress = {
           val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
@@ -501,14 +475,6 @@ fun PlaygroundScreen(
         onClearUnpinnedClipboard = { viewModel.clearUnpinnedClipboard() },
         onSyncSystemClipboard = { viewModel.syncSystemClipboard() },
         onToggleClipboardEnabled = { enabled -> viewModel.setClipboardEnabled(enabled) },
-        onStartVoiceListening = { launchPlaygroundVoice() },
-        onStopVoiceListening = { viewModel.resetVoiceState() },
-        onOpenImeSettings = {
-          VoiceImeManager.openInputMethodSettings(context)
-        },
-        onOpenSpeechSettings = {
-          VoiceImeManager.openGoogleSpeechSettings(context)
-        },
         onOpenAppSettings = {},
       )
     }

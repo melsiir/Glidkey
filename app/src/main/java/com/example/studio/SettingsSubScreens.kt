@@ -29,11 +29,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PushPin
-import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.UploadFile
-import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -62,8 +60,6 @@ import androidx.compose.ui.unit.sp
 import com.example.keyboard.audio.KeyClickKind
 import com.example.keyboard.audio.KeyClickSoundPlayer
 import com.example.keyboard.engine.KeyboardLanguage
-import com.example.keyboard.engine.VoiceImeAvailability
-import com.example.keyboard.engine.VoiceImeManager
 import com.example.keyboard.theme.GlobeKeyAction
 import com.example.keyboard.theme.KeyPopupAnimation
 import com.example.keyboard.theme.KeyboardFontManager
@@ -73,7 +69,6 @@ import com.example.keyboard.theme.SpaceSwipeAction
 import com.example.keyboard.theme.TrailStyle
 import com.example.keyboard.theme.rememberKeyboardFontFamily
 import com.example.keyboard.theme.rememberResolvedKeyboardTheme
-import com.example.ui.theme.AppleEmerald
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -808,39 +803,17 @@ private fun IosFontPillChip(
 }
 
 @Composable
-fun ClipboardVoiceSubScreen(
+fun ClipboardSubScreen(
   settings: KeyboardSettings,
   viewModel: StudioViewModel,
   onBack: () -> Unit,
 ) {
-  val context = LocalContext.current
   val snippets by viewModel.clipboardSnippets.collectAsState()
   var newPinnedDraft by remember { mutableStateOf("") }
-  val activeLanguage = remember(settings.activeLanguageCode) {
-    KeyboardLanguage.fromCode(settings.activeLanguageCode)
-  }
-  var voiceAvailability by remember(activeLanguage, settings.preferredVoiceImeId) {
-    mutableStateOf(
-      VoiceImeManager.discoverVoiceImes(
-        context = context,
-        language = activeLanguage,
-        preferredImeId = settings.preferredVoiceImeId,
-      )
-    )
-  }
-
-  androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
-    voiceAvailability =
-      VoiceImeManager.discoverVoiceImes(
-        context = context,
-        language = activeLanguage,
-        preferredImeId = settings.preferredVoiceImeId,
-      )
-  }
 
   SettingsSubScreenScaffold(
-    title = "Clipboard & Voice",
-    subtitle = "Manage pinned snippets, quick-paste chips, and Android Voice Input Method",
+    title = "Clipboard",
+    subtitle = "Manage pinned snippets and quick-paste chips",
     onBack = onBack,
   ) {
     item {
@@ -864,7 +837,7 @@ fun ClipboardVoiceSubScreen(
             testTag = "toggle_quick_paste_suggestion",
           )
         }
-        IosSectionFooter("Tap the > arrow on the left of the suggestion bar anytime to switch between suggestions and Clipboard / Voice tools.")
+        IosSectionFooter("Tap the > arrow on the left of the suggestion bar anytime to switch between suggestions and Clipboard / Settings tools.")
       }
     }
 
@@ -990,137 +963,6 @@ fun ClipboardVoiceSubScreen(
             }
           }
         }
-      }
-    }
-
-    item {
-      Column {
-        IosSectionHeader("Android Voice Input Method")
-        IosGroupedCard {
-          val availability = voiceAvailability
-          val isAvailable = availability is VoiceImeAvailability.Available
-
-          Row(
-            modifier = Modifier
-              .fillMaxWidth()
-              .defaultMinSize(minHeight = 48.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-          ) {
-            Row(
-              modifier = Modifier.weight(1f).padding(end = 12.dp),
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-              IosSquircleIcon(
-                icon = if (isAvailable) Icons.Outlined.CheckCircle else Icons.Rounded.Mic,
-                containerColor = if (isAvailable) AppleEmerald else MaterialTheme.colorScheme.primary,
-              )
-              Column {
-                Text(
-                  text =
-                    when (availability) {
-                      is VoiceImeAvailability.Available -> "${availability.selected.label} Ready"
-                      is VoiceImeAvailability.Disabled -> "Google Voice Typing Disabled"
-                      VoiceImeAvailability.NotInstalled -> "No Voice Input Method Found"
-                    },
-                  style = MaterialTheme.typography.bodyLarge,
-                  color = MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                  text =
-                    when (availability) {
-                      is VoiceImeAvailability.Available ->
-                        "Mic switches to system Voice IME with downloaded offline packs"
-                      is VoiceImeAvailability.Disabled ->
-                        "Enable Google Voice Typing in Android Keyboard Settings"
-                      VoiceImeAvailability.NotInstalled ->
-                        "Install Speech Recognition & Synthesis from Google"
-                    },
-                  style = MaterialTheme.typography.labelMedium,
-                  color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-              }
-            }
-            when (availability) {
-              is VoiceImeAvailability.Disabled -> {
-                Button(
-                  onClick = { VoiceImeManager.openInputMethodSettings(context) },
-                  shape = CircleShape,
-                  modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("settings_enable_voice_ime_button"),
-                ) {
-                  Text("Enable", fontWeight = FontWeight.SemiBold)
-                }
-              }
-              VoiceImeAvailability.NotInstalled -> {
-                Button(
-                  onClick = { VoiceImeManager.openGoogleSpeechSettings(context) },
-                  shape = CircleShape,
-                  modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("settings_install_voice_ime_button"),
-                ) {
-                  Text("Install", fontWeight = FontWeight.SemiBold)
-                }
-              }
-              is VoiceImeAvailability.Available -> Unit
-            }
-          }
-
-          if (availability is VoiceImeAvailability.Available && availability.allEnabled.size > 1) {
-            IosInsetDivider()
-            IosRadioOptionRow(
-              title = "Automatic (Prefer Google Voice Typing)",
-              subtitle = "Use Google Voice Typing when enabled",
-              selected = settings.preferredVoiceImeId == null,
-              onClick = { viewModel.setPreferredVoiceImeId(null) },
-              testTag = "voice_ime_auto",
-            )
-            availability.allEnabled.forEach { option ->
-              IosInsetDivider()
-              IosRadioOptionRow(
-                title = option.label,
-                subtitle = option.packageName,
-                selected = settings.preferredVoiceImeId == option.imeId,
-                onClick = { viewModel.setPreferredVoiceImeId(option.imeId) },
-                testTag = "voice_ime_option_${option.packageName}",
-              )
-            }
-          }
-
-          IosInsetDivider()
-          Row(
-            modifier = Modifier
-              .fillMaxWidth()
-              .defaultMinSize(minHeight = 48.dp)
-              .clickable { VoiceImeManager.openGoogleSpeechSettings(context) }
-              .testTag("settings_offline_voice_packs_row"),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-          ) {
-            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-              Text(
-                text = "Offline Language Packs",
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-              )
-              Text(
-                text = "Download offline speech models in Google Speech Services",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-              )
-            }
-            Text(
-              text = "Open",
-              style = MaterialTheme.typography.labelLarge,
-              color = MaterialTheme.colorScheme.primary,
-              fontWeight = FontWeight.SemiBold,
-            )
-          }
-        }
-        IosSectionFooter("GlideKey delegates voice dictation to Android's Voice Input Method (like FlorisBoard), so Google Voice Typing handles audio capture and offline language models natively without requiring microphone permission in GlideKey.")
       }
     }
   }

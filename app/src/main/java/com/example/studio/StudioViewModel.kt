@@ -15,12 +15,7 @@ import com.example.keyboard.data.KeyboardPreferencesRepository
 import com.example.keyboard.data.SystemClipboardMonitor
 import com.example.keyboard.engine.GlideKeyController
 import com.example.keyboard.engine.ImeActionType
-import com.example.keyboard.engine.KeyboardLanguage
-import com.example.keyboard.engine.KeyboardLayer
 import com.example.keyboard.engine.SandboxInputTarget
-import com.example.keyboard.engine.VoiceDictationState
-import com.example.keyboard.engine.VoiceImeAvailability
-import com.example.keyboard.engine.VoiceImeManager
 import com.example.keyboard.engine.WordDictionary
 import com.example.keyboard.theme.GlobeKeyAction
 import com.example.keyboard.theme.KeyPopupAnimation
@@ -80,20 +75,12 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
   val quickPasteText: StateFlow<String?> = clipboardMonitor.latestQuickPaste
 
-  private val voiceImeManager =
-    VoiceImeManager(application) { spokenText ->
-      keyboardController.onVoiceTextCommitted(spokenText, settings.value)
-    }
-
-  val voiceState: StateFlow<VoiceDictationState> = voiceImeManager.state
-
   private val _imeStatus = MutableStateFlow(ImeStatus())
   val imeStatus: StateFlow<ImeStatus> = _imeStatus.asStateFlow()
 
   init {
     refreshImeStatus()
     clipboardMonitor.start()
-    refreshVoiceImeAvailability()
     keyboardController.configureForEditor(
       isNumeric = false,
       actionType = ImeActionType.SEND,
@@ -103,7 +90,6 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
   override fun onCleared() {
     clipboardMonitor.stop()
-    voiceImeManager.resetToIdle()
     super.onCleared()
   }
 
@@ -375,10 +361,6 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     viewModelScope.launch { repository.setShowQuickPasteSuggestion(enabled) }
   }
 
-  fun setPreferredVoiceImeId(imeId: String?) {
-    viewModelScope.launch { repository.setPreferredVoiceImeId(imeId) }
-  }
-
   fun syncSystemClipboard() {
     clipboardMonitor.syncFromSystemClipboard()
   }
@@ -409,37 +391,5 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
   fun clearUnpinnedClipboard() {
     clipboardMonitor.onClipboardCleared(clearSystemClipboard = true)
     viewModelScope.launch { clipboardRepository.clearUnpinned() }
-  }
-
-  fun markLaunchingSystemVoice() {
-    voiceImeManager.markLaunchingSystemVoice()
-  }
-
-  fun handleSystemVoiceActivityResult(resultCode: Int, data: android.content.Intent?) {
-    val handledCleanly = voiceImeManager.handleSystemVoiceActivityResult(resultCode, data)
-    if (handledCleanly) {
-      if (keyboardController.uiState.value.layer == KeyboardLayer.VOICE) {
-        keyboardController.setLayer(KeyboardLayer.QWERTY)
-      }
-    } else {
-      keyboardController.setLayer(KeyboardLayer.VOICE)
-    }
-  }
-
-  fun markVoiceError(message: String) {
-    voiceImeManager.markError(message)
-    keyboardController.setLayer(KeyboardLayer.VOICE)
-  }
-
-  fun resetVoiceState() {
-    voiceImeManager.resetToIdle()
-  }
-
-  fun refreshVoiceImeAvailability(): VoiceImeAvailability {
-    val lang = KeyboardLanguage.fromCode(settings.value.activeLanguageCode)
-    return voiceImeManager.refreshAvailability(
-      language = lang,
-      preferredImeId = settings.value.preferredVoiceImeId,
-    )
   }
 }

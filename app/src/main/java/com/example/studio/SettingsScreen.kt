@@ -60,7 +60,7 @@ enum class SettingsDestination {
   LANGUAGES,
   KEY_SWITCHING,
   TYPING_GESTURES,
-  CLIPBOARD_VOICE,
+  CLIPBOARD,
   SOUND_FEEDBACK,
   LAYOUT_ERGONOMICS,
   TYPOGRAPHY,
@@ -118,8 +118,8 @@ fun SettingsScreen(
         KeySwitchingSubScreen(settings = settings, viewModel = viewModel, onBack = goBack)
       SettingsDestination.TYPING_GESTURES ->
         TypingGesturesSubScreen(settings = settings, viewModel = viewModel, onBack = goBack)
-      SettingsDestination.CLIPBOARD_VOICE ->
-        ClipboardVoiceSubScreen(settings = settings, viewModel = viewModel, onBack = goBack)
+      SettingsDestination.CLIPBOARD ->
+        ClipboardSubScreen(settings = settings, viewModel = viewModel, onBack = goBack)
       SettingsDestination.SOUND_FEEDBACK ->
         SoundFeedbackSubScreen(settings = settings, viewModel = viewModel, onBack = goBack)
       SettingsDestination.LAYOUT_ERGONOMICS ->
@@ -247,16 +247,16 @@ private fun SettingsRootHub(
             IosSettingsNavRow(
               icon = Icons.Outlined.ContentPaste,
               iconBg = AppleBlue,
-              title = "Clipboard & Offline Voice",
-              subtitle = "Pinned snippets, quick paste & Google speech",
+              title = "Clipboard",
+              subtitle = "Pinned snippets & quick-paste bar",
               valueSummary =
                 when {
                   pinnedSnippetCount > 0 -> "$pinnedSnippetCount pinned"
                   settings.clipboardEnabled -> "Active"
                   else -> "Off"
                 },
-              onClick = { onNavigate(SettingsDestination.CLIPBOARD_VOICE) },
-              modifier = Modifier.testTag("settings_nav_clipboard_voice"),
+              onClick = { onNavigate(SettingsDestination.CLIPBOARD) },
+              modifier = Modifier.testTag("settings_nav_clipboard"),
             )
             IosInsetDivider(insetStartDp = 58)
             IosSettingsNavRow(

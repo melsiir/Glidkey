@@ -78,9 +78,6 @@ import com.example.keyboard.engine.KeyboardLanguage
 import com.example.keyboard.engine.KeyboardLayer
 import com.example.keyboard.engine.ShiftState
 import com.example.keyboard.engine.SystemEmojiCatalog
-import com.example.keyboard.engine.VoiceDictationState
-import com.example.keyboard.engine.VoiceImeManager
-import com.example.keyboard.engine.VoiceRecognitionStatus
 import com.example.keyboard.theme.GlobeKeyAction
 import com.example.keyboard.theme.KeyboardSettings
 import com.example.keyboard.theme.KeyboardThemeSpec
@@ -248,7 +245,6 @@ fun AppleStyleKeyboard(
   isSystemDark: Boolean,
   clipboardSnippets: List<ClipboardSnippet> = emptyList(),
   quickPasteText: String? = null,
-  voiceState: VoiceDictationState = VoiceDictationState(),
   onCycleLanguage: ((Int) -> Unit)? = null,
   onGlobeLongPress: (() -> Unit)? = null,
   onSwitchSystemKeyboard: (() -> Unit)? = null,
@@ -260,10 +256,6 @@ fun AppleStyleKeyboard(
   onClearUnpinnedClipboard: (() -> Unit)? = null,
   onSyncSystemClipboard: (() -> Unit)? = null,
   onToggleClipboardEnabled: ((Boolean) -> Unit)? = null,
-  onStartVoiceListening: (() -> Unit)? = null,
-  onStopVoiceListening: (() -> Unit)? = null,
-  onOpenImeSettings: (() -> Unit)? = null,
-  onOpenSpeechSettings: (() -> Unit)? = null,
   onOpenAppSettings: (() -> Unit)? = null,
   bottomInsetsModifier: Modifier = Modifier,
   modifier: Modifier = Modifier,
@@ -288,18 +280,6 @@ fun AppleStyleKeyboard(
     if (uiState.layer == KeyboardLayer.CLIPBOARD) {
       isStripToolsExpanded = true
       onSyncSystemClipboard?.invoke()
-    } else if (uiState.layer == KeyboardLayer.VOICE) {
-      isStripToolsExpanded = true
-    } else {
-      if (voiceState.status == VoiceRecognitionStatus.CONNECTING) {
-        onStopVoiceListening?.invoke()
-      }
-    }
-  }
-
-  DisposableEffect(Unit) {
-    onDispose {
-      onStopVoiceListening?.invoke()
     }
   }
 
@@ -530,8 +510,7 @@ fun AppleStyleKeyboard(
         val utilityPanelHeight = keyHeight * 4 + rowGap * 3 + 6.dp + extraNumRowHeight
         val showStripHere =
           settings.showSuggestionStrip ||
-            uiState.layer == KeyboardLayer.CLIPBOARD ||
-            uiState.layer == KeyboardLayer.VOICE
+            uiState.layer == KeyboardLayer.CLIPBOARD
 
         val effectiveQuickPaste =
           if (settings.clipboardEnabled && settings.showQuickPasteSuggestion) quickPasteText
@@ -552,15 +531,13 @@ fun AppleStyleKeyboard(
             transparency = transparency,
             isToolsExpanded = isStripToolsExpanded,
             isClipboardActive = uiState.layer == KeyboardLayer.CLIPBOARD,
-            isVoiceActive = uiState.layer == KeyboardLayer.VOICE,
             quickPasteText = effectiveQuickPaste,
             pinnedQuickSnippet = pinnedQuickSnippet,
             onToggleTools = {
               performTapFeedback(KeyClickKind.MODIFIER)
               if (isStripToolsExpanded) {
                 isStripToolsExpanded = false
-                if (uiState.layer == KeyboardLayer.CLIPBOARD || uiState.layer == KeyboardLayer.VOICE) {
-                  onStopVoiceListening?.invoke()
+                if (uiState.layer == KeyboardLayer.CLIPBOARD) {
                   controller.setLayer(KeyboardLayer.QWERTY)
                 }
               } else {
@@ -572,19 +549,8 @@ fun AppleStyleKeyboard(
               if (uiState.layer == KeyboardLayer.CLIPBOARD) {
                 controller.setLayer(KeyboardLayer.QWERTY)
               } else {
-                onStopVoiceListening?.invoke()
                 onSyncSystemClipboard?.invoke()
                 controller.setLayer(KeyboardLayer.CLIPBOARD)
-              }
-            },
-            onOpenVoice = {
-              performTapFeedback(KeyClickKind.MODIFIER)
-              if (uiState.layer == KeyboardLayer.VOICE) {
-                onStopVoiceListening?.invoke()
-                controller.setLayer(KeyboardLayer.QWERTY)
-              } else {
-                controller.setLayer(KeyboardLayer.VOICE)
-                onStartVoiceListening?.invoke()
               }
             },
             onOpenSettings = {
@@ -651,64 +617,6 @@ fun AppleStyleKeyboard(
               },
               onBackToAbc = {
                 performTapFeedback(KeyClickKind.MODIFIER)
-                isStripToolsExpanded = false
-                controller.setLayer(KeyboardLayer.QWERTY)
-              },
-            )
-          }
-          KeyboardLayer.VOICE -> {
-            VoiceDictationPanel(
-              voiceState = voiceState,
-              language = activeLanguage,
-              theme = theme,
-              panelHeight = utilityPanelHeight,
-              transparency = transparency,
-              onStartListening = {
-                performTapFeedback(KeyClickKind.MODIFIER)
-                onStartVoiceListening?.invoke()
-              },
-              onStopListening = {
-                performTapFeedback(KeyClickKind.MODIFIER)
-                onStopVoiceListening?.invoke()
-              },
-              onOpenImeSettings = {
-                performTapFeedback(KeyClickKind.MODIFIER)
-                if (onOpenImeSettings != null) {
-                  onOpenImeSettings()
-                } else {
-                  VoiceImeManager.openInputMethodSettings(context)
-                }
-              },
-              onSwitchSystemKeyboard = {
-                performTapFeedback(KeyClickKind.MODIFIER)
-                onSwitchSystemKeyboard?.invoke()
-              },
-              onOpenSpeechSettings = {
-                performTapFeedback(KeyClickKind.MODIFIER)
-                if (onOpenSpeechSettings != null) {
-                  onOpenSpeechSettings()
-                } else {
-                  VoiceImeManager.openGoogleSpeechSettings(context)
-                }
-              },
-              onBackspaceTap = {
-                performTapFeedback(KeyClickKind.MODIFIER)
-                controller.onBackspaceWordTap(currentSettings)
-              },
-              onBackspaceRepeatStart = {
-                controller.onBackspaceWordTap(currentSettings)
-                performTapFeedback(KeyClickKind.MODIFIER, playSound = true, isRepeat = true, triggerHaptic = true)
-              },
-              onBackspaceRepeatStep = {
-                controller.onBackspaceRepeatStep(deleteWholeWord = true)
-                performTapFeedback(KeyClickKind.MODIFIER, playSound = true, isRepeat = true, triggerHaptic = false)
-              },
-              onBackspaceRepeatEnd = {
-                controller.onBackspaceRepeatEnd(currentSettings)
-              },
-              onDoneToKeyboard = {
-                performTapFeedback(KeyClickKind.MODIFIER)
-                onStopVoiceListening?.invoke()
                 isStripToolsExpanded = false
                 controller.setLayer(KeyboardLayer.QWERTY)
               },

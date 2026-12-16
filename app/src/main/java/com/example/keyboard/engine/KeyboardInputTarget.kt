@@ -19,7 +19,6 @@ enum class KeyboardLayer {
   EMOJI,
   NUMBER_PAD,
   CLIPBOARD,
-  VOICE,
 }
 
 enum class ImeActionType {
@@ -638,7 +637,7 @@ class GlideKeyController(
   }
 
   /**
-   * Deletes an entire trailing word cleanly (used by Voice Dictation delete key).
+   * Deletes an entire trailing word cleanly.
    */
   fun onBackspaceWordTap(settings: KeyboardSettings) {
     if (inputTarget.hasSelection()) {
@@ -734,31 +733,6 @@ class GlideKeyController(
   fun onClipboardSnippetSelected(text: String, settings: KeyboardSettings) {
     if (text.isEmpty()) return
     inputTarget.commitText(text)
-    _uiState.update {
-      it.copy(
-        lastCommittedWasGesture = false,
-        lastGestureWordLength = 0,
-        liveSwipeCandidate = null,
-      )
-    }
-    syncAutoCapitalization(settings)
-  }
-
-  fun onVoiceTextCommitted(spokenText: String, settings: KeyboardSettings) {
-    val clean = spokenText.trim()
-    if (clean.isEmpty()) return
-    val before = inputTarget.getTextBeforeCursor(4)
-    val needsLeadingSpace =
-      before.isNotEmpty() && !before.last().isWhitespace() && before.last() !in listOf('(', '"', '\'', '/')
-    val shouldCap =
-      _uiState.value.language.hasShiftCase &&
-        settings.autoCapitalizeEnabled &&
-        (before.isEmpty() || before.trimEnd().isEmpty() ||
-          before.trimEnd().lastOrNull() in listOf('.', '!', '?'))
-    val formatted =
-      if (shouldCap) clean.replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
-      else clean
-    inputTarget.commitText(if (needsLeadingSpace) " $formatted" else formatted)
     _uiState.update {
       it.copy(
         lastCommittedWasGesture = false,
