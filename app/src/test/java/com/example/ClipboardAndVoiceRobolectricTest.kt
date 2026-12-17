@@ -391,4 +391,29 @@ class ClipboardAndVoiceRobolectricTest {
     assertEquals(OneHandedMode.LEFT, observedModes.lastOrNull())
     composeRule.onNodeWithTag("one_handed_side_gutter").assertIsDisplayed()
   }
+
+  @Test
+  fun dockedKeyboardWithTopCurveEnabledDisplaysCoreLayout() {
+    val controller =
+      GlideKeyController(
+        dictionary = WordDictionary(emptyList()),
+        inputTarget = SandboxInputTarget(),
+      )
+
+    composeRule.setContent {
+      AppleStyleKeyboard(
+        controller = controller,
+        settings = KeyboardSettings(
+          keyboardTopCurveEnabled = true,
+          emojiSuggestionMinChars = 4,
+        ),
+        isSystemDark = false,
+      )
+    }
+
+    composeRule.onNodeWithTag("keyboard_docked_container").assertIsDisplayed()
+    composeRule.onNodeWithTag("strip_tools_toggle").assertIsDisplayed()
+    composeRule.onNodeWithTag("key_space").assertIsDisplayed()
+    composeRule.onNodeWithTag("key_return").assertIsDisplayed()
+  }
 }

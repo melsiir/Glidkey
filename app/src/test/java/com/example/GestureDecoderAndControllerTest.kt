@@ -18,6 +18,9 @@ import com.example.keyboard.theme.OneHandedMode
 import com.example.keyboard.theme.SpaceSwipeAction
 import com.example.keyboard.theme.ThemeAppearanceMode
 import com.example.keyboard.ui.GboardSymbolsLayout
+import com.example.keyboard.ui.computeBottomControlWeights
+import com.example.keyboard.ui.resolveLetterAlternates
+import com.example.keyboard.ui.resolveSymbolAlternates
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -738,6 +741,109 @@ class GestureDecoderAndControllerTest {
       )
     assertEquals(17, drawableIds.distinct().size)
     assertTrue(drawableIds.all { it != 0 })
+  }
+
+  @Test
+  fun longPressAlternatesOmitHeldCharacterInLowerAndUpperCase() {
+    val eLower = resolveLetterAlternates("e", uppercase = false)
+    assertTrue(eLower.isNotEmpty())
+    assertFalse("Lowercase 'e' must not appear in its alternates", eLower.contains("e"))
+    assertFalse("Uppercase 'E' must not appear in lowercase alternates", eLower.contains("E"))
+    assertTrue(eLower.contains("é"))
+
+    val eUpper = resolveLetterAlternates("e", uppercase = true)
+    assertTrue(eUpper.isNotEmpty())
+    assertFalse("Uppercase 'E' must not appear in shifted alternates", eUpper.contains("E"))
+    assertFalse("Lowercase 'e' must not appear in shifted alternates", eUpper.contains("e"))
+    assertTrue(eUpper.contains("É"))
+
+    val arabicAlef = resolveLetterAlternates("ا", uppercase = false)
+    assertTrue(arabicAlef.isNotEmpty())
+    assertFalse("Arabic alef 'ا' must be omitted from its alternates", arabicAlef.contains("ا"))
+    assertTrue(arabicAlef.contains("أ"))
+
+    val dollarAlts = resolveSymbolAlternates("$")
+    assertTrue(dollarAlts.isNotEmpty())
+    assertFalse("Symbol '$' must not repeat in symbol alternates", dollarAlts.contains("$"))
+    assertTrue(dollarAlts.contains("€"))
+  }
+
+  @Test
+  fun contextualEmojiSuggesterRespectsMinimumCharacterSetting() {
+    // Default threshold = 3: 2-letter tokens ("hi", "ok") do not trigger
+    assertTrue(
+      ContextualEmojiSuggester.suggest(
+        activeToken = "hi",
+        minWordLength = 3,
+      ).isEmpty()
+    )
+    assertTrue(
+      ContextualEmojiSuggester.suggest(
+        activeToken = "",
+        previousWord = "ok",
+        minWordLength = 3,
+      ).isEmpty()
+    )
+
+    // 3-letter token / prefix triggers when threshold is 3, suppressed when threshold is 4
+    val threeCharDefault = ContextualEmojiSuggester.suggest(activeToken = "hap", minWordLength = 3)
+    assertTrue("Expected 'hap' prefix to trigger when minWordLength=3", threeCharDefault.isNotEmpty())
+
+    val threeCharWithFourMin = ContextualEmojiSuggester.suggest(activeToken = "hap", minWordLength = 4)
+    assertTrue("Expected 'hap' to be suppressed when minWordLength=4", threeCharWithFourMin.isEmpty())
+
+    val fourCharWithFourMin = ContextualEmojiSuggester.suggest(activeToken = "happ", minWordLength = 4)
+    assertTrue("Expected 'happ' to trigger when minWordLength=4", fourCharWithFourMin.isNotEmpty())
+
+    // Verify GlideKeyController honors settings.emojiSuggestionMinChars
+    val dict = loadDictionary("english_words.txt")
+    val target = SandboxInputTarget()
+    val controller = GlideKeyController(dict, target)
+    val strictSettings = KeyboardSettings(showContextualEmojiSuggestions = true, emojiSuggestionMinChars = 4)
+    "hey".forEach { controller.onCharacterTap(it.toString(), strictSettings) }
+    assertTrue("3-letter word should not trigger emoji when minChars=4", controller.uiState.value.contextualEmojis.isEmpty())
+
+    controller.onCharacterTap(" ", strictSettings)
+    "love".forEach { controller.onCharacterTap(it.toString(), strictSettings) }
+    assertTrue("4-letter word should trigger emoji when minChars=4", controller.uiState.value.contextualEmojis.contains("❤️"))
+  }
+
+  @Test
+  fun bottomControlRowCapsSpacebarBetweenXAndNAndExpandsSideKeys() {
+    val combinations =
+      listOf(true, false).flatMap { punct ->
+        listOf(true, false).flatMap { emoji ->
+          listOf(true, false).map { globe -> Triple(punct, emoji, globe) }
+        }
+      }
+
+    for ((punct, emoji, globe) in combinations) {
+      val weights = computeBottomControlWeights(showPunctuation = punct, showEmoji = emoji, showGlobe = globe)
+      val spaceFrac = weights.spaceFraction(showPunctuation = punct, showEmoji = emoji, showGlobe = globe)
+      assertTrue(
+        "Spacebar fraction $spaceFrac must remain capped <= 0.33f (x-to-n span) for ($punct, $emoji, $globe)",
+        spaceFrac <= 0.33f,
+      )
+      assertTrue(
+        "Left and right side keys should share the remaining width for ($punct, $emoji, $globe)",
+        spaceFrac >= 0.30f,
+      )
+    }
+
+    val noExtras = computeBottomControlWeights(showPunctuation = false, showEmoji = false, showGlobe = false)
+    assertTrue("Side keys expand substantially when Emoji/Globe are omitted", noExtras.leftSwitch >= 3.0f && noExtras.enter >= 3.0f)
+  }
+
+  @Test
+  fun topCurveDefaultAndGrayChevronThemeTintAreConsistent() {
+    val defaults = KeyboardSettings()
+    assertEquals(3, defaults.emojiSuggestionMinChars)
+    assertFalse(defaults.keyboardTopCurveEnabled)
+
+    val lightChevron = KeyboardThemePresets.iosLight.chevronTintArgb()
+    val darkChevron = KeyboardThemePresets.iosDark.chevronTintArgb()
+    assertTrue("Light chevron should be muted gray rather than raw text color", lightChevron != KeyboardThemePresets.iosLight.specialKeyTextColor)
+    assertTrue("Dark chevron should be muted gray rather than raw text color", darkChevron != KeyboardThemePresets.iosDark.specialKeyTextColor)
   }
 }
 

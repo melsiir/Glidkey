@@ -97,6 +97,7 @@ class GlideKeyImeService :
   private var latestSystemBlurEnabled: Boolean = false
   private var lastAppliedBlurRadius: Int = -1
   private var lastAppliedSemRadius: Int = -1
+  private var lastAppliedTopCurve: Boolean? = null
   @Volatile
   private var floatingBoundsRect: android.graphics.Rect? = null
 
@@ -166,7 +167,11 @@ class GlideKeyImeService :
       WindowCompat.setDecorFitsSystemWindows(win, false)
       win.addFlags(WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED)
       win.setFormat(PixelFormat.TRANSLUCENT)
-      win.setBackgroundDrawable(createImeBlurWindowDrawable())
+      win.setBackgroundDrawable(
+        createImeBlurWindowDrawable(
+          latestSettings.keyboardTopCurveEnabled && latestSettings.oneHandedMode != OneHandedMode.FLOATING
+        )
+      )
       win.navigationBarColor = Color.TRANSPARENT
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
         win.isNavigationBarContrastEnforced = false
@@ -192,6 +197,7 @@ class GlideKeyImeService :
         override fun onViewDetachedFromWindow(v: View) {
           lastAppliedBlurRadius = -1
           lastAppliedSemRadius = -1
+          lastAppliedTopCurve = null
         }
       }
     )
@@ -252,6 +258,8 @@ class GlideKeyImeService :
             frostedBlurRequested =
               settings.frostedBlurEnabled && settings.oneHandedMode != OneHandedMode.FLOATING,
             systemBlurAllowed = systemBlurEnabled,
+            topCurveEnabled =
+              settings.keyboardTopCurveEnabled && settings.oneHandedMode != OneHandedMode.FLOATING,
           )
         }
 
@@ -413,6 +421,7 @@ class GlideKeyImeService :
     super.onWindowHidden()
     lastAppliedBlurRadius = -1
     lastAppliedSemRadius = -1
+    lastAppliedTopCurve = null
     clipboardMonitor.consumePresentedQuickPaste()
     controller.onInputSessionEnded()
   }
@@ -426,10 +435,14 @@ class GlideKeyImeService :
     super.onDestroy()
   }
 
-  private fun createImeBlurWindowDrawable(): GradientDrawable {
+  private fun createImeBlurWindowDrawable(topCurveEnabled: Boolean): GradientDrawable {
     return GradientDrawable().apply {
       shape = GradientDrawable.RECTANGLE
       setColor(Color.argb(5, 128, 128, 128))
+      if (topCurveEnabled) {
+        val radiusPx = 24f * resources.displayMetrics.density
+        cornerRadii = floatArrayOf(radiusPx, radiusPx, radiusPx, radiusPx, 0f, 0f, 0f, 0f)
+      }
     }
   }
 
@@ -437,6 +450,7 @@ class GlideKeyImeService :
     if (force) {
       lastAppliedBlurRadius = -1
       lastAppliedSemRadius = -1
+      lastAppliedTopCurve = null
     }
     val win = window?.window
     val appWm = getSystemService(WindowManager::class.java)
@@ -454,6 +468,8 @@ class GlideKeyImeService :
       frostedBlurRequested =
         latestSettings.frostedBlurEnabled && latestSettings.oneHandedMode != OneHandedMode.FLOATING,
       systemBlurAllowed = blurAllowed,
+      topCurveEnabled =
+        latestSettings.keyboardTopCurveEnabled && latestSettings.oneHandedMode != OneHandedMode.FLOATING,
     )
   }
 
@@ -462,6 +478,7 @@ class GlideKeyImeService :
     transparency: Float,
     frostedBlurRequested: Boolean,
     systemBlurAllowed: Boolean,
+    topCurveEnabled: Boolean,
   ) {
     val win = window?.window ?: return
     WindowCompat.setDecorFitsSystemWindows(win, false)
@@ -484,13 +501,16 @@ class GlideKeyImeService :
       win.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
       win.setDimAmount(0f)
       val attached = win.decorView.isAttachedToWindow
-      if (!attached || lastAppliedBlurRadius != targetRadius) {
+      val radiusChanged = lastAppliedBlurRadius != targetRadius
+      val curveChanged = lastAppliedTopCurve != topCurveEnabled
+      if (!attached || radiusChanged || curveChanged) {
         if (attached) {
           lastAppliedBlurRadius = targetRadius
+          lastAppliedTopCurve = topCurveEnabled
         }
         win.setFormat(PixelFormat.TRANSLUCENT)
-        if (win.decorView.background == null) {
-          win.setBackgroundDrawable(createImeBlurWindowDrawable())
+        if (win.decorView.background == null || curveChanged || !attached) {
+          win.setBackgroundDrawable(createImeBlurWindowDrawable(topCurveEnabled))
         }
         win.setBackgroundBlurRadius(targetRadius)
         win.decorView.invalidate()

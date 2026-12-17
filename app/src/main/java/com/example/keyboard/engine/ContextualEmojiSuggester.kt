@@ -312,7 +312,7 @@ object ContextualEmojiSuggester {
 
   /**
    * Returns up to [maxResults] contextual emoji suggestions relevant to the active typing
-   * token, completed previous word, or top word prediction.
+   * token, completed previous word, or top word prediction when word length meets [minWordLength] (at least 3).
    */
   fun suggest(
     activeToken: String,
@@ -321,8 +321,10 @@ object ContextualEmojiSuggester {
     recentEmojis: List<String> = emptyList(),
     catalogSnapshot: EmojiCatalogSnapshot = SystemEmojiCatalog.snapshot.value,
     maxResults: Int = 2,
+    minWordLength: Int = 3,
   ): List<String> {
     if (maxResults <= 0) return emptyList()
+    val effectiveMinChars = minWordLength.coerceAtLeast(3)
 
     val cleanToken = activeToken.trim().lowercase(Locale.ROOT)
     val cleanPrev = previousWord?.trim()?.lowercase(Locale.ROOT).orEmpty()
@@ -331,24 +333,26 @@ object ContextualEmojiSuggester {
     val candidates = LinkedHashSet<String>()
 
     fun addForExact(word: String) {
-      if (word.length < 2 || word in ignoredStopWords) return
+      if (word.length < effectiveMinChars || word in ignoredStopWords) return
       curatedConcepts[word]?.let { candidates.addAll(it) }
-      if (candidates.isEmpty() && word.length >= 3) {
+      if (candidates.isEmpty()) {
         catalogIndex(catalogSnapshot)[word]?.let { candidates.addAll(it) }
       }
     }
 
     if (cleanToken.isNotEmpty()) {
+      if (cleanToken.length < effectiveMinChars) return emptyList()
+
       // 1. Exact match on active token being typed
       addForExact(cleanToken)
 
-      // 2. Exact match on top predicted completion when user has typed at least 2 characters
-      if (cleanToken.length >= 2 && cleanTop.isNotEmpty() && cleanTop.startsWith(cleanToken)) {
+      // 2. Exact match on top predicted completion
+      if (cleanTop.isNotEmpty() && cleanTop.startsWith(cleanToken)) {
         addForExact(cleanTop)
       }
 
-      // 3. Curated prefix match for prefixes >= 3 chars (e.g., "hap" -> happy, "piz" -> pizza)
-      if (candidates.isEmpty() && cleanToken.length >= 3) {
+      // 3. Curated prefix match once minimum character length is reached
+      if (candidates.isEmpty()) {
         for ((concept, emojis) in curatedConcepts) {
           if (concept.startsWith(cleanToken)) {
             candidates.addAll(emojis)
@@ -356,7 +360,7 @@ object ContextualEmojiSuggester {
           }
         }
       }
-    } else if (cleanPrev.isNotEmpty()) {
+    } else if (cleanPrev.length >= effectiveMinChars) {
       // Right after tapping space or committing a gesture word, keep contextual emoji ready
       addForExact(cleanPrev)
     }

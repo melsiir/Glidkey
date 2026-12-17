@@ -22,8 +22,12 @@ import androidx.compose.foundation.border
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInRoot
 import com.example.keyboard.theme.WallpaperManagerHelper
@@ -246,6 +250,116 @@ private val ACCENT_ALTERNATES = mapOf(
   "ء" to listOf("ء", "أ", "إ", "ؤ", "ئ"),
   "ض" to listOf("ض", "َ", "ُ", "ِ", "ّ", "ْ"),
 )
+
+internal fun resolveLetterAlternates(keyChar: String, uppercase: Boolean): List<String> {
+  val raw = ACCENT_ALTERNATES[keyChar].orEmpty()
+  if (raw.isEmpty()) return emptyList()
+  val formatted = if (uppercase) raw.map { it.uppercase() } else raw
+  val displayedBase = if (uppercase) keyChar.uppercase() else keyChar
+  return formatted.filter { candidate ->
+    !candidate.equals(keyChar, ignoreCase = true) && candidate != displayedBase
+  }.distinct()
+}
+
+internal fun resolveSymbolAlternates(symbol: String): List<String> {
+  val raw = SYMBOL_ALTERNATES[symbol].orEmpty()
+  if (raw.isEmpty()) return emptyList()
+  return raw.filter { it != symbol }.distinct()
+}
+
+internal data class BottomControlWeights(
+  val leftSwitch: Float,
+  val comma: Float,
+  val emoji: Float,
+  val globe: Float,
+  val space: Float,
+  val period: Float,
+  val enter: Float,
+) {
+  fun totalWeight(showPunctuation: Boolean, showEmoji: Boolean, showGlobe: Boolean): Float {
+    var sum = leftSwitch + space + enter
+    if (showPunctuation) sum += comma + period
+    if (showEmoji) sum += emoji
+    if (showGlobe && !showPunctuation) sum += globe
+    return sum
+  }
+
+  fun spaceFraction(showPunctuation: Boolean, showEmoji: Boolean, showGlobe: Boolean): Float {
+    val total = totalWeight(showPunctuation, showEmoji, showGlobe).coerceAtLeast(1f)
+    return space / total
+  }
+}
+
+/**
+ * Computes iOS-proportioned bottom row weights so Spacebar stays capped at the span
+ * between the 'x' and 'n' keys (c–v–b columns, <= 32% of key width) while side function keys
+ * absorb remaining horizontal space when Emoji, Globe, or punctuation keys are omitted.
+ */
+internal fun computeBottomControlWeights(
+  showPunctuation: Boolean,
+  showEmoji: Boolean,
+  showGlobe: Boolean,
+): BottomControlWeights {
+  val maxSpaceWeight = 3.20f
+  if (showPunctuation) {
+    val leftSwitch = if (showEmoji) 1.25f else 2.15f
+    val comma = if (showEmoji) 1.05f else 1.25f
+    val emoji = if (showEmoji) 1.10f else 0f
+    return BottomControlWeights(
+      leftSwitch = leftSwitch,
+      comma = comma,
+      emoji = emoji,
+      globe = 0f,
+      space = maxSpaceWeight,
+      period = 1.15f,
+      enter = 2.25f,
+    )
+  }
+
+  val globeVisible = showGlobe
+  return when {
+    showEmoji && globeVisible ->
+      BottomControlWeights(
+        leftSwitch = 1.25f,
+        comma = 0f,
+        emoji = 1.00f,
+        globe = 1.00f,
+        space = maxSpaceWeight,
+        period = 0f,
+        enter = 3.55f,
+      )
+    showEmoji ->
+      BottomControlWeights(
+        leftSwitch = 1.90f,
+        comma = 0f,
+        emoji = 1.45f,
+        globe = 0f,
+        space = maxSpaceWeight,
+        period = 0f,
+        enter = 3.45f,
+      )
+    globeVisible ->
+      BottomControlWeights(
+        leftSwitch = 1.90f,
+        comma = 0f,
+        emoji = 0f,
+        globe = 1.45f,
+        space = maxSpaceWeight,
+        period = 0f,
+        enter = 3.45f,
+      )
+    else ->
+      BottomControlWeights(
+        leftSwitch = 3.40f,
+        comma = 0f,
+        emoji = 0f,
+        globe = 0f,
+        space = maxSpaceWeight,
+        period = 0f,
+        enter = 3.40f,
+      )
+  }
+}
 
 private const val KEY_SHIFT = "__shift__"
 private const val KEY_BACKSPACE = "__backspace__"
@@ -478,6 +592,17 @@ fun AppleStyleKeyboard(
 
   val density = LocalDensity.current
   val isFloating = localOneHandedMode == OneHandedMode.FLOATING
+  val topCurveActive = !isFloating && settings.keyboardTopCurveEnabled
+  val topCurveRadiusDp = if (topCurveActive) 24.dp else 0.dp
+  val trayOuterShape =
+    RoundedCornerShape(
+      topStart = topCurveRadiusDp,
+      topEnd = topCurveRadiusDp,
+      bottomStart = 0.dp,
+      bottomEnd = 0.dp,
+    )
+  val stripHorizontalInset = if (topCurveActive) 10.dp else 6.dp
+  val topCurveHighlightColor = Color.White.copy(alpha = if (theme.isDark) 0.12f else 0.36f)
 
   LaunchedEffect(isFloating) {
     if (!isFloating) {
@@ -495,7 +620,35 @@ fun AppleStyleKeyboard(
     LocalLayoutDirection provides LayoutDirection.Ltr,
     LocalKeyboardFontFamily provides keyboardFontFamily,
   ) {
-    Box(modifier = modifier.fillMaxWidth()) {
+    Box(
+      modifier = modifier
+        .fillMaxWidth()
+        .then(
+          if (topCurveActive) {
+            Modifier
+              .clip(trayOuterShape)
+              .drawWithContent {
+                drawContent()
+                val r = topCurveRadiusDp.toPx().coerceAtMost(size.width * 0.45f)
+                val strokeW = 0.75.dp.toPx()
+                val inset = strokeW * 0.5f
+                val path = Path().apply {
+                  moveTo(inset, r)
+                  quadraticTo(inset, inset, r, inset)
+                  lineTo(size.width - r, inset)
+                  quadraticTo(size.width - inset, inset, size.width - inset, r)
+                }
+                drawPath(
+                  path = path,
+                  color = topCurveHighlightColor,
+                  style = Stroke(width = strokeW, cap = StrokeCap.Round),
+                )
+              }
+          } else {
+            Modifier
+          }
+        )
+    ) {
       if (!isFloating && wallpaperBitmap != null) {
         // Blurred wallpaper background layer aligned to bottom of screen
         Box(
@@ -548,6 +701,7 @@ fun AppleStyleKeyboard(
             .padding(
               start = sideMargin,
               end = sideMargin,
+              top = if (topCurveActive) 4.dp else 0.dp,
               bottom = bottomMargin,
             )
         }
@@ -881,6 +1035,7 @@ fun AppleStyleKeyboard(
                   isClipboardActive = true,
                   isOneHandedActive = isOneHanded,
                   showVoiceKey = settings.showVoiceTypingKey,
+                  horizontalInset = stripHorizontalInset,
                   quickPasteText = effectiveQuickPaste,
                   pinnedQuickSnippet = pinnedQuickSnippet,
                   contextualEmojis =
@@ -1026,6 +1181,7 @@ fun AppleStyleKeyboard(
                     isClipboardActive = false,
                     isOneHandedActive = isOneHanded,
                     showVoiceKey = settings.showVoiceTypingKey,
+                    horizontalInset = stripHorizontalInset,
                     quickPasteText = effectiveQuickPaste,
                     pinnedQuickSnippet = pinnedQuickSnippet,
                     contextualEmojis =
@@ -1572,12 +1728,13 @@ private fun QwertyGridOnly(
                 } else {
                   delay(380L)
                   if (!isSwiping && isActive && controller.isInputActive && isLetterKey) {
-                    longPressTriggered = true
-                    val alts = ACCENT_ALTERNATES[startKey]
-                    if (alts != null) {
-                      val formatted =
-                        if (!currentLanguage.hasShiftCase || currentShift == ShiftState.OFF) alts
-                        else alts.map { it.uppercase() }
+                    val formatted =
+                      resolveLetterAlternates(
+                        keyChar = startKey,
+                        uppercase = currentLanguage.hasShiftCase && currentShift != ShiftState.OFF,
+                      )
+                    if (formatted.isNotEmpty()) {
+                      longPressTriggered = true
                       accentOptions = formatted
                       accentBaseRect = bounds.rects[startKey]
                       accentSelectedIndex = 0
@@ -2084,8 +2241,8 @@ private fun SymbolsGridOnly(
                   }
                 }
             } else if (isCharKey) {
-              val alts = SYMBOL_ALTERNATES[startKey]
-              if (alts != null) {
+              val alts = resolveSymbolAlternates(startKey)
+              if (alts.isNotEmpty()) {
                 longJob =
                   scope.launch {
                     delay(400L)
@@ -2577,6 +2734,15 @@ private fun BottomControlRow(
   ) {
     val modScale = (1f + (charScale - 1f) * 0.45f).coerceIn(0.85f, 1.15f)
     val functionFontSp = (if (keyHeight < 38.dp) 13.5f else 15f) * modScale
+    val rowWeights =
+      remember(showPunctuation, showEmoji, showGlobe) {
+        computeBottomControlWeights(
+          showPunctuation = showPunctuation,
+          showEmoji = showEmoji,
+          showGlobe = showGlobe,
+        )
+      }
+
     TrackKeyBoundsEffect(CTRL_LEFT_SWITCH, bounds)
     AppleKeycap(
       label = leftLabel,
@@ -2586,7 +2752,7 @@ private fun BottomControlRow(
       fontSizeSp = functionFontSp,
       transparency = transparency,
       modifier = Modifier
-        .weight(1.3f)
+        .weight(rowWeights.leftSwitch)
         .fillMaxHeight()
         .trackCtrl(CTRL_LEFT_SWITCH)
         .testTag("key_layer_switch"),
@@ -2603,7 +2769,7 @@ private fun BottomControlRow(
           fontSizeSp = (if (keyHeight < 38.dp) 18f else 21f) * charScale.coerceIn(0.75f, 1.35f),
           transparency = transparency,
           modifier = Modifier
-            .weight(0.9f)
+            .weight(rowWeights.comma)
             .fillMaxHeight()
             .trackCtrl(CTRL_COMMA)
             .testTag("key_comma"),
@@ -2621,7 +2787,7 @@ private fun BottomControlRow(
           theme = theme,
           transparency = transparency,
           modifier = Modifier
-            .weight(if (showPunctuation) 0.95f else 1.05f)
+            .weight(rowWeights.emoji)
             .fillMaxHeight()
             .trackCtrl(CTRL_EMOJI)
             .testTag("key_emoji"),
@@ -2645,7 +2811,7 @@ private fun BottomControlRow(
           theme = theme,
           transparency = transparency,
           modifier = Modifier
-            .weight(1.05f)
+            .weight(rowWeights.globe)
             .fillMaxHeight()
             .trackCtrl(CTRL_GLOBE)
             .testTag("key_globe"),
@@ -2671,11 +2837,6 @@ private fun BottomControlRow(
         else -> language.nativeName
       }
 
-    val omittedEmojiWeight =
-      if (showEmoji) 0f
-      else if (showPunctuation) 0.95f
-      else 1.05f
-
     TrackKeyBoundsEffect(CTRL_SPACE, bounds)
     AppleKeycap(
       label = "",
@@ -2684,13 +2845,7 @@ private fun BottomControlRow(
       theme = theme,
       transparency = transparency,
       modifier = Modifier
-        .weight(
-          when {
-            showPunctuation -> 3.25f + omittedEmojiWeight
-            showGlobe -> 4.0f + omittedEmojiWeight
-            else -> 4.9f + omittedEmojiWeight
-          }
-        )
+        .weight(rowWeights.space)
         .fillMaxHeight()
         .trackCtrl(CTRL_SPACE)
         .testTag("key_space"),
@@ -2735,7 +2890,7 @@ private fun BottomControlRow(
           fontSizeSp = (if (keyHeight < 38.dp) 18f else 21f) * charScale.coerceIn(0.75f, 1.35f),
           transparency = transparency,
           modifier = Modifier
-            .weight(0.9f)
+            .weight(rowWeights.period)
             .fillMaxHeight()
             .trackCtrl(CTRL_PERIOD)
             .testTag("key_period"),
@@ -2752,7 +2907,7 @@ private fun BottomControlRow(
       theme = theme,
       transparency = transparency,
       modifier = Modifier
-        .weight(if (showPunctuation) 1.55f else 1.7f)
+        .weight(rowWeights.enter)
         .fillMaxHeight()
         .trackCtrl(CTRL_ENTER)
         .testTag("key_return"),

@@ -192,6 +192,7 @@ fun AppearanceScreen(
           trailStyle = settings.gestureTrailStyle,
           transparency = settings.keyboardTransparency,
           frostedBlurEnabled = settings.frostedBlurEnabled,
+          topCurveEnabled = settings.keyboardTopCurveEnabled,
           fontFamily = fontFamily,
           charScale = settings.characterSizeScale,
         )
@@ -302,6 +303,14 @@ fun AppearanceScreen(
                   onCheckedChange = {
                     viewModel.updateKeyStyling(settings.keyCornerRadiusDp, settings.showKeyShadows, it)
                   },
+                )
+                IosInsetDivider()
+                IosToggleRow(
+                  title = "Curved Top Corners",
+                  subtitle = "Round top-left and top-right outer keyboard corners (iOS 27)",
+                  checked = settings.keyboardTopCurveEnabled,
+                  onCheckedChange = { viewModel.setKeyboardTopCurveEnabled(it) },
+                  testTag = "toggle_keyboard_top_curve",
                 )
               }
             }
@@ -584,6 +593,7 @@ private fun LiveThemePreviewCard(
   trailStyle: TrailStyle,
   transparency: Float,
   frostedBlurEnabled: Boolean,
+  topCurveEnabled: Boolean,
   fontFamily: FontFamily,
   charScale: Float,
 ) {
@@ -597,13 +607,19 @@ private fun LiveThemePreviewCard(
   val trayAlpha = (1f - transparency * 0.84f).coerceIn(0.18f, 1f)
   val keyAlpha = (1f - transparency * 0.34f).coerceIn(0.64f, 1f)
   val isStudioDark = isStudioDarkSurface()
+  val previewShape =
+    if (topCurveEnabled) {
+      RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp, bottomStart = 18.dp, bottomEnd = 18.dp)
+    } else {
+      RoundedCornerShape(22.dp)
+    }
 
   CompositionLocalProvider(
     LocalLayoutDirection provides LayoutDirection.Ltr,
     LocalKeyboardFontFamily provides fontFamily,
   ) {
     Surface(
-      shape = RoundedCornerShape(22.dp),
+      shape = previewShape,
       tonalElevation = 0.dp,
       shadowElevation = if (isStudioDark) 0.dp else 2.dp,
       modifier = Modifier
@@ -611,7 +627,7 @@ private fun LiveThemePreviewCard(
         .border(
           width = 0.5.dp,
           color = MaterialTheme.colorScheme.outline.copy(alpha = if (isStudioDark) 0.55f else 0.35f),
-          shape = RoundedCornerShape(22.dp),
+          shape = previewShape,
         ),
     ) {
       Box(modifier = Modifier.fillMaxWidth()) {
@@ -711,11 +727,11 @@ private fun LiveThemePreviewCard(
                   modifier = Modifier.fillMaxWidth(),
                   horizontalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
-                  MiniKeycap("123", true, theme, keyAlpha, charScale, Modifier.weight(1.3f))
-                  MiniKeycap("space", false, theme, keyAlpha, charScale, Modifier.weight(4f))
+                  MiniKeycap("123", true, theme, keyAlpha, charScale, Modifier.weight(2.2f))
+                  MiniKeycap("space", false, theme, keyAlpha, charScale, Modifier.weight(2.6f))
                   Box(
                     modifier = Modifier
-                      .weight(1.6f)
+                      .weight(2.2f)
                       .height(30.dp)
                       .clip(RoundedCornerShape(theme.keyCornerRadiusDp.dp))
                       .background(Color(theme.accentColor)),

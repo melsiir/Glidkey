@@ -390,6 +390,29 @@ fun TypingGesturesSubScreen(
             onCheckedChange = { viewModel.setShowContextualEmojiSuggestions(it) },
             testTag = "toggle_contextual_emoji",
           )
+
+          AnimatedVisibility(visible = settings.showContextualEmojiSuggestions) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+              IosInsetDivider()
+              Text(
+                text = "Minimum Letters to Trigger",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+              )
+              IosSegmentedControl(
+                items = listOf(3, 4, 5, 6),
+                selectedItem = settings.emojiSuggestionMinChars.coerceIn(3, 6),
+                onSelect = { viewModel.setEmojiSuggestionMinChars(it) },
+                labelProvider = { "${it}+" },
+                itemTestTag = { "emoji_min_chars_$it" },
+              )
+              Text(
+                text = "Require at least ${settings.emojiSuggestionMinChars.coerceIn(3, 6)} letters before showing emoji suggestions",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            }
+          }
         }
       }
     }
@@ -532,6 +555,16 @@ fun LayoutErgonomicsSubScreen(
                 null
               },
             sliderTestTag = "slider_keyboard_height",
+          )
+
+          IosInsetDivider()
+
+          IosToggleRow(
+            title = "Curved Top Corners",
+            subtitle = "Round the top-left and top-right corners like iOS 27",
+            checked = settings.keyboardTopCurveEnabled,
+            onCheckedChange = { viewModel.setKeyboardTopCurveEnabled(it) },
+            testTag = "toggle_keyboard_top_curve_layout",
           )
         }
       }

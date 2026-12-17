@@ -827,6 +827,7 @@ fun SuggestionStrip(
   isClipboardActive: Boolean = false,
   isOneHandedActive: Boolean = false,
   showVoiceKey: Boolean = false,
+  horizontalInset: Dp = 6.dp,
   quickPasteText: String? = null,
   pinnedQuickSnippet: String? = null,
   contextualEmojis: List<String> = emptyList(),
@@ -848,6 +849,7 @@ fun SuggestionStrip(
   )
 
   val functionKeyIconColor = Color(theme.specialKeyTextColor)
+  val chevronIconColor = Color(theme.chevronTintArgb())
 
   val activeQuickClip =
     when {
@@ -868,11 +870,11 @@ fun SuggestionStrip(
       .fillMaxWidth()
       .height(stripHeight)
       .background(Color.Transparent)
-      .padding(horizontal = 6.dp, vertical = 3.dp),
+      .padding(horizontal = horizontalInset, vertical = 3.dp),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(4.dp),
   ) {
-    // Left '>' arrow toggle: sleek Apple-style chevron shrunk to 9.dp x 14.dp
+    // Left '>' arrow toggle: sleek muted gray Apple-style chevron
     Box(
       modifier = Modifier
         .minimumInteractiveComponentSize()
@@ -887,7 +889,7 @@ fun SuggestionStrip(
       contentAlignment = Alignment.Center,
     ) {
       AppleStripChevronIcon(
-        tint = functionKeyIconColor,
+        tint = chevronIconColor,
         modifier = Modifier
           .size(17.dp)
           .graphicsLayer { rotationZ = chevronRotation },
@@ -1160,19 +1162,15 @@ fun SuggestionStrip(
             )
             Row(
               modifier = Modifier.padding(start = 4.dp, end = 2.dp),
-              horizontalArrangement = Arrangement.spacedBy(3.dp),
+              horizontalArrangement = Arrangement.spacedBy(2.dp),
               verticalAlignment = Alignment.CenterVertically,
             ) {
               visibleEmojis.forEachIndexed { idx, emoji ->
-                val pillAlpha =
-                  if (idx == 0) (0.78f - transparency * 0.25f).coerceIn(0.38f, 0.88f)
-                  else (0.50f - transparency * 0.18f).coerceIn(0.24f, 0.65f)
                 Box(
                   modifier = Modifier
                     .minimumInteractiveComponentSize()
-                    .size(width = 34.dp, height = 30.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(Color(theme.keyColor).copy(alpha = pillAlpha))
+                    .size(width = 32.dp, height = 30.dp)
+                    .clip(RoundedCornerShape(7.dp))
                     .semantics { contentDescription = "Insert emoji $emoji" }
                     .clickable { onContextualEmojiClick(emoji) }
                     .testTag("strip_contextual_emoji_$idx"),
@@ -1180,7 +1178,7 @@ fun SuggestionStrip(
                 ) {
                   Text(
                     text = emoji,
-                    fontSize = 18.sp,
+                    fontSize = 19.5.sp,
                     maxLines = 1,
                     softWrap = false,
                   )

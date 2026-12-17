@@ -414,6 +414,14 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     viewModelScope.launch { repository.setShowContextualEmojiSuggestions(enabled) }
   }
 
+  fun setEmojiSuggestionMinChars(minChars: Int) {
+    viewModelScope.launch { repository.setEmojiSuggestionMinChars(minChars) }
+  }
+
+  fun setKeyboardTopCurveEnabled(enabled: Boolean) {
+    viewModelScope.launch { repository.setKeyboardTopCurveEnabled(enabled) }
+  }
+
   fun setOneHandedMode(mode: OneHandedMode) {
     viewModelScope.launch { repository.setOneHandedMode(mode) }
   }

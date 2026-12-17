@@ -786,6 +786,7 @@ class GlideKeyController(
             activeToken = topWord,
             topWordSuggestion = topWord,
             recentEmojis = settings.recentEmojis,
+            minWordLength = settings.emojiSuggestionMinChars,
           )
         } else {
           emptyList()
@@ -832,6 +833,7 @@ class GlideKeyController(
           activeToken = "",
           previousWord = best,
           recentEmojis = settings.recentEmojis,
+          minWordLength = settings.emojiSuggestionMinChars,
         )
       } else {
         emptyList()
@@ -905,6 +907,7 @@ class GlideKeyController(
           previousWord = prevWord,
           topWordSuggestion = preds.firstOrNull(),
           recentEmojis = settings.recentEmojis,
+          minWordLength = settings.emojiSuggestionMinChars,
         )
       } else {
         emptyList()

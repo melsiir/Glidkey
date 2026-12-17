@@ -77,6 +77,8 @@ class KeyboardPreferencesRepository(private val context: Context) {
     val SHOW_QUICK_PASTE = booleanPreferencesKey("show_quick_paste")
     val SHOW_VOICE_TYPING_KEY = booleanPreferencesKey("show_voice_typing_key")
     val SHOW_CONTEXTUAL_EMOJI_SUGGESTIONS = booleanPreferencesKey("show_contextual_emoji_suggestions")
+    val EMOJI_SUGGESTION_MIN_CHARS = intPreferencesKey("emoji_suggestion_min_chars")
+    val KEYBOARD_TOP_CURVE_ENABLED = booleanPreferencesKey("keyboard_top_curve_enabled")
     val ONE_HANDED_MODE = stringPreferencesKey("one_handed_mode")
     val ONE_HANDED_WIDTH_FRACTION = floatPreferencesKey("one_handed_width_fraction")
     val FLOATING_OFFSET_X_FRACTION = floatPreferencesKey("floating_offset_x_fraction")
@@ -159,6 +161,8 @@ class KeyboardPreferencesRepository(private val context: Context) {
         showQuickPasteSuggestion = prefs[Keys.SHOW_QUICK_PASTE] ?: true,
         showVoiceTypingKey = prefs[Keys.SHOW_VOICE_TYPING_KEY] ?: true,
         showContextualEmojiSuggestions = prefs[Keys.SHOW_CONTEXTUAL_EMOJI_SUGGESTIONS] ?: true,
+        emojiSuggestionMinChars = (prefs[Keys.EMOJI_SUGGESTION_MIN_CHARS] ?: 3).coerceIn(3, 6),
+        keyboardTopCurveEnabled = prefs[Keys.KEYBOARD_TOP_CURVE_ENABLED] ?: false,
         oneHandedMode =
           prefs[Keys.ONE_HANDED_MODE]?.let { runCatching { OneHandedMode.valueOf(it) }.getOrNull() }
             ?: OneHandedMode.OFF,
@@ -458,6 +462,16 @@ class KeyboardPreferencesRepository(private val context: Context) {
 
   suspend fun setShowContextualEmojiSuggestions(enabled: Boolean) {
     context.glideKeyDataStore.edit { it[Keys.SHOW_CONTEXTUAL_EMOJI_SUGGESTIONS] = enabled }
+  }
+
+  suspend fun setEmojiSuggestionMinChars(minChars: Int) {
+    context.glideKeyDataStore.edit {
+      it[Keys.EMOJI_SUGGESTION_MIN_CHARS] = minChars.coerceIn(3, 6)
+    }
+  }
+
+  suspend fun setKeyboardTopCurveEnabled(enabled: Boolean) {
+    context.glideKeyDataStore.edit { it[Keys.KEYBOARD_TOP_CURVE_ENABLED] = enabled }
   }
 
   suspend fun setOneHandedMode(mode: OneHandedMode) {

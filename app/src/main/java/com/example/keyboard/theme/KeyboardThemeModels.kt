@@ -81,7 +81,21 @@ data class KeyboardThemeSpec(
   val showKeyShadow: Boolean = true,
   val showKeyBorder: Boolean = false,
   val keyBorderColor: Long = 0x22FFFFFF,
-)
+) {
+  /** Subtle iOS-style muted gray tint for secondary strip chevrons across light/dark/custom themes. */
+  fun chevronTintArgb(): Long {
+    val base = Color(specialKeyTextColor)
+    val neutralGray = Color(0xFF8E8E93L)
+    val ratio = if (isDark) 0.62f else 0.72f
+    val r = (base.red * (1f - ratio) + neutralGray.red * ratio).coerceIn(0f, 1f)
+    val g = (base.green * (1f - ratio) + neutralGray.green * ratio).coerceIn(0f, 1f)
+    val b = (base.blue * (1f - ratio) + neutralGray.blue * ratio).coerceIn(0f, 1f)
+    val ri = (r * 255).toInt() and 0xFF
+    val gi = (g * 255).toInt() and 0xFF
+    val bi = (b * 255).toInt() and 0xFF
+    return (0xFF000000L or (ri.toLong() shl 16) or (gi.toLong() shl 8) or bi.toLong())
+  }
+}
 
 data class KeyboardSettings(
   val selectedThemeId: String = KeyboardThemePresets.IOS_LIGHT_ID,
@@ -134,6 +148,8 @@ data class KeyboardSettings(
   val showQuickPasteSuggestion: Boolean = true,
   val showVoiceTypingKey: Boolean = true,
   val showContextualEmojiSuggestions: Boolean = true,
+  val emojiSuggestionMinChars: Int = 3,
+  val keyboardTopCurveEnabled: Boolean = false,
   val oneHandedMode: OneHandedMode = OneHandedMode.OFF,
   val oneHandedWidthFraction: Float = 0.78f,
   val floatingOffsetXFraction: Float = 0.5f,
