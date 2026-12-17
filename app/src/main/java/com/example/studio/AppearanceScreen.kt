@@ -727,11 +727,11 @@ private fun LiveThemePreviewCard(
                   modifier = Modifier.fillMaxWidth(),
                   horizontalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
-                  MiniKeycap("123", true, theme, keyAlpha, charScale, Modifier.weight(2.2f))
-                  MiniKeycap("space", false, theme, keyAlpha, charScale, Modifier.weight(2.6f))
+                  MiniKeycap("123", true, theme, keyAlpha, charScale, Modifier.weight(2.45f))
+                  MiniKeycap("space", false, theme, keyAlpha, charScale, Modifier.weight(5.0f))
                   Box(
                     modifier = Modifier
-                      .weight(2.2f)
+                      .weight(2.45f)
                       .height(30.dp)
                       .clip(RoundedCornerShape(theme.keyCornerRadiusDp.dp))
                       .background(Color(theme.accentColor)),

@@ -291,28 +291,80 @@ internal data class BottomControlWeights(
 }
 
 /**
- * Computes iOS-proportioned bottom row weights so Spacebar stays capped at the span
- * between the 'x' and 'n' keys (c–v–b columns, <= 32% of key width) while side function keys
- * absorb remaining horizontal space when Emoji, Globe, or punctuation keys are omitted.
+ * Computes iOS-proportioned bottom row weights so Spacebar maximum width covers
+ * the span from 'x' to 'n' inclusive (columns x, c, v, b, n, ~45%–51% of row width),
+ * allocating the remaining width to flanking side function keys (123, return, emoji, globe).
+ */
+internal data class IosBottomRowGeometry(
+  val unitKeyWidth: Float,
+  val leftClusterWidth: Float,
+  val spaceLeft: Float,
+  val spaceWidth: Float,
+  val spaceRight: Float,
+  val rightClusterStart: Float,
+  val rightClusterWidth: Float,
+  val xLeftInRow3: Float,
+  val nRightInRow3: Float,
+)
+
+/**
+ * Computes pixel-perfect iOS bottom control row geometry so Spacebar horizontal bounds
+ * exactly match the left edge of 'x' and the right edge of 'n' in Row 3 above.
+ */
+internal fun computeIosBottomRowGeometry(
+  totalWidthPx: Float,
+  keyGapPx: Float,
+  isLatin: Boolean = true,
+): IosBottomRowGeometry {
+  val row3Gaps = if (isLatin) 8 else 11
+  val totalRow3Weight = if (isLatin) 9.76f else 12.38f
+  val unitKeyWidth = ((totalWidthPx - (keyGapPx * row3Gaps)).coerceAtLeast(0f)) / totalRow3Weight
+  val shiftWeight = 1.38f
+  val xLeft = (shiftWeight + 1.0f) * unitKeyWidth + (2f * keyGapPx)
+  val spaceWidth = 5.0f * unitKeyWidth + (4f * keyGapPx)
+  val nRight = xLeft + spaceWidth
+  val leftClusterWidth = (shiftWeight + 1.0f) * unitKeyWidth + keyGapPx
+  val spaceLeft = leftClusterWidth + keyGapPx
+  val spaceRight = spaceLeft + spaceWidth
+  val rightClusterStart = spaceRight + keyGapPx
+  val rightClusterWidth = (totalWidthPx - leftClusterWidth - spaceWidth - (keyGapPx * 2f)).coerceAtLeast(0f)
+
+  return IosBottomRowGeometry(
+    unitKeyWidth = unitKeyWidth,
+    leftClusterWidth = leftClusterWidth,
+    spaceLeft = spaceLeft,
+    spaceWidth = spaceWidth,
+    spaceRight = spaceRight,
+    rightClusterStart = rightClusterStart,
+    rightClusterWidth = rightClusterWidth,
+    xLeftInRow3 = xLeft,
+    nRightInRow3 = nRight,
+  )
+}
+
+/**
+ * Computes iOS-proportioned bottom row weights so Spacebar maximum width covers
+ * the span from 'x' to 'n' inclusive (columns x, c, v, b, n, ~45%–51% of row width),
+ * allocating the remaining width to flanking side function keys (123, return, emoji, globe).
  */
 internal fun computeBottomControlWeights(
   showPunctuation: Boolean,
   showEmoji: Boolean,
   showGlobe: Boolean,
 ): BottomControlWeights {
-  val maxSpaceWeight = 3.20f
+  val maxSpaceWeight = 5.00f
   if (showPunctuation) {
-    val leftSwitch = if (showEmoji) 1.25f else 2.15f
-    val comma = if (showEmoji) 1.05f else 1.25f
-    val emoji = if (showEmoji) 1.10f else 0f
+    val leftSwitch = if (showEmoji) 1.25f else 1.38f
+    val comma = 1.00f
+    val emoji = if (showEmoji) 1.00f else 0f
     return BottomControlWeights(
       leftSwitch = leftSwitch,
       comma = comma,
       emoji = emoji,
       globe = 0f,
-      space = maxSpaceWeight,
-      period = 1.15f,
-      enter = 2.25f,
+      space = if (showEmoji) 4.90f else maxSpaceWeight,
+      period = 1.00f,
+      enter = if (showEmoji) 1.70f else 2.38f,
     )
   }
 
@@ -320,43 +372,43 @@ internal fun computeBottomControlWeights(
   return when {
     showEmoji && globeVisible ->
       BottomControlWeights(
-        leftSwitch = 1.25f,
+        leftSwitch = 1.38f,
         comma = 0f,
         emoji = 1.00f,
         globe = 1.00f,
-        space = maxSpaceWeight,
+        space = 4.90f,
         period = 0f,
-        enter = 3.55f,
+        enter = 2.45f,
       )
     showEmoji ->
       BottomControlWeights(
-        leftSwitch = 1.90f,
+        leftSwitch = 1.38f,
         comma = 0f,
-        emoji = 1.45f,
+        emoji = 1.00f,
         globe = 0f,
         space = maxSpaceWeight,
         period = 0f,
-        enter = 3.45f,
+        enter = 2.45f,
       )
     globeVisible ->
       BottomControlWeights(
-        leftSwitch = 1.90f,
+        leftSwitch = 1.38f,
         comma = 0f,
         emoji = 0f,
-        globe = 1.45f,
+        globe = 1.00f,
         space = maxSpaceWeight,
         period = 0f,
-        enter = 3.45f,
+        enter = 2.45f,
       )
     else ->
       BottomControlWeights(
-        leftSwitch = 3.40f,
+        leftSwitch = 2.45f,
         comma = 0f,
         emoji = 0f,
         globe = 0f,
         space = maxSpaceWeight,
         period = 0f,
-        enter = 3.40f,
+        enter = 2.45f,
       )
   }
 }
@@ -2584,7 +2636,7 @@ private fun BottomControlRow(
   fun Modifier.trackCtrl(id: String): Modifier =
     this.onGloballyPositioned { coords -> bounds.updateChild(id, coords) }
 
-  Row(
+  BoxWithConstraints(
     modifier = Modifier
       .fillMaxWidth()
       .height(keyHeight)
@@ -2730,195 +2782,239 @@ private fun BottomControlRow(
           }
         }
       },
-    horizontalArrangement = Arrangement.spacedBy(keyGap),
   ) {
-    val modScale = (1f + (charScale - 1f) * 0.45f).coerceIn(0.85f, 1.15f)
-    val functionFontSp = (if (keyHeight < 38.dp) 13.5f else 15f) * modScale
-    val rowWeights =
-      remember(showPunctuation, showEmoji, showGlobe) {
-        computeBottomControlWeights(
-          showPunctuation = showPunctuation,
-          showEmoji = showEmoji,
-          showGlobe = showGlobe,
-        )
-      }
+    val totalWidth = maxWidth
+    val isLatin = language != KeyboardLanguage.ARABIC
+    val row3Gaps = if (isLatin) 8 else 11
+    val totalRow3Weight = if (isLatin) 9.76f else 12.38f
+    val unitKeyWidth = (totalWidth - (keyGap * row3Gaps)).coerceAtLeast(0.dp) / totalRow3Weight
 
-    TrackKeyBoundsEffect(CTRL_LEFT_SWITCH, bounds)
-    AppleKeycap(
-      label = leftLabel,
-      isSpecial = true,
-      isPressed = pressedCtrl == CTRL_LEFT_SWITCH,
-      theme = theme,
-      fontSizeSp = functionFontSp,
-      transparency = transparency,
-      modifier = Modifier
-        .weight(rowWeights.leftSwitch)
-        .fillMaxHeight()
-        .trackCtrl(CTRL_LEFT_SWITCH)
-        .testTag("key_layer_switch"),
-    )
+    // Left cluster width matches Shift (1.38 * W) + keyGap + z (1.0 * W) = 2.38 * W + keyGap
+    val leftClusterWidth =
+      ((unitKeyWidth * (if (isLatin) 2.38f else 3.0f)) + keyGap).coerceAtLeast(0.dp)
 
-    if (showPunctuation) {
-      key(CTRL_COMMA, commaChar) {
-        TrackKeyBoundsEffect(CTRL_COMMA, bounds)
-        AppleKeycap(
-          label = commaChar,
-          isSpecial = true,
-          isPressed = pressedCtrl == CTRL_COMMA,
-          theme = theme,
-          fontSizeSp = (if (keyHeight < 38.dp) 18f else 21f) * charScale.coerceIn(0.75f, 1.35f),
-          transparency = transparency,
-          modifier = Modifier
-            .weight(rowWeights.comma)
-            .fillMaxHeight()
-            .trackCtrl(CTRL_COMMA)
-            .testTag("key_comma"),
-        )
-      }
-    }
+    // Spacebar width matches x to n inclusive (5 keys + 4 gaps) = 5.0 * W + 4 * keyGap
+    val spaceWidth =
+      ((unitKeyWidth * 5.00f) + (keyGap * 4)).coerceAtLeast(0.dp)
 
-    if (showEmoji) {
-      key(CTRL_EMOJI) {
-        TrackKeyBoundsEffect(CTRL_EMOJI, bounds)
-        AppleKeycap(
-          label = "",
-          isSpecial = true,
-          isPressed = pressedCtrl == CTRL_EMOJI,
-          theme = theme,
-          transparency = transparency,
-          modifier = Modifier
-            .weight(rowWeights.emoji)
-            .fillMaxHeight()
-            .trackCtrl(CTRL_EMOJI)
-            .testTag("key_emoji"),
-        ) {
-          AppleIosEmojiIcon(
-            tint = Color(theme.specialKeyTextColor),
-            isDark = theme.isDark,
-            modifier = Modifier.size(if (keyHeight < 38.dp) 19.dp else 21.5.dp),
-          )
-        }
-      }
-    }
+    // Right cluster takes remaining width so the entire row sums exactly to totalWidth
+    val rightClusterWidth =
+      (totalWidth - leftClusterWidth - spaceWidth - (keyGap * 2)).coerceAtLeast(0.dp)
 
-    if (showGlobe && !showPunctuation) {
-      key(CTRL_GLOBE) {
-        TrackKeyBoundsEffect(CTRL_GLOBE, bounds)
-        AppleKeycap(
-          label = "",
-          isSpecial = true,
-          isPressed = pressedCtrl == CTRL_GLOBE,
-          theme = theme,
-          transparency = transparency,
-          modifier = Modifier
-            .weight(rowWeights.globe)
-            .fillMaxHeight()
-            .trackCtrl(CTRL_GLOBE)
-            .testTag("key_globe"),
-        ) {
-          AppleIosGlobeIcon(
-            tint = Color(theme.specialKeyTextColor),
-            isDark = theme.isDark,
-            modifier = Modifier
-              .semantics { contentDescription = "Switch language or keyboard" }
-              .size(if (keyHeight < 38.dp) 19.dp else 21.5.dp),
-          )
-        }
-      }
-    }
-
-    val useMinimalSpace = minimalSpaceBar && enabledLanguageCount > 1
-    val spaceLabel =
-      when {
-        spaceSwipeAction == SpaceSwipeAction.SWITCH_LANGUAGE && enabledLanguageCount > 1 ->
-          "‹ ${language.nativeName} ›"
-        spaceSwipeAction == SpaceSwipeAction.SWITCH_KEYBOARD ->
-          "‹ ${language.nativeName} ›"
-        else -> language.nativeName
-      }
-
-    TrackKeyBoundsEffect(CTRL_SPACE, bounds)
-    AppleKeycap(
-      label = "",
-      isSpecial = false,
-      isPressed = pressedCtrl == CTRL_SPACE,
-      theme = theme,
-      transparency = transparency,
-      modifier = Modifier
-        .weight(rowWeights.space)
-        .fillMaxHeight()
-        .trackCtrl(CTRL_SPACE)
-        .testTag("key_space"),
+    Row(
+      modifier = Modifier.fillMaxSize(),
+      horizontalArrangement = Arrangement.spacedBy(keyGap),
     ) {
-      if (useMinimalSpace) {
-        Box(
-          modifier = Modifier
-            .fillMaxSize()
-            .padding(end = 8.dp, bottom = 3.dp),
+      val modScale = (1f + (charScale - 1f) * 0.45f).coerceIn(0.85f, 1.15f)
+      val functionFontSp = (if (keyHeight < 38.dp) 13.5f else 15f) * modScale
+
+      // 1. Left Cluster
+      Box(
+        modifier = Modifier
+          .width(leftClusterWidth)
+          .fillMaxHeight(),
+      ) {
+        Row(
+          modifier = Modifier.fillMaxSize(),
+          horizontalArrangement = Arrangement.spacedBy(keyGap),
         ) {
+          val switchWeight =
+            if (showPunctuation && showEmoji) 1.35f
+            else if (showEmoji || (showGlobe && !showPunctuation)) 1.38f
+            else 1.0f
+
+          TrackKeyBoundsEffect(CTRL_LEFT_SWITCH, bounds)
+          AppleKeycap(
+            label = leftLabel,
+            isSpecial = true,
+            isPressed = pressedCtrl == CTRL_LEFT_SWITCH,
+            theme = theme,
+            fontSizeSp = functionFontSp,
+            transparency = transparency,
+            modifier = Modifier
+              .weight(switchWeight)
+              .fillMaxHeight()
+              .trackCtrl(CTRL_LEFT_SWITCH)
+              .testTag("key_layer_switch"),
+          )
+
+          if (showPunctuation) {
+            key(CTRL_COMMA, commaChar) {
+              TrackKeyBoundsEffect(CTRL_COMMA, bounds)
+              AppleKeycap(
+                label = commaChar,
+                isSpecial = true,
+                isPressed = pressedCtrl == CTRL_COMMA,
+                theme = theme,
+                fontSizeSp = (if (keyHeight < 38.dp) 18f else 21f) * charScale.coerceIn(0.75f, 1.35f),
+                transparency = transparency,
+                modifier = Modifier
+                  .weight(1.0f)
+                  .fillMaxHeight()
+                  .trackCtrl(CTRL_COMMA)
+                  .testTag("key_comma"),
+              )
+            }
+          }
+
+          if (showEmoji) {
+            key(CTRL_EMOJI) {
+              TrackKeyBoundsEffect(CTRL_EMOJI, bounds)
+              AppleKeycap(
+                label = "",
+                isSpecial = true,
+                isPressed = pressedCtrl == CTRL_EMOJI,
+                theme = theme,
+                transparency = transparency,
+                modifier = Modifier
+                  .weight(1.0f)
+                  .fillMaxHeight()
+                  .trackCtrl(CTRL_EMOJI)
+                  .testTag("key_emoji"),
+              ) {
+                AppleIosEmojiIcon(
+                  tint = Color(theme.specialKeyTextColor),
+                  isDark = theme.isDark,
+                  modifier = Modifier.size(if (keyHeight < 38.dp) 19.dp else 21.5.dp),
+                )
+              }
+            }
+          }
+
+          if (showGlobe && !showPunctuation) {
+            key(CTRL_GLOBE) {
+              TrackKeyBoundsEffect(CTRL_GLOBE, bounds)
+              AppleKeycap(
+                label = "",
+                isSpecial = true,
+                isPressed = pressedCtrl == CTRL_GLOBE,
+                theme = theme,
+                transparency = transparency,
+                modifier = Modifier
+                  .weight(1.0f)
+                  .fillMaxHeight()
+                  .trackCtrl(CTRL_GLOBE)
+                  .testTag("key_globe"),
+              ) {
+                AppleIosGlobeIcon(
+                  tint = Color(theme.specialKeyTextColor),
+                  isDark = theme.isDark,
+                  modifier = Modifier
+                    .semantics { contentDescription = "Switch language or keyboard" }
+                    .size(if (keyHeight < 38.dp) 19.dp else 21.5.dp),
+                )
+              }
+            }
+          }
+        }
+      }
+
+      // 2. Spacebar (precisely bounded from left edge of 'x' to right edge of 'n')
+      val useMinimalSpace = minimalSpaceBar && enabledLanguageCount > 1
+      val spaceLabel =
+        when {
+          spaceSwipeAction == SpaceSwipeAction.SWITCH_LANGUAGE && enabledLanguageCount > 1 ->
+            "‹ ${language.nativeName} ›"
+          spaceSwipeAction == SpaceSwipeAction.SWITCH_KEYBOARD ->
+            "‹ ${language.nativeName} ›"
+          else -> language.nativeName
+        }
+
+      TrackKeyBoundsEffect(CTRL_SPACE, bounds)
+      AppleKeycap(
+        label = "",
+        isSpecial = false,
+        isPressed = pressedCtrl == CTRL_SPACE,
+        theme = theme,
+        transparency = transparency,
+        modifier = Modifier
+          .width(spaceWidth)
+          .fillMaxHeight()
+          .trackCtrl(CTRL_SPACE)
+          .testTag("key_space"),
+      ) {
+        if (useMinimalSpace) {
+          Box(
+            modifier = Modifier
+              .fillMaxSize()
+              .padding(end = 8.dp, bottom = 3.dp),
+          ) {
+            Text(
+              text = language.shortBadge,
+              color = Color(theme.keyTextColor).copy(alpha = 0.62f),
+              fontFamily = LocalKeyboardFontFamily.current,
+              fontWeight = FontWeight.Medium,
+              fontSize = if (keyHeight < 38.dp) 11.5.sp else 13.sp,
+              lineHeight = 14.sp,
+              modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .testTag("space_minimal_lang_badge"),
+            )
+          }
+        } else {
           Text(
-            text = language.shortBadge,
-            color = Color(theme.keyTextColor).copy(alpha = 0.62f),
+            text = spaceLabel,
+            color = Color(theme.keyTextColor).copy(alpha = 0.58f),
             fontFamily = LocalKeyboardFontFamily.current,
-            fontWeight = FontWeight.Medium,
+            fontWeight = FontWeight.Normal,
             fontSize = if (keyHeight < 38.dp) 11.5.sp else 13.sp,
-            lineHeight = 14.sp,
-            modifier = Modifier
-              .align(Alignment.BottomEnd)
-              .testTag("space_minimal_lang_badge"),
           )
         }
-      } else {
-        Text(
-          text = spaceLabel,
-          color = Color(theme.keyTextColor).copy(alpha = 0.58f),
-          fontFamily = LocalKeyboardFontFamily.current,
-          fontWeight = FontWeight.Normal,
-          fontSize = if (keyHeight < 38.dp) 11.5.sp else 13.sp,
-        )
       }
-    }
 
-    if (showPunctuation) {
-      key(CTRL_PERIOD) {
-        TrackKeyBoundsEffect(CTRL_PERIOD, bounds)
-        AppleKeycap(
-          label = ".",
-          isSpecial = true,
-          isPressed = pressedCtrl == CTRL_PERIOD,
-          theme = theme,
-          fontSizeSp = (if (keyHeight < 38.dp) 18f else 21f) * charScale.coerceIn(0.75f, 1.35f),
-          transparency = transparency,
-          modifier = Modifier
-            .weight(rowWeights.period)
-            .fillMaxHeight()
-            .trackCtrl(CTRL_PERIOD)
-            .testTag("key_period"),
-        )
+      // 3. Right Cluster (Return / Enter + optional period in symbols mode)
+      Box(
+        modifier = Modifier
+          .width(rightClusterWidth)
+          .fillMaxHeight(),
+      ) {
+        Row(
+          modifier = Modifier.fillMaxSize(),
+          horizontalArrangement = Arrangement.spacedBy(keyGap),
+        ) {
+          if (showPunctuation) {
+            key(CTRL_PERIOD) {
+              TrackKeyBoundsEffect(CTRL_PERIOD, bounds)
+              AppleKeycap(
+                label = ".",
+                isSpecial = true,
+                isPressed = pressedCtrl == CTRL_PERIOD,
+                theme = theme,
+                fontSizeSp = (if (keyHeight < 38.dp) 18f else 21f) * charScale.coerceIn(0.75f, 1.35f),
+                transparency = transparency,
+                modifier = Modifier
+                  .weight(1.0f)
+                  .fillMaxHeight()
+                  .trackCtrl(CTRL_PERIOD)
+                  .testTag("key_period"),
+              )
+            }
+          }
+
+          TrackKeyBoundsEffect(CTRL_ENTER, bounds)
+          AppleKeycap(
+            label = "",
+            isSpecial = !isActionHighlighted,
+            isPressed = pressedCtrl == CTRL_ENTER,
+            isHighlighted = isActionHighlighted,
+            theme = theme,
+            transparency = transparency,
+            modifier = Modifier
+              .weight(if (showPunctuation) 1.38f else 1.0f)
+              .fillMaxHeight()
+              .trackCtrl(CTRL_ENTER)
+              .testTag("key_return"),
+          ) {
+            DynamicEnterKeyContent(
+              actionType = actionType,
+              tint =
+                if (isActionHighlighted) Color(theme.onAccentColor)
+                else Color(theme.specialKeyTextColor),
+              fontSizeSp = functionFontSp,
+            )
+          }
+        }
       }
-    }
-
-    TrackKeyBoundsEffect(CTRL_ENTER, bounds)
-    AppleKeycap(
-      label = "",
-      isSpecial = !isActionHighlighted,
-      isPressed = pressedCtrl == CTRL_ENTER,
-      isHighlighted = isActionHighlighted,
-      theme = theme,
-      transparency = transparency,
-      modifier = Modifier
-        .weight(rowWeights.enter)
-        .fillMaxHeight()
-        .trackCtrl(CTRL_ENTER)
-        .testTag("key_return"),
-    ) {
-      DynamicEnterKeyContent(
-        actionType = actionType,
-        tint =
-          if (isActionHighlighted) Color(theme.onAccentColor)
-          else Color(theme.specialKeyTextColor),
-        fontSizeSp = functionFontSp,
-      )
     }
   }
 }

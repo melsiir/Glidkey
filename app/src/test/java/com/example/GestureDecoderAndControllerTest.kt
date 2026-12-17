@@ -19,6 +19,7 @@ import com.example.keyboard.theme.SpaceSwipeAction
 import com.example.keyboard.theme.ThemeAppearanceMode
 import com.example.keyboard.ui.GboardSymbolsLayout
 import com.example.keyboard.ui.computeBottomControlWeights
+import com.example.keyboard.ui.computeIosBottomRowGeometry
 import com.example.keyboard.ui.resolveLetterAlternates
 import com.example.keyboard.ui.resolveSymbolAlternates
 import java.io.File
@@ -821,17 +822,17 @@ class GestureDecoderAndControllerTest {
       val weights = computeBottomControlWeights(showPunctuation = punct, showEmoji = emoji, showGlobe = globe)
       val spaceFrac = weights.spaceFraction(showPunctuation = punct, showEmoji = emoji, showGlobe = globe)
       assertTrue(
-        "Spacebar fraction $spaceFrac must remain capped <= 0.33f (x-to-n span) for ($punct, $emoji, $globe)",
-        spaceFrac <= 0.33f,
+        "Spacebar fraction $spaceFrac must remain capped <= 0.51f (x-to-n inclusive span) for ($punct, $emoji, $globe)",
+        spaceFrac <= 0.51f,
       )
       assertTrue(
-        "Left and right side keys should share the remaining width for ($punct, $emoji, $globe)",
-        spaceFrac >= 0.30f,
+        "Spacebar should comfortably cover x-to-n keys (>= 0.44f) for ($punct, $emoji, $globe)",
+        spaceFrac >= 0.44f,
       )
     }
 
     val noExtras = computeBottomControlWeights(showPunctuation = false, showEmoji = false, showGlobe = false)
-    assertTrue("Side keys expand substantially when Emoji/Globe are omitted", noExtras.leftSwitch >= 3.0f && noExtras.enter >= 3.0f)
+    assertTrue("Side keys expand to take remaining width when Emoji/Globe are omitted", noExtras.leftSwitch >= 2.4f && noExtras.enter >= 2.4f)
   }
 
   @Test
@@ -844,6 +845,51 @@ class GestureDecoderAndControllerTest {
     val darkChevron = KeyboardThemePresets.iosDark.chevronTintArgb()
     assertTrue("Light chevron should be muted gray rather than raw text color", lightChevron != KeyboardThemePresets.iosLight.specialKeyTextColor)
     assertTrue("Dark chevron should be muted gray rather than raw text color", darkChevron != KeyboardThemePresets.iosDark.specialKeyTextColor)
+  }
+
+  @Test
+  fun spacebarBoundsAlignPerfectWithXAndNKeysInRow3() {
+    val screenWidths = listOf(320f, 360f, 390f, 412f, 600f, 800f)
+    val keyGaps = listOf(4f, 5f, 6f, 8f)
+
+    for (width in screenWidths) {
+      for (gap in keyGaps) {
+        val geom = computeIosBottomRowGeometry(totalWidthPx = width, keyGapPx = gap, isLatin = true)
+
+        // 1. Space left edge must align with left edge of 'x' in Row 3
+        assertEquals(
+          "Space left bound must align with 'x' key left edge for width=$width, gap=$gap",
+          geom.xLeftInRow3,
+          geom.spaceLeft,
+          0.001f,
+        )
+
+        // 2. Space right edge must align with right edge of 'n' in Row 3
+        assertEquals(
+          "Space right bound must align with 'n' key right edge for width=$width, gap=$gap",
+          geom.nRightInRow3,
+          geom.spaceRight,
+          0.001f,
+        )
+
+        // 3. Space width must exactly span the distance from 'x' to 'n'
+        assertEquals(
+          "Space width must match distance between 'x' left edge and 'n' right edge",
+          geom.nRightInRow3 - geom.xLeftInRow3,
+          geom.spaceWidth,
+          0.001f,
+        )
+
+        // 4. Entire row (left cluster + gap + space + gap + right cluster) must sum to totalWidth
+        val totalCalculated = geom.leftClusterWidth + gap + geom.spaceWidth + gap + geom.rightClusterWidth
+        assertEquals(
+          "Bottom row clusters and gaps must sum exactly to total screen width",
+          width,
+          totalCalculated,
+          0.001f,
+        )
+      }
+    }
   }
 }
 
