@@ -64,10 +64,12 @@ GlideKey is an iOS 26-inspired custom Input Method Service (`InputMethodService`
    - Quick-Paste suggestion chip displaying recently copied snippets with one-tap paste and dismiss.
    - Collapsible utility bar with Clipboard Manager, Google Voice Typing, and Settings.
 5. **Clipboard Manager (`ClipboardKeyboardPanel` & `ClipboardHistoryLogic`):**
-   - In-keyboard clipboard history panel.
-   - Pinned snippets, timestamped items, delete actions, and persistence via `KeyboardPreferencesRepository`.
+   - Full-height in-keyboard clipboard page replacing the suggestion/toolbar strip with a single iOS header bar (enlarged back chevron, `Clipboard` count label, `Clear` action, and privacy toggle switch).
+   - Responsive multi-column grid display (`LazyVerticalGrid`) for pinned and recent snippets, with lock masking for sensitive entries and one-tap paste.
 6. **Emoji Keyboard (`EmojiKeyboardPanel` & `SystemEmojiCatalog`):**
-   - Categorized system emoji grid with search bar, quick skin-tone selection, and dedicated backspace.
+   - Full-width iOS search pill across the top of the Emoji page, expanding into `EmojiSearchHeaderStrip` with a right-tucked clear (`×`) button.
+   - Bottom navigation bar pairing containerless `ABC` and `Delete` actions with the scrollable/evenly distributed emoji category icons (`Recent`, `Smileys`, `People`, `Nature`, `Food`, `Travel`, `Activity`, `Objects`, `Symbols`, `Flags`).
+   - Pre-indexed `SystemEmojiCatalog` (`byEmoji`, `searchWords`), pre-warmed catalog loading, hoisted category/grid scroll state, cached keycap shadow paths, and zero-overlap instant transitions between Emoji grid and Emoji Search for jank-free switching.
 7. **Number & Symbols Layers (`GboardSymbolsLayout` & `NumberPadLayer`):**
    - Dedicated symbols (`?123`) and extended symbols (`=\<`) layers.
    - Dialpad/numberpad layer with continuous backspace repeater and sub-letter labels.
@@ -76,7 +78,7 @@ GlideKey is an iOS 26-inspired custom Input Method Service (`InputMethodService`
    - Spacebar swipe to switch languages or switch keyboards.
 9. **Companion Studio App:**
    - Appearance customization (Light, Dark, OLED Black, iOS Blue, Sunset, Forest, Neon).
-   - Key height scaling, font selection, popup animations, gesture trail width, transparency adjustments.
+   - Flash-free iOS toggle rows (`IosToggleRow` with `indication = null`), key height scaling, font selection, popup animations, gesture trail width, transparency adjustments.
    - Interactive keyboard playground screen to test layout, typing, and voice handoff.
 
 ---

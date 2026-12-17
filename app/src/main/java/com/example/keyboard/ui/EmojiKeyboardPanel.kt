@@ -1,3 +1,4 @@
+// iOS-style Emoji picker grid with full-width search bar, bottom category bar, borderless ABC/Delete keys, and inline Emoji Search strip.
 package com.example.keyboard.ui
 
 import androidx.compose.animation.AnimatedVisibility
@@ -19,6 +20,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -33,6 +35,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -54,6 +57,7 @@ import androidx.compose.material.icons.outlined.Tag
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -69,10 +73,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -99,6 +106,9 @@ fun EmojiKeyboardLayer(
   keyGap: Dp = 5.dp,
   cancelToken: Int = 0,
   isInputActive: () -> Boolean = { true },
+  selectedCategory: EmojiCategory? = null,
+  onSelectCategory: ((EmojiCategory) -> Unit)? = null,
+  gridState: LazyGridState = rememberLazyGridState(),
   onOpenSearch: () -> Unit = {},
   onEmojiClick: (String) -> Unit,
   onBackToAbc: () -> Unit,
@@ -116,23 +126,18 @@ fun EmojiKeyboardLayer(
   }
 
   val catalog by SystemEmojiCatalog.snapshot.collectAsState()
-  var selectedCategory by remember {
+  val gridScrollScope = rememberCoroutineScope()
+  var internalSelectedCategory by remember {
     mutableStateOf(
       if (recentEmojis.isNotEmpty()) EmojiCategory.RECENT else EmojiCategory.SMILEYS
     )
   }
+  val activeCategory = selectedCategory ?: internalSelectedCategory
   var skinToneVariants by remember { mutableStateOf<List<String>?>(null) }
 
-  val gridState = rememberLazyGridState()
-  LaunchedEffect(selectedCategory) {
-    skinToneVariants = null
-    gridState.scrollToItem(0)
-  }
-
-  val recentEntries = remember(recentEmojis, catalog.allEntries) {
-    val entryMap = catalog.allEntries.associateBy { it.emoji }
+  val recentEntries = remember(recentEmojis, catalog.byEmoji) {
     recentEmojis.map { emoji ->
-      entryMap[emoji] ?: EmojiEntry(
+      catalog.byEmoji[emoji] ?: EmojiEntry(
         emoji = emoji,
         searchText = "",
         category = EmojiCategory.RECENT,
@@ -141,12 +146,12 @@ fun EmojiKeyboardLayer(
     }
   }
 
-  val activeEntries by remember(selectedCategory, recentEntries, catalog) {
+  val activeEntries by remember(activeCategory, recentEntries, catalog) {
     derivedStateOf {
-      if (selectedCategory == EmojiCategory.RECENT) {
+      if (activeCategory == EmojiCategory.RECENT) {
         recentEntries
       } else {
-        catalog.byCategory[selectedCategory].orEmpty()
+        catalog.byCategory[activeCategory].orEmpty()
       }
     }
   }
@@ -154,6 +159,10 @@ fun EmojiKeyboardLayer(
   // Strictly match main keyboard height so switching to Emoji never resizes the tray unexpectedly
   val effectiveHeight = totalHeight
   val compactHeight = effectiveHeight < 216.dp
+  val searchFieldBg =
+    if (theme.isDark) Color(0xFF3A3A3C).copy(alpha = (0.94f - transparency * 0.25f).coerceIn(0.68f, 0.96f))
+    else Color(0xFFE5E5EA).copy(alpha = (0.94f - transparency * 0.25f).coerceIn(0.68f, 0.96f))
+  val searchHintTint = Color(theme.keyTextColor).copy(alpha = 0.52f)
 
   Column(
     modifier = modifier
@@ -161,81 +170,41 @@ fun EmojiKeyboardLayer(
       .height(effectiveHeight)
       .padding(horizontal = 6.dp, vertical = 3.dp),
   ) {
-      // Top Search Pill + Scrollable System Emoji Category Tabs
+      // Top full-width iOS Emoji Search Pill (category tabs moved to bottom bar)
       Row(
         modifier = Modifier
           .fillMaxWidth()
-          .height(if (compactHeight) 32.dp else 36.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-      ) {
-        Box(
-          modifier = Modifier
-            .clip(CircleShape)
-            .background(Color(theme.specialKeyColor).copy(alpha = (1f - transparency * 0.35f).coerceIn(0.6f, 1f)))
-            .clickable {
+          .height(if (compactHeight) 32.dp else 36.dp)
+          .clip(RoundedCornerShape(18.dp))
+          .background(searchFieldBg)
+          .clickable(
+            interactionSource = remember { MutableInteractionSource() },
+            indication = null,
+            onClick = {
               onSearchKeyFeedback()
               skinToneVariants = null
               onOpenSearch()
-            }
-            .padding(horizontal = 11.dp, vertical = 6.dp)
-            .testTag("emoji_search_button"),
-          contentAlignment = Alignment.Center,
-        ) {
-          Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
-          ) {
-            AppleIosSearchIcon(
-              tint = Color(theme.keyTextColor).copy(alpha = 0.56f),
-              contentDescription = "Search emojis",
-              modifier = Modifier.size(15.dp),
-            )
-            Text(
-              text = "Search",
-              fontFamily = LocalKeyboardFontFamily.current,
-              fontSize = 12.sp,
-              fontWeight = FontWeight.Medium,
-              color = Color(theme.keyTextColor).copy(alpha = 0.65f),
-            )
-          }
-        }
-
-        Row(
-          modifier = Modifier
-            .weight(1f)
-            .horizontalScroll(rememberScrollState()),
-          horizontalArrangement = Arrangement.spacedBy(3.dp),
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
-          EmojiCategory.entries.forEach { category ->
-            val selected = selectedCategory == category
-            Box(
-              modifier = Modifier
-                .size(width = 34.dp, height = 30.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(
-                  if (selected) Color(theme.accentColor).copy(alpha = 0.20f)
-                  else Color.Transparent
-                )
-                .clickable {
-                  onSearchKeyFeedback()
-                  selectedCategory = category
-                }
-                .testTag("emoji_tab_${category.id}"),
-              contentAlignment = Alignment.Center,
-            ) {
-              Icon(
-                imageVector = iconForCategory(category),
-                contentDescription = category.label,
-                tint =
-                  if (selected) Color(theme.accentColor)
-                  else Color(theme.keyTextColor).copy(alpha = 0.65f),
-                modifier = Modifier.size(18.dp),
-              )
-            }
-          }
-        }
+            },
+          )
+          .padding(horizontal = 12.dp)
+          .testTag("emoji_search_button"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        AppleIosSearchIcon(
+          tint = searchHintTint,
+          contentDescription = "Search emojis",
+          modifier = Modifier.size(16.5.dp),
+        )
+        Text(
+          text = "Search Emoji",
+          fontFamily = LocalKeyboardFontFamily.current,
+          fontSize = if (compactHeight) 13.5.sp else 15.sp,
+          fontWeight = FontWeight.Normal,
+          color = searchHintTint,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
       }
 
       if (!catalog.isLoaded) {
@@ -264,8 +233,8 @@ fun EmojiKeyboardLayer(
               text =
                 when {
                   !catalog.isLoaded -> "Loading system emojis…"
-                  selectedCategory == EmojiCategory.RECENT -> "Your recently used emojis will appear here"
-                  else -> "No emojis found in ${selectedCategory.label}"
+                  activeCategory == EmojiCategory.RECENT -> "Your recently used emojis will appear here"
+                  else -> "No emojis found in ${activeCategory.label}"
                 },
               fontFamily = LocalKeyboardFontFamily.current,
               fontSize = 13.sp,
@@ -285,7 +254,7 @@ fun EmojiKeyboardLayer(
           ) {
             items(
               items = activeEntries,
-              key = { "${selectedCategory.id}_${it.emoji}" },
+              key = { "${activeCategory.id}_${it.emoji}" },
             ) { entry ->
               Box(
                 modifier = Modifier
@@ -372,22 +341,23 @@ fun EmojiKeyboardLayer(
         }
       }
 
-      // Bottom ABC + Category Info + Snappy Backspace Bar
+      // Bottom Bar: Containerless ABC | Category Icons Row | Containerless Backspace
       val modScale = (1f + (charScale - 1f) * 0.45f).coerceIn(0.85f, 1.15f)
       Row(
         modifier = Modifier
           .fillMaxWidth()
           .height(if (compactHeight) 36.dp else 42.dp)
           .padding(top = 2.dp),
-        horizontalArrangement = Arrangement.spacedBy(keyGap),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically,
       ) {
         val abcInteraction = remember { MutableInteractionSource() }
         val abcPressed by abcInteraction.collectIsPressedAsState()
         Box(
           modifier = Modifier
-            .weight(1.4f)
+            .width(48.dp)
             .fillMaxHeight()
+            .semantics { contentDescription = "Return to ABC keyboard" }
             .clickable(
               interactionSource = abcInteraction,
               indication = null,
@@ -397,44 +367,94 @@ fun EmojiKeyboardLayer(
               },
             )
             .testTag("emoji_back_abc"),
+          contentAlignment = Alignment.Center,
         ) {
-          AppleKeycap(
-            label = "ABC",
-            isSpecial = true,
-            isPressed = abcPressed,
-            theme = theme,
-            fontSizeSp = (if (compactHeight) 13.5f else 15f) * modScale,
-            transparency = transparency,
-            modifier = Modifier.fillMaxSize(),
+          Text(
+            text = "ABC",
+            fontFamily = LocalKeyboardFontFamily.current,
+            fontSize = ((if (compactHeight) 14f else 15.5f) * modScale).sp,
+            fontWeight = FontWeight.Medium,
+            color = Color(theme.specialKeyTextColor),
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.graphicsLayer {
+              alpha = if (abcPressed) 0.45f else 0.94f
+              val scale = if (abcPressed) 0.94f else 1f
+              scaleX = scale
+              scaleY = scale
+            },
           )
         }
 
-        Box(
+        BoxWithConstraints(
           modifier = Modifier
-            .weight(5.8f)
+            .weight(1f)
             .fillMaxHeight(),
           contentAlignment = Alignment.Center,
         ) {
-          val subtitle =
-            if (activeEntries.isNotEmpty()) "${selectedCategory.label} • ${activeEntries.size}"
-            else selectedCategory.label
-          Text(
-            text = subtitle,
-            fontFamily = LocalKeyboardFontFamily.current,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Medium,
-            color = Color(theme.keyTextColor).copy(alpha = 0.55f),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-          )
+          val fitsEvenly = maxWidth >= 240.dp
+          val pillSize = if (compactHeight) 27.dp else 31.dp
+          val iconSize = if (compactHeight) 16.5.dp else 18.5.dp
+          Row(
+            modifier =
+              if (fitsEvenly) Modifier.fillMaxSize()
+              else Modifier.fillMaxSize().horizontalScroll(rememberScrollState()),
+            horizontalArrangement =
+              if (fitsEvenly) Arrangement.SpaceEvenly else Arrangement.spacedBy(2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            EmojiCategory.entries.forEach { category ->
+              val selected = activeCategory == category
+              Box(
+                modifier =
+                  (if (fitsEvenly) Modifier.weight(1f) else Modifier.width(30.dp))
+                    .fillMaxHeight()
+                    .semantics { contentDescription = category.label }
+                    .clickable(
+                      interactionSource = remember { MutableInteractionSource() },
+                      indication = null,
+                      onClick = {
+                        onSearchKeyFeedback()
+                        skinToneVariants = null
+                        internalSelectedCategory = category
+                        onSelectCategory?.invoke(category)
+                        gridScrollScope.launch { gridState.scrollToItem(0) }
+                      },
+                    )
+                    .testTag("emoji_tab_${category.id}"),
+                contentAlignment = Alignment.Center,
+              ) {
+                Box(
+                  modifier = Modifier
+                    .size(pillSize)
+                    .clip(CircleShape)
+                    .background(
+                      if (selected) Color(theme.accentColor).copy(alpha = 0.16f)
+                      else Color.Transparent
+                    ),
+                  contentAlignment = Alignment.Center,
+                ) {
+                  Icon(
+                    imageVector = iconForCategory(category),
+                    contentDescription = null,
+                    tint =
+                      if (selected) Color(theme.accentColor)
+                      else Color(theme.specialKeyTextColor).copy(alpha = 0.65f),
+                    modifier = Modifier.size(iconSize),
+                  )
+                }
+              }
+            }
+          }
         }
 
         SnappyHoldBackspaceKeycap(
           theme = theme,
           transparency = transparency,
-          iconSize = if (compactHeight) 17.dp else 20.dp,
+          iconSize = if (compactHeight) 19.dp else 22.dp,
           cancelToken = cancelToken,
           isInputActive = isInputActive,
+          showContainer = false,
           onDownFeedback = onBackspaceDownFeedback,
           onSingleTap = onBackspaceTap,
           onRepeatStart = onBackspaceRepeatStart,
@@ -442,8 +462,9 @@ fun EmojiKeyboardLayer(
           onRepeatEnd = onBackspaceRepeatEnd,
           onRepeatFeedback = onBackspaceRepeatFeedback,
           modifier = Modifier
-            .weight(1.4f)
+            .width(48.dp)
             .fillMaxHeight()
+            .semantics { contentDescription = "Delete" }
             .testTag("emoji_backspace"),
         )
       }
@@ -487,10 +508,9 @@ fun EmojiSearchHeaderStrip(
   }
 
   val catalog by SystemEmojiCatalog.snapshot.collectAsState()
-  val recentEntries = remember(recentEmojis, catalog.allEntries) {
-    val entryMap = catalog.allEntries.associateBy { it.emoji }
+  val recentEntries = remember(recentEmojis, catalog.byEmoji) {
     recentEmojis.map { emoji ->
-      entryMap[emoji] ?: EmojiEntry(
+      catalog.byEmoji[emoji] ?: EmojiEntry(
         emoji = emoji,
         searchText = "",
         category = EmojiCategory.RECENT,
@@ -501,8 +521,8 @@ fun EmojiSearchHeaderStrip(
   val results by remember(searchQuery, catalog, recentEntries) {
     derivedStateOf {
       if (searchQuery.isBlank()) {
-        (recentEntries + catalog.byCategory[EmojiCategory.SMILEYS].orEmpty().take(30))
-          .distinctBy { it.emoji }
+        if (recentEntries.isEmpty()) catalog.defaultSearchPreview
+        else (recentEntries + catalog.defaultSearchPreview).distinctBy { it.emoji }
       } else {
         SystemEmojiCatalog.search(searchQuery, catalog)
       }
@@ -550,7 +570,7 @@ fun EmojiSearchHeaderStrip(
           .fillMaxHeight()
           .clip(RoundedCornerShape(18.dp))
           .background(grayFieldBg)
-          .padding(horizontal = 12.dp),
+          .padding(start = 12.dp, end = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
       ) {
         AppleIosSearchIcon(
@@ -598,7 +618,8 @@ fun EmojiSearchHeaderStrip(
         if (searchQuery.isNotEmpty()) {
           Box(
             modifier = Modifier
-              .size(28.dp)
+              .minimumInteractiveComponentSize()
+              .size(width = 34.dp, height = 36.dp)
               .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -607,11 +628,12 @@ fun EmojiSearchHeaderStrip(
                   onQueryChange("")
                 },
               )
+              .padding(end = 2.dp)
               .testTag("emoji_search_clear"),
-            contentAlignment = Alignment.Center,
+            contentAlignment = Alignment.CenterEnd,
           ) {
             AppleIosXmarkCircleIcon(
-              tint = Color(theme.keyTextColor).copy(alpha = 0.36f),
+              tint = Color(theme.keyTextColor).copy(alpha = 0.38f),
               filled = true,
               contentDescription = "Clear search",
               modifier = Modifier.size(18.dp),
@@ -709,6 +731,7 @@ fun SnappyHoldBackspaceKeycap(
   onRepeatEnd: () -> Unit,
   onRepeatFeedback: (triggerHaptic: Boolean) -> Unit,
   modifier: Modifier = Modifier,
+  showContainer: Boolean = true,
 ) {
   val scope = rememberCoroutineScope()
   var isPressed by remember { mutableStateOf(false) }
@@ -772,18 +795,33 @@ fun SnappyHoldBackspaceKeycap(
         }
       }
     },
+    contentAlignment = Alignment.Center,
   ) {
-    AppleKeycap(
-      label = "",
-      isSpecial = true,
-      isPressed = isPressed,
-      theme = theme,
-      transparency = transparency,
-      modifier = Modifier.fillMaxSize(),
-    ) {
+    if (showContainer) {
+      AppleKeycap(
+        label = "",
+        isSpecial = true,
+        isPressed = isPressed,
+        theme = theme,
+        transparency = transparency,
+        modifier = Modifier.fillMaxSize(),
+      ) {
+        AppleDeleteIcon(
+          tint = Color(theme.specialKeyTextColor),
+          modifier = Modifier.size(if (iconSize < 19.dp) 18.dp else 21.5.dp),
+        )
+      }
+    } else {
       AppleDeleteIcon(
         tint = Color(theme.specialKeyTextColor),
-        modifier = Modifier.size(if (iconSize < 19.dp) 18.dp else 21.5.dp),
+        modifier = Modifier
+          .size(iconSize)
+          .graphicsLayer {
+            alpha = if (isPressed) 0.45f else 0.94f
+            val scale = if (isPressed) 0.92f else 1f
+            scaleX = scale
+            scaleY = scale
+          },
       )
     }
   }

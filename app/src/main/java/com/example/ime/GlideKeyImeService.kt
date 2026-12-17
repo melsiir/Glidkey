@@ -109,6 +109,7 @@ class GlideKeyImeService :
 
     repository = KeyboardPreferencesRepository(applicationContext)
     clipboardRepository = ClipboardHistoryRepository(applicationContext)
+    com.example.keyboard.engine.SystemEmojiCatalog.ensureLoaded()
     val imeTarget =
       ImeInputTarget(
         connectionProvider = { currentInputConnection },

@@ -601,7 +601,11 @@ fun IosToggleRow(
     modifier = Modifier
       .fillMaxWidth()
       .defaultMinSize(minHeight = 48.dp)
-      .clickable(enabled = enabled) { onCheckedChange(!checked) }
+      .clickable(
+        interactionSource = remember { MutableInteractionSource() },
+        indication = null,
+        enabled = enabled,
+      ) { onCheckedChange(!checked) }
       .padding(vertical = 4.dp),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.SpaceBetween,

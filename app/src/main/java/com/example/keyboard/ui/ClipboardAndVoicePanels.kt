@@ -1,3 +1,5 @@
+// Clipboard history grid panel for the iOS-style keyboard, featuring a unified top header bar
+// with back chevron, title, clear action, privacy toggle, and multi-column snippet cards.
 package com.example.keyboard.ui
 
 import androidx.compose.animation.animateColorAsState
@@ -6,21 +8,28 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -29,11 +38,11 @@ import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.ContentPasteOff
 import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -43,8 +52,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -70,6 +82,8 @@ fun ClipboardKeyboardPanel(
   onClearUnpinned: () -> Unit,
   onPruneExpired: () -> Unit = {},
   onBackToAbc: () -> Unit,
+  headerHeight: Dp = 40.dp,
+  horizontalInset: Dp = 6.dp,
   modifier: Modifier = Modifier,
 ) {
   LaunchedEffect(clipboardEnabled) {
@@ -81,50 +95,46 @@ fun ClipboardKeyboardPanel(
     }
   }
 
-  val pinned = snippets.filter { it.isPinned }
-  val recent = snippets.filterNot { it.isPinned }
+  val pinned = remember(snippets) { snippets.filter { it.isPinned } }
+  val recent = remember(snippets) { snippets.filterNot { it.isPinned } }
   val hasUnpinned = recent.isNotEmpty()
   val cardAlpha = (0.94f - transparency * 0.25f).coerceIn(0.65f, 0.98f)
   val fnColor = Color(theme.specialKeyTextColor)
+  val chevronColor = Color(theme.chevronTintArgb())
 
   Column(
     modifier = modifier
       .fillMaxWidth()
-      .height(panelHeight)
-      .padding(horizontal = 8.dp, vertical = 4.dp),
+      .height(panelHeight),
   ) {
-    // Clean iOS Top Header: ABC back action | Title | Clear + Security Switch
+    // Unified top bar occupying the toolbar slot: bigger '<' Chevron | Clipboard label | Clear + Switch
     Row(
       modifier = Modifier
         .fillMaxWidth()
-        .height(36.dp),
+        .height(headerHeight.coerceAtLeast(36.dp))
+        .padding(horizontal = horizontalInset, vertical = 3.dp),
       verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.SpaceBetween,
+      horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-      Row(
+      Box(
         modifier = Modifier
+          .minimumInteractiveComponentSize()
+          .width(34.dp)
+          .fillMaxHeight()
+          .semantics { contentDescription = "Back to keyboard" }
           .clickable(
             interactionSource = remember { MutableInteractionSource() },
             indication = null,
             onClick = onBackToAbc,
           )
-          .padding(horizontal = 6.dp, vertical = 6.dp)
-          .testTag("clipboard_back_abc"),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+          .testTag("clipboard_back_chevron"),
+        contentAlignment = Alignment.Center,
       ) {
-        Icon(
-          imageVector = Icons.Outlined.Keyboard,
-          contentDescription = "Back to keyboard",
-          tint = fnColor,
-          modifier = Modifier.size(18.dp),
-        )
-        Text(
-          text = "ABC",
-          fontFamily = LocalKeyboardFontFamily.current,
-          fontSize = 12.5.sp,
-          fontWeight = FontWeight.SemiBold,
-          color = fnColor,
+        AppleStripChevronIcon(
+          tint = chevronColor,
+          modifier = Modifier
+            .size(21.dp)
+            .graphicsLayer { rotationZ = 180f },
         )
       }
 
@@ -133,32 +143,35 @@ fun ClipboardKeyboardPanel(
           if (clipboardEnabled && snippets.isNotEmpty()) "Clipboard · ${snippets.size}"
           else "Clipboard",
         fontFamily = LocalKeyboardFontFamily.current,
-        fontSize = 13.5.sp,
+        fontSize = 15.sp,
         fontWeight = FontWeight.SemiBold,
-        color = Color(theme.keyTextColor).copy(alpha = 0.90f),
+        color = Color(theme.keyTextColor).copy(alpha = 0.92f),
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier
+          .weight(1f)
+          .testTag("clipboard_title"),
       )
 
       Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
       ) {
         if (clipboardEnabled && hasUnpinned) {
           Box(
             modifier = Modifier
-              .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onClearUnpinned,
-              )
-              .padding(horizontal = 4.dp, vertical = 6.dp)
+              .minimumInteractiveComponentSize()
+              .clip(RoundedCornerShape(10.dp))
+              .clickable(onClick = onClearUnpinned)
+              .padding(horizontal = 8.dp, vertical = 4.dp)
               .testTag("clipboard_clear_button"),
             contentAlignment = Alignment.Center,
           ) {
             Text(
               text = "Clear",
               fontFamily = LocalKeyboardFontFamily.current,
-              fontSize = 12.5.sp,
-              fontWeight = FontWeight.Medium,
+              fontSize = 13.sp,
+              fontWeight = FontWeight.SemiBold,
               color = Color(0xFFFF3B30),
             )
           }
@@ -173,140 +186,160 @@ fun ClipboardKeyboardPanel(
       }
     }
 
-    Spacer(modifier = Modifier.height(6.dp))
-
-    if (!clipboardEnabled) {
-      Box(
-        modifier = Modifier
-          .weight(1f)
-          .fillMaxWidth()
-          .clip(RoundedCornerShape(16.dp))
-          .background(Color(theme.keyColor).copy(alpha = cardAlpha * 0.72f))
-          .testTag("clipboard_disabled_state"),
-        contentAlignment = Alignment.Center,
-      ) {
-        Column(
-          horizontalAlignment = Alignment.CenterHorizontally,
-          verticalArrangement = Arrangement.spacedBy(6.dp),
-          modifier = Modifier.padding(horizontal = 28.dp),
+    Box(
+      modifier = Modifier
+        .weight(1f)
+        .fillMaxWidth()
+        .padding(horizontal = 8.dp, vertical = 4.dp),
+    ) {
+      if (!clipboardEnabled) {
+        Box(
+          modifier = Modifier
+            .fillMaxSize()
+            .clip(RoundedCornerShape(16.dp))
+            .background(Color(theme.keyColor).copy(alpha = cardAlpha * 0.72f))
+            .testTag("clipboard_disabled_state"),
+          contentAlignment = Alignment.Center,
         ) {
-          Icon(
-            imageVector = Icons.Outlined.ContentPasteOff,
-            contentDescription = null,
-            tint = fnColor.copy(alpha = 0.75f),
-            modifier = Modifier.size(28.dp),
-          )
-          Text(
-            text = "Clipboard is Off",
-            fontFamily = LocalKeyboardFontFamily.current,
-            fontSize = 14.5.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = Color(theme.keyTextColor),
-          )
-          Text(
-            text = "Turn on the switch above to save copied items for quick pasting.",
-            fontFamily = LocalKeyboardFontFamily.current,
-            fontSize = 12.sp,
-            textAlign = TextAlign.Center,
-            color = Color(theme.keyTextColor).copy(alpha = 0.62f),
-          )
+          Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.padding(horizontal = 28.dp),
+          ) {
+            Icon(
+              imageVector = Icons.Outlined.ContentPasteOff,
+              contentDescription = null,
+              tint = fnColor.copy(alpha = 0.75f),
+              modifier = Modifier.size(28.dp),
+            )
+            Text(
+              text = "Clipboard is Off",
+              fontFamily = LocalKeyboardFontFamily.current,
+              fontSize = 14.5.sp,
+              fontWeight = FontWeight.SemiBold,
+              color = Color(theme.keyTextColor),
+            )
+            Text(
+              text = "Turn on the switch above to save copied items for quick pasting.",
+              fontFamily = LocalKeyboardFontFamily.current,
+              fontSize = 12.sp,
+              textAlign = TextAlign.Center,
+              color = Color(theme.keyTextColor).copy(alpha = 0.62f),
+            )
+          }
         }
-      }
-    } else if (snippets.isEmpty()) {
-      Box(
-        modifier = Modifier
-          .weight(1f)
-          .fillMaxWidth()
-          .clip(RoundedCornerShape(16.dp))
-          .background(Color(theme.keyColor).copy(alpha = cardAlpha * 0.72f)),
-        contentAlignment = Alignment.Center,
-      ) {
-        Column(
-          horizontalAlignment = Alignment.CenterHorizontally,
-          verticalArrangement = Arrangement.spacedBy(6.dp),
-          modifier = Modifier.padding(horizontal = 24.dp),
+      } else if (snippets.isEmpty()) {
+        Box(
+          modifier = Modifier
+            .fillMaxSize()
+            .clip(RoundedCornerShape(16.dp))
+            .background(Color(theme.keyColor).copy(alpha = cardAlpha * 0.72f)),
+          contentAlignment = Alignment.Center,
         ) {
-          Icon(
-            imageVector = Icons.Outlined.ContentPaste,
-            contentDescription = null,
-            tint = fnColor.copy(alpha = 0.80f),
-            modifier = Modifier.size(26.dp),
-          )
-          Text(
-            text = "Clipboard History Empty",
-            fontFamily = LocalKeyboardFontFamily.current,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = Color(theme.keyTextColor),
-          )
-          Text(
-            text = "Copy text anywhere to save it here, or pin favorite snippets from Settings.",
-            fontFamily = LocalKeyboardFontFamily.current,
-            fontSize = 12.sp,
-            textAlign = TextAlign.Center,
-            color = Color(theme.keyTextColor).copy(alpha = 0.62f),
-          )
-        }
-      }
-    } else {
-      LazyColumn(
-        modifier = Modifier
-          .weight(1f)
-          .fillMaxWidth()
-          .testTag("clipboard_list"),
-        contentPadding = PaddingValues(vertical = 2.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-      ) {
-        if (pinned.isNotEmpty()) {
-          item(key = "header_pinned") {
+          Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.padding(horizontal = 24.dp),
+          ) {
+            Icon(
+              imageVector = Icons.Outlined.ContentPaste,
+              contentDescription = null,
+              tint = fnColor.copy(alpha = 0.80f),
+              modifier = Modifier.size(26.dp),
+            )
             Text(
-              text = "PINNED",
+              text = "Clipboard History Empty",
               fontFamily = LocalKeyboardFontFamily.current,
-              fontSize = 10.5.sp,
+              fontSize = 14.sp,
               fontWeight = FontWeight.SemiBold,
-              letterSpacing = 0.6.sp,
-              color = Color(theme.accentColor),
-              modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+              color = Color(theme.keyTextColor),
             )
-          }
-          items(pinned, key = { "pin_${it.id}" }) { item ->
-            ClipboardSnippetCard(
-              snippet = item,
-              theme = theme,
-              cardAlpha = cardAlpha,
-              onPaste = { onPasteSnippet(item.text) },
-              onTogglePin = { onTogglePin(item.id) },
-              onDelete = { onDeleteSnippet(item.id) },
+            Text(
+              text = "Copy text anywhere to save it here, or pin favorite snippets from Settings.",
+              fontFamily = LocalKeyboardFontFamily.current,
+              fontSize = 12.sp,
+              textAlign = TextAlign.Center,
+              color = Color(theme.keyTextColor).copy(alpha = 0.62f),
             )
           }
         }
+      } else {
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+          val columnCount = (maxWidth / 168.dp).toInt().coerceIn(2, 4)
 
-        if (recent.isNotEmpty()) {
-          item(key = "header_recent") {
-            Text(
-              text = "RECENT",
-              fontFamily = LocalKeyboardFontFamily.current,
-              fontSize = 10.5.sp,
-              fontWeight = FontWeight.SemiBold,
-              letterSpacing = 0.6.sp,
-              color = Color(theme.keyTextColor).copy(alpha = 0.55f),
-              modifier = Modifier.padding(
-                start = 6.dp,
-                end = 6.dp,
-                top = if (pinned.isNotEmpty()) 4.dp else 1.dp,
-                bottom = 1.dp,
-              ),
-            )
-          }
-          items(recent, key = { "rec_${it.id}" }) { item ->
-            ClipboardSnippetCard(
-              snippet = item,
-              theme = theme,
-              cardAlpha = cardAlpha,
-              onPaste = { onPasteSnippet(item.text) },
-              onTogglePin = { onTogglePin(item.id) },
-              onDelete = { onDeleteSnippet(item.id) },
-            )
+          LazyVerticalGrid(
+            columns = GridCells.Fixed(columnCount),
+            modifier = Modifier
+              .fillMaxSize()
+              .testTag("clipboard_list"),
+            contentPadding = PaddingValues(top = 2.dp, bottom = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            if (pinned.isNotEmpty()) {
+              item(
+                key = "header_pinned",
+                span = { GridItemSpan(maxLineSpan) },
+              ) {
+                Text(
+                  text = "PINNED",
+                  fontFamily = LocalKeyboardFontFamily.current,
+                  fontSize = 10.5.sp,
+                  fontWeight = FontWeight.SemiBold,
+                  letterSpacing = 0.6.sp,
+                  color = Color(theme.accentColor),
+                  modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
+                )
+              }
+              items(
+                items = pinned,
+                key = { "pin_${it.id}" },
+              ) { item ->
+                ClipboardGridCard(
+                  snippet = item,
+                  theme = theme,
+                  cardAlpha = cardAlpha,
+                  onPaste = { onPasteSnippet(item.text) },
+                  onTogglePin = { onTogglePin(item.id) },
+                  onDelete = { onDeleteSnippet(item.id) },
+                )
+              }
+            }
+
+            if (recent.isNotEmpty()) {
+              item(
+                key = "header_recent",
+                span = { GridItemSpan(maxLineSpan) },
+              ) {
+                Text(
+                  text = "RECENT",
+                  fontFamily = LocalKeyboardFontFamily.current,
+                  fontSize = 10.5.sp,
+                  fontWeight = FontWeight.SemiBold,
+                  letterSpacing = 0.6.sp,
+                  color = Color(theme.keyTextColor).copy(alpha = 0.55f),
+                  modifier = Modifier.padding(
+                    start = 4.dp,
+                    end = 4.dp,
+                    top = if (pinned.isNotEmpty()) 4.dp else 1.dp,
+                    bottom = 1.dp,
+                  ),
+                )
+              }
+              items(
+                items = recent,
+                key = { "rec_${it.id}" },
+              ) { item ->
+                ClipboardGridCard(
+                  snippet = item,
+                  theme = theme,
+                  cardAlpha = cardAlpha,
+                  onPaste = { onPasteSnippet(item.text) },
+                  onTogglePin = { onTogglePin(item.id) },
+                  onDelete = { onDeleteSnippet(item.id) },
+                )
+              }
+            }
           }
         }
       }
@@ -361,7 +394,7 @@ private fun CompactIosPanelSwitch(
 }
 
 @Composable
-private fun ClipboardSnippetCard(
+private fun ClipboardGridCard(
   snippet: ClipboardSnippet,
   theme: KeyboardThemeSpec,
   cardAlpha: Float,
@@ -369,75 +402,136 @@ private fun ClipboardSnippetCard(
   onTogglePin: () -> Unit,
   onDelete: () -> Unit,
 ) {
-  Row(
+  val shape = RoundedCornerShape(14.dp)
+  val borderColor =
+    when {
+      snippet.isPinned -> Color(theme.accentColor).copy(alpha = if (theme.isDark) 0.42f else 0.30f)
+      theme.showKeyBorder -> Color(theme.keyBorderColor)
+      else -> Color(theme.keyTextColor).copy(alpha = if (theme.isDark) 0.08f else 0.06f)
+    }
+
+  Box(
     modifier = Modifier
       .fillMaxWidth()
-      .clip(RoundedCornerShape(13.dp))
+      .height(106.dp)
+      .then(
+        if (theme.showKeyShadow) {
+          Modifier.shadow(
+            elevation = 1.5.dp,
+            shape = shape,
+            clip = false,
+            ambientColor = Color(theme.keyShadowColor),
+            spotColor = Color(theme.keyShadowColor),
+          )
+        } else {
+          Modifier
+        }
+      )
+      .clip(shape)
       .background(Color(theme.keyColor).copy(alpha = cardAlpha))
+      .border(width = if (snippet.isPinned) 1.dp else 0.75.dp, color = borderColor, shape = shape)
       .clickable(onClick = onPaste)
-      .padding(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 8.dp)
       .testTag("clipboard_item_${snippet.id}"),
-    verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(8.dp),
   ) {
-    if (snippet.isSensitive) {
-      Icon(
-        imageVector = Icons.Outlined.Lock,
-        contentDescription = "Protected password entry",
-        tint = Color(theme.keyTextColor).copy(alpha = 0.56f),
-        modifier = Modifier.size(15.dp),
+    Row(
+      modifier = Modifier
+        .fillMaxSize()
+        .padding(start = 11.dp, end = 10.dp, top = 10.dp, bottom = 36.dp),
+      verticalAlignment = Alignment.Top,
+      horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+      if (snippet.isSensitive) {
+        Icon(
+          imageVector = Icons.Outlined.Lock,
+          contentDescription = "Protected password entry",
+          tint = Color(theme.keyTextColor).copy(alpha = 0.56f),
+          modifier = Modifier
+            .padding(top = 2.dp)
+            .size(14.dp),
+        )
+      }
+
+      Text(
+        text = snippet.displayText(),
+        fontFamily = LocalKeyboardFontFamily.current,
+        fontSize = 13.sp,
+        lineHeight = 16.5.sp,
+        maxLines = 3,
+        overflow = TextOverflow.Ellipsis,
+        color = Color(theme.keyTextColor),
+        modifier = Modifier.weight(1f),
       )
     }
 
-    Text(
-      text = snippet.displayText(),
-      fontFamily = LocalKeyboardFontFamily.current,
-      fontSize = 13.5.sp,
-      lineHeight = 17.5.sp,
-      maxLines = 2,
-      overflow = TextOverflow.Ellipsis,
-      color = Color(theme.keyTextColor),
-      modifier = Modifier.weight(1f),
-    )
+    if (snippet.isPinned) {
+      Text(
+        text = "Pinned",
+        fontFamily = LocalKeyboardFontFamily.current,
+        fontSize = 10.5.sp,
+        fontWeight = FontWeight.SemiBold,
+        color = Color(theme.accentColor),
+        modifier = Modifier
+          .align(Alignment.BottomStart)
+          .padding(start = 11.dp, bottom = 10.dp),
+      )
+    } else if (snippet.isSensitive) {
+      Text(
+        text = "Protected",
+        fontFamily = LocalKeyboardFontFamily.current,
+        fontSize = 10.5.sp,
+        fontWeight = FontWeight.Medium,
+        color = Color(theme.keyTextColor).copy(alpha = 0.48f),
+        modifier = Modifier
+          .align(Alignment.BottomStart)
+          .padding(start = 11.dp, bottom = 10.dp),
+      )
+    }
 
-    if (!snippet.isSensitive) {
+    Row(
+      modifier = Modifier.align(Alignment.BottomEnd),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      if (!snippet.isSensitive) {
+        Box(
+          modifier = Modifier
+            .minimumInteractiveComponentSize()
+            .size(30.dp)
+            .clip(CircleShape)
+            .background(
+              if (snippet.isPinned) Color(theme.accentColor).copy(alpha = 0.14f)
+              else Color.Transparent
+            )
+            .clickable(onClick = onTogglePin)
+            .testTag("clipboard_pin_${snippet.id}"),
+          contentAlignment = Alignment.Center,
+        ) {
+          Icon(
+            imageVector = if (snippet.isPinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
+            contentDescription = if (snippet.isPinned) "Unpin snippet" else "Pin snippet",
+            tint =
+              if (snippet.isPinned) Color(theme.accentColor)
+              else Color(theme.keyTextColor).copy(alpha = 0.52f),
+            modifier = Modifier.size(15.dp),
+          )
+        }
+      }
+
       Box(
         modifier = Modifier
-          .size(34.dp)
+          .minimumInteractiveComponentSize()
+          .size(30.dp)
           .clip(CircleShape)
-          .background(
-            if (snippet.isPinned) Color(theme.accentColor).copy(alpha = 0.14f)
-            else Color.Transparent
-          )
-          .clickable(onClick = onTogglePin)
-          .testTag("clipboard_pin_${snippet.id}"),
+          .clickable(onClick = onDelete)
+          .testTag("clipboard_delete_${snippet.id}"),
         contentAlignment = Alignment.Center,
       ) {
         Icon(
-          imageVector = if (snippet.isPinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
-          contentDescription = if (snippet.isPinned) "Unpin snippet" else "Pin snippet",
-          tint =
-            if (snippet.isPinned) Color(theme.accentColor)
-            else Color(theme.keyTextColor).copy(alpha = 0.52f),
-          modifier = Modifier.size(16.dp),
+          imageVector = Icons.Outlined.DeleteOutline,
+          contentDescription = "Delete snippet",
+          tint = Color(theme.keyTextColor).copy(alpha = 0.46f),
+          modifier = Modifier.size(15.dp),
         )
       }
-    }
-
-    Box(
-      modifier = Modifier
-        .size(34.dp)
-        .clip(CircleShape)
-        .clickable(onClick = onDelete)
-        .testTag("clipboard_delete_${snippet.id}"),
-      contentAlignment = Alignment.Center,
-    ) {
-      Icon(
-        imageVector = Icons.Outlined.DeleteOutline,
-        contentDescription = "Delete snippet",
-        tint = Color(theme.keyTextColor).copy(alpha = 0.45f),
-        modifier = Modifier.size(16.dp),
-      )
     }
   }
 }

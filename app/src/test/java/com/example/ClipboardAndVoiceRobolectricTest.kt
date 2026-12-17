@@ -4,6 +4,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -258,8 +259,18 @@ class ClipboardAndVoiceRobolectricTest {
       )
     }
 
-    // Initially on the Emoji grid
-    composeRule.onNodeWithTag("emoji_search_button").assertIsDisplayed()
+    // Initially on the Emoji grid: Search bar spans top row while category tabs sit in the bottom bar with ABC & Delete
+    val searchBounds = composeRule.onNodeWithTag("emoji_search_button").getBoundsInRoot()
+    val abcBounds = composeRule.onNodeWithTag("emoji_back_abc").getBoundsInRoot()
+    val smileysTabBounds = composeRule.onNodeWithTag("emoji_tab_smileys").getBoundsInRoot()
+    val backspaceBounds = composeRule.onNodeWithTag("emoji_backspace").getBoundsInRoot()
+    assertTrue((searchBounds.right - searchBounds.left) > 200.dp)
+    assertTrue(smileysTabBounds.top > searchBounds.bottom)
+    assertEquals(abcBounds.top.value, smileysTabBounds.top.value, 6f)
+    assertEquals(backspaceBounds.top.value, smileysTabBounds.top.value, 6f)
+    assertTrue(smileysTabBounds.left >= abcBounds.right - 1.dp)
+    assertTrue(backspaceBounds.left >= smileysTabBounds.right - 1.dp)
+
     composeRule.onNodeWithTag("emoji_search_button").performClick()
 
     // Emoji Search reuses the main keyboard layout with identical keycaps while omitting key_emoji
@@ -270,6 +281,13 @@ class ClipboardAndVoiceRobolectricTest {
     composeRule.onNodeWithTag("key_return").assertIsDisplayed()
     composeRule.onNodeWithTag("key_layer_switch").assertIsDisplayed()
     composeRule.onNodeWithTag("key_emoji").assertDoesNotExist()
+
+    // Typing shows the clear button inside the right edge of the search bar and tapping it resets query
+    composeRule.onNodeWithTag("key_s").performClick()
+    composeRule.onNodeWithTag("emoji_search_query_text").assertTextContains("s")
+    composeRule.onNodeWithTag("emoji_search_clear").assertIsDisplayed()
+    composeRule.onNodeWithTag("emoji_search_clear").performClick()
+    composeRule.onNodeWithTag("emoji_search_query_text").assertTextContains("Search Emoji")
 
     // Cancelling returns to Emoji grid; tapping ABC restores main keyboard with key_emoji
     composeRule.onNodeWithTag("emoji_search_cancel").performClick()
@@ -415,5 +433,59 @@ class ClipboardAndVoiceRobolectricTest {
     composeRule.onNodeWithTag("strip_tools_toggle").assertIsDisplayed()
     composeRule.onNodeWithTag("key_space").assertIsDisplayed()
     composeRule.onNodeWithTag("key_return").assertIsDisplayed()
+  }
+
+  @Test
+  fun clipboardPageRemovesToolbarAndDisplaysGridAndChevronHeader() {
+    val controller =
+      GlideKeyController(
+        dictionary = WordDictionary(emptyList()),
+        inputTarget = SandboxInputTarget(),
+      )
+    val snippets =
+      listOf(
+        ClipboardSnippet(id = "c1", text = "First copied snippet", createdAtMs = 200L),
+        ClipboardSnippet(id = "c2", text = "Second copied snippet", createdAtMs = 100L),
+      )
+
+    composeRule.setContent {
+      AppleStyleKeyboard(
+        controller = controller,
+        settings = KeyboardSettings(),
+        isSystemDark = false,
+        clipboardSnippets = snippets,
+      )
+    }
+
+    // Open clipboard via the tools strip
+    composeRule.onNodeWithTag("strip_tools_toggle").performClick()
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("strip_clipboard_button").performClick()
+    composeRule.waitForIdle()
+
+    // Toolbar icons and old ABC/Keyboard back button must be absent on clipboard page
+    composeRule.onNodeWithTag("strip_tools_voice_button").assertDoesNotExist()
+    composeRule.onNodeWithTag("strip_settings_button").assertDoesNotExist()
+    composeRule.onNodeWithTag("strip_one_handed_button").assertDoesNotExist()
+    composeRule.onNodeWithTag("clipboard_back_abc").assertDoesNotExist()
+
+    // Unified header bar keeps chevron + Clipboard label + Clear + Switch
+    composeRule.onNodeWithTag("clipboard_back_chevron").assertIsDisplayed()
+    composeRule.onNodeWithTag("clipboard_title").assertIsDisplayed()
+    composeRule.onNodeWithTag("clipboard_title").assertTextContains("Clipboard · 2")
+    composeRule.onNodeWithTag("clipboard_clear_button").assertIsDisplayed()
+    composeRule.onNodeWithTag("clipboard_panel_toggle").assertIsDisplayed()
+
+    // Clipboard items render side-by-side in a multi-column grid
+    val firstBounds = composeRule.onNodeWithTag("clipboard_item_c1").getBoundsInRoot()
+    val secondBounds = composeRule.onNodeWithTag("clipboard_item_c2").getBoundsInRoot()
+    assertEquals(firstBounds.top.value, secondBounds.top.value, 2f)
+    assertTrue(secondBounds.left > firstBounds.left)
+
+    // Tapping the header chevron returns cleanly to QWERTY
+    composeRule.onNodeWithTag("clipboard_back_chevron").performClick()
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("key_q").assertIsDisplayed()
+    composeRule.onNodeWithTag("clipboard_back_chevron").assertDoesNotExist()
   }
 }

@@ -36,12 +36,15 @@ data class EmojiEntry(
   val searchText: String,
   val category: EmojiCategory,
   val supportsSkinTone: Boolean = false,
+  val searchWords: List<String> = emptyList(),
 )
 
 data class EmojiCatalogSnapshot(
   val isLoaded: Boolean = false,
   val allEntries: List<EmojiEntry> = emptyList(),
   val byCategory: Map<EmojiCategory, List<EmojiEntry>> = emptyMap(),
+  val byEmoji: Map<String, EmojiEntry> = emptyMap(),
+  val defaultSearchPreview: List<EmojiEntry> = emptyList(),
 )
 
 /**
@@ -101,13 +104,13 @@ object SystemEmojiCatalog {
     val prefixMatches = ArrayList<EmojiEntry>()
     val substringMatches = ArrayList<EmojiEntry>()
 
+    val firstQuery = queryTokens.first()
     for (entry in snapshot.allEntries) {
       val text = entry.searchText
       val allTokensPresent = queryTokens.all { token -> text.contains(token) }
       if (!allTokensPresent) continue
 
-      val words = text.split(' ')
-      val firstQuery = queryTokens.first()
+      val words = entry.searchWords.ifEmpty { text.split(' ') }
       when {
         words.any { it == firstQuery } -> exactWordMatches.add(entry)
         words.any { it.startsWith(firstQuery) } -> prefixMatches.add(entry)
@@ -247,6 +250,7 @@ object SystemEmojiCatalog {
           searchText = searchText,
           category = category,
           supportsSkinTone = hasSkinTone,
+          searchWords = searchText.split(' ').filter { it.isNotEmpty() },
         )
       )
       sortMetadata[rawEmoji] = candidate.sortCountryName
@@ -273,10 +277,17 @@ object SystemEmojiCatalog {
         EmojiCategory.FLAGS,
       ).flatMap { byCategory[it].orEmpty() }
 
+    val byEmoji = HashMap<String, EmojiEntry>(orderedAll.size)
+    for (entry in orderedAll) {
+      byEmoji[entry.emoji] = entry
+    }
+
     return EmojiCatalogSnapshot(
       isLoaded = true,
       allEntries = orderedAll,
       byCategory = byCategory,
+      byEmoji = byEmoji,
+      defaultSearchPreview = byCategory[EmojiCategory.SMILEYS].orEmpty().take(30),
     )
   }
 

@@ -5,6 +5,8 @@ import android.os.Build
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -47,6 +49,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -94,6 +97,7 @@ import kotlin.math.roundToInt
 import com.example.keyboard.audio.KeyClickKind
 import com.example.keyboard.audio.KeyClickSoundPlayer
 import com.example.keyboard.data.ClipboardSnippet
+import com.example.keyboard.engine.EmojiCategory
 import com.example.keyboard.engine.GlideKeyController
 import com.example.keyboard.engine.ImeActionType
 import com.example.keyboard.engine.KeyLayoutCoords
@@ -499,6 +503,12 @@ fun AppleStyleKeyboard(
   var emojiSearchQuery by rememberSaveable { mutableStateOf("") }
   var emojiSearchLayer by remember { mutableStateOf(KeyboardLayer.QWERTY) }
   var emojiSearchShift by remember { mutableStateOf(ShiftState.OFF) }
+  var selectedEmojiCategory by remember {
+    mutableStateOf(
+      if (settings.recentEmojis.isNotEmpty()) EmojiCategory.RECENT else EmojiCategory.SMILEYS
+    )
+  }
+  val emojiGridState = rememberLazyGridState()
   var localOneHandedMode by remember(settings.oneHandedMode) { mutableStateOf(settings.oneHandedMode) }
   var localOneHandedWidth by remember(settings.oneHandedWidthFraction) {
     mutableFloatStateOf(settings.oneHandedWidthFraction.coerceIn(0.68f, 0.88f))
@@ -525,7 +535,7 @@ fun AppleStyleKeyboard(
 
   LaunchedEffect(uiState.layer) {
     if (uiState.layer == KeyboardLayer.CLIPBOARD) {
-      isStripToolsExpanded = true
+      isStripToolsExpanded = false
       onSyncSystemClipboard?.invoke()
     }
     if (uiState.layer != KeyboardLayer.EMOJI) {
@@ -968,29 +978,38 @@ fun AppleStyleKeyboard(
           AnimatedContent(
           targetState = visualSurface,
           transitionSpec = {
-            val transition =
-              when {
-                targetState == KeyboardVisualSurface.EMOJI_GRID &&
-                  initialState == KeyboardVisualSurface.MAIN_TYPING ->
-                  (fadeIn(tween(190, easing = FastOutSlowInEasing)) +
-                    slideInVertically(tween(210, easing = FastOutSlowInEasing)) { it / 20 }) togetherWith
-                    fadeOut(tween(130, easing = FastOutSlowInEasing))
-                targetState == KeyboardVisualSurface.MAIN_TYPING &&
-                  initialState == KeyboardVisualSurface.EMOJI_GRID ->
-                  (fadeIn(tween(190, easing = FastOutSlowInEasing)) +
-                    slideInVertically(tween(210, easing = FastOutSlowInEasing)) { -it / 24 }) togetherWith
-                    fadeOut(tween(130, easing = FastOutSlowInEasing))
-                targetState == KeyboardVisualSurface.EMOJI_SEARCH ||
-                  initialState == KeyboardVisualSurface.EMOJI_SEARCH ->
-                  (fadeIn(tween(175, easing = FastOutSlowInEasing)) +
-                    slideInVertically(tween(190, easing = FastOutSlowInEasing)) {
-                      if (targetState == KeyboardVisualSurface.EMOJI_SEARCH) it / 24 else -it / 24
-                    }) togetherWith fadeOut(tween(120, easing = FastOutSlowInEasing))
-                else ->
-                  fadeIn(tween(150, easing = FastOutSlowInEasing)) togetherWith
-                    fadeOut(tween(110, easing = FastOutSlowInEasing))
-              }
-            transition using SizeTransform(clip = false)
+            val isEmojiSearchToggle =
+              (targetState == KeyboardVisualSurface.EMOJI_SEARCH &&
+                initialState == KeyboardVisualSurface.EMOJI_GRID) ||
+                (targetState == KeyboardVisualSurface.EMOJI_GRID &&
+                  initialState == KeyboardVisualSurface.EMOJI_SEARCH)
+            if (isEmojiSearchToggle) {
+              // Swap immediately without dual-tree overlap or SizeTransform relayout jitter
+              // between the heavy Emoji LazyVerticalGrid and the QWERTY + Search strip.
+              (EnterTransition.None togetherWith ExitTransition.None) using null
+            } else {
+              val transition =
+                when {
+                  targetState == KeyboardVisualSurface.EMOJI_GRID &&
+                    initialState == KeyboardVisualSurface.MAIN_TYPING ->
+                    (fadeIn(tween(170, easing = FastOutSlowInEasing)) +
+                      slideInVertically(tween(185, easing = FastOutSlowInEasing)) { it / 20 }) togetherWith
+                      fadeOut(tween(110, easing = FastOutSlowInEasing))
+                  targetState == KeyboardVisualSurface.MAIN_TYPING &&
+                    initialState == KeyboardVisualSurface.EMOJI_GRID ->
+                    (fadeIn(tween(170, easing = FastOutSlowInEasing)) +
+                      slideInVertically(tween(185, easing = FastOutSlowInEasing)) { -it / 24 }) togetherWith
+                      fadeOut(tween(110, easing = FastOutSlowInEasing))
+                  targetState == KeyboardVisualSurface.EMOJI_SEARCH ||
+                    initialState == KeyboardVisualSurface.EMOJI_SEARCH ->
+                    (fadeIn(tween(140, easing = FastOutSlowInEasing)) togetherWith
+                      fadeOut(tween(90, easing = FastOutSlowInEasing)))
+                  else ->
+                    fadeIn(tween(140, easing = FastOutSlowInEasing)) togetherWith
+                      fadeOut(tween(100, easing = FastOutSlowInEasing))
+                }
+              transition using SizeTransform(clip = false)
+            }
           },
           label = "ios_keyboard_layer_transition",
           modifier = Modifier.fillMaxWidth(),
@@ -1006,6 +1025,9 @@ fun AppleStyleKeyboard(
                 keyGap = keyGap,
                 cancelToken = cancelToken,
                 isInputActive = { controller.isInputActive },
+                selectedCategory = selectedEmojiCategory,
+                onSelectCategory = { selectedEmojiCategory = it },
+                gridState = emojiGridState,
                 onOpenSearch = {
                   emojiSearchQuery = ""
                   emojiSearchLayer = KeyboardLayer.QWERTY
@@ -1095,120 +1117,50 @@ fun AppleStyleKeyboard(
 
             KeyboardVisualSurface.CLIPBOARD -> {
               val utilityPanelHeight = keyHeight * 4 + rowGap * 3 + 6.dp + extraNumRowHeight
-              val effectiveQuickPaste =
-                if (settings.clipboardEnabled && settings.showQuickPasteSuggestion) quickPasteText
-                else null
-              val pinnedQuickSnippet =
-                if (settings.clipboardEnabled && settings.showQuickPasteSuggestion && !uiState.hasActiveWordPrefix) {
-                  clipboardSnippets.firstOrNull { it.isPinned && !it.isSensitive }?.text
-                } else {
-                  null
-                }
-              Column(modifier = Modifier.fillMaxWidth()) {
-                SuggestionStrip(
-                  suggestions = uiState.suggestions,
-                  liveSwipeWord = uiState.liveSwipeCandidate,
-                  theme = theme,
-                  stripHeight = stripHeight,
-                  transparency = transparency,
-                  isToolsExpanded = isStripToolsExpanded,
-                  isClipboardActive = true,
-                  isOneHandedActive = isOneHanded,
-                  showVoiceKey = settings.showVoiceTypingKey,
-                  horizontalInset = stripHorizontalInset,
-                  quickPasteText = effectiveQuickPaste,
-                  pinnedQuickSnippet = pinnedQuickSnippet,
-                  contextualEmojis =
-                    if (settings.showContextualEmojiSuggestions) uiState.contextualEmojis
-                    else emptyList(),
-                  onToggleTools = {
-                    performTapFeedback(KeyClickKind.MODIFIER, playSound = false)
-                    isStripToolsExpanded = false
-                    controller.setLayer(KeyboardLayer.QWERTY)
-                  },
-                  onOpenClipboard = {
-                    performTapFeedback(KeyClickKind.MODIFIER, playSound = false)
-                    controller.setLayer(KeyboardLayer.QWERTY)
-                  },
-                  onToggleOneHanded = toggleOneHandedFromToolbar,
-                  onOpenVoice =
-                    if (onTriggerVoiceTyping != null) {
-                      {
-                        performTapFeedback(KeyClickKind.MODIFIER, playSound = false)
-                        isStripToolsExpanded = false
-                        onTriggerVoiceTyping()
-                      }
-                    } else {
-                      null
-                    },
-                  onOpenSettings = {
-                    performTapFeedback(KeyClickKind.MODIFIER, playSound = false)
-                    onOpenAppSettings?.invoke()
-                  },
-                  onQuickPasteClick = { clipText ->
-                    performTapFeedback(KeyClickKind.STANDARD)
-                    if (onPasteClipboardSnippet != null) {
-                      onPasteClipboardSnippet(clipText)
-                    } else {
-                      controller.onClipboardSnippetSelected(clipText, currentSettings)
-                    }
-                  },
-                  onDismissQuickPaste = {
-                    performTapFeedback(KeyClickKind.MODIFIER)
-                    onDismissQuickPaste?.invoke()
-                  },
-                  onContextualEmojiClick = { emoji ->
-                    performTapFeedback(KeyClickKind.STANDARD)
-                    controller.onContextualEmojiSelected(emoji, currentSettings)
-                    onRecordRecentEmoji?.invoke(emoji)
-                  },
-                  onSuggestionClick = { word ->
-                    performTapFeedback(KeyClickKind.STANDARD)
-                    controller.onSuggestionTapped(word, currentSettings)
-                  },
-                )
-                ClipboardKeyboardPanel(
-                  snippets = clipboardSnippets,
-                  clipboardEnabled = settings.clipboardEnabled,
-                  onToggleClipboardEnabled = { enabled ->
-                    performTapFeedback(KeyClickKind.MODIFIER)
-                    onToggleClipboardEnabled?.invoke(enabled)
-                  },
-                  theme = theme,
-                  panelHeight = utilityPanelHeight,
-                  transparency = transparency,
-                  onPasteSnippet = { snippetText ->
-                    performTapFeedback(KeyClickKind.STANDARD)
-                    if (onPasteClipboardSnippet != null) {
-                      onPasteClipboardSnippet(snippetText)
-                    } else {
-                      controller.onClipboardSnippetSelected(snippetText, currentSettings)
-                    }
-                    isStripToolsExpanded = false
-                    controller.setLayer(KeyboardLayer.QWERTY)
-                  },
-                  onTogglePin = { id ->
-                    performTapFeedback(KeyClickKind.MODIFIER)
-                    onTogglePinSnippet?.invoke(id)
-                  },
-                  onDeleteSnippet = { id ->
-                    performTapFeedback(KeyClickKind.MODIFIER)
-                    onDeleteClipboardSnippet?.invoke(id)
-                  },
-                  onClearUnpinned = {
-                    performTapFeedback(KeyClickKind.MODIFIER)
-                    onClearUnpinnedClipboard?.invoke()
-                  },
-                  onPruneExpired = {
-                    onSyncSystemClipboard?.invoke()
-                  },
-                  onBackToAbc = {
-                    performTapFeedback(KeyClickKind.MODIFIER)
-                    isStripToolsExpanded = false
-                    controller.setLayer(KeyboardLayer.QWERTY)
-                  },
-                )
-              }
+              val totalClipboardHeight = stripHeight + utilityPanelHeight
+              ClipboardKeyboardPanel(
+                snippets = clipboardSnippets,
+                clipboardEnabled = settings.clipboardEnabled,
+                onToggleClipboardEnabled = { enabled ->
+                  performTapFeedback(KeyClickKind.MODIFIER, playSound = false)
+                  onToggleClipboardEnabled?.invoke(enabled)
+                },
+                theme = theme,
+                panelHeight = totalClipboardHeight,
+                transparency = transparency,
+                onPasteSnippet = { snippetText ->
+                  performTapFeedback(KeyClickKind.STANDARD)
+                  if (onPasteClipboardSnippet != null) {
+                    onPasteClipboardSnippet(snippetText)
+                  } else {
+                    controller.onClipboardSnippetSelected(snippetText, currentSettings)
+                  }
+                  isStripToolsExpanded = false
+                  controller.setLayer(KeyboardLayer.QWERTY)
+                },
+                onTogglePin = { id ->
+                  performTapFeedback(KeyClickKind.MODIFIER, playSound = false)
+                  onTogglePinSnippet?.invoke(id)
+                },
+                onDeleteSnippet = { id ->
+                  performTapFeedback(KeyClickKind.MODIFIER, playSound = false)
+                  onDeleteClipboardSnippet?.invoke(id)
+                },
+                onClearUnpinned = {
+                  performTapFeedback(KeyClickKind.MODIFIER, playSound = false)
+                  onClearUnpinnedClipboard?.invoke()
+                },
+                onPruneExpired = {
+                  onSyncSystemClipboard?.invoke()
+                },
+                onBackToAbc = {
+                  performTapFeedback(KeyClickKind.MODIFIER, playSound = false)
+                  isStripToolsExpanded = false
+                  controller.setLayer(KeyboardLayer.QWERTY)
+                },
+                headerHeight = stripHeight,
+                horizontalInset = stripHorizontalInset,
+              )
             }
 
             KeyboardVisualSurface.MAIN_TYPING,

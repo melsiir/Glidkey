@@ -54,6 +54,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -1318,34 +1319,11 @@ fun AppleKeycap(
         scaleX = scale
         scaleY = scale
       }
-      .drawBehind {
-        if (theme.showKeyShadow) {
-          val radiusPx = theme.keyCornerRadiusDp.dp.toPx()
-          val shadowDropPx = 1.5.dp.toPx()
-          val keyHeightPx = (size.height - shadowDropPx).coerceAtLeast(1f)
-          val keyPath = Path().apply {
-            addRoundRect(
-              RoundRect(
-                left = 0f,
-                top = 0f,
-                right = size.width,
-                bottom = keyHeightPx,
-                cornerRadius = CornerRadius(radiusPx, radiusPx),
-              )
-            )
-          }
-          // Clip out the keycap body so the shadow ONLY draws along the bottom 1.5dp lip
-          // and never darkens or muddies translucent keycaps.
-          clipPath(keyPath, clipOp = ClipOp.Difference) {
-            drawRoundRect(
-              color = Color(theme.keyShadowColor).copy(alpha = shadowAlpha),
-              topLeft = Offset(0f, shadowDropPx),
-              size = Size(size.width, keyHeightPx),
-              cornerRadius = CornerRadius(radiusPx, radiusPx),
-            )
-          }
-        }
-      },
+      .drawBehindCachedKeyShadow(
+        showKeyShadow = theme.showKeyShadow,
+        cornerRadiusDp = theme.keyCornerRadiusDp,
+        shadowColor = Color(theme.keyShadowColor).copy(alpha = shadowAlpha),
+      ),
   ) {
     Box(
       modifier = Modifier
@@ -1376,6 +1354,42 @@ fun AppleKeycap(
           softWrap = false,
           overflow = TextOverflow.Visible,
           style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)),
+        )
+      }
+    }
+  }
+}
+
+private fun Modifier.drawBehindCachedKeyShadow(
+  showKeyShadow: Boolean,
+  cornerRadiusDp: Float,
+  shadowColor: Color,
+): Modifier {
+  if (!showKeyShadow) return this
+  return this.drawWithCache {
+    val radiusPx = cornerRadiusDp.dp.toPx()
+    val shadowDropPx = 1.5.dp.toPx()
+    val keyHeightPx = (size.height - shadowDropPx).coerceAtLeast(1f)
+    val keyPath = Path().apply {
+      addRoundRect(
+        RoundRect(
+          left = 0f,
+          top = 0f,
+          right = size.width,
+          bottom = keyHeightPx,
+          cornerRadius = CornerRadius(radiusPx, radiusPx),
+        )
+      )
+    }
+    onDrawBehind {
+      // Clip out the keycap body so the shadow ONLY draws along the bottom 1.5dp lip
+      // and never darkens or muddies translucent keycaps.
+      clipPath(keyPath, clipOp = ClipOp.Difference) {
+        drawRoundRect(
+          color = shadowColor,
+          topLeft = Offset(0f, shadowDropPx),
+          size = Size(size.width, keyHeightPx),
+          cornerRadius = CornerRadius(radiusPx, radiusPx),
         )
       }
     }
