@@ -105,6 +105,32 @@ jobs:
           echo "STORE_PASSWORD=$STORE_PW" >> "$GITHUB_ENV"
           echo "KEY_PASSWORD=$KEY_PW" >> "$GITHUB_ENV"
 
+      - name: Cache Robolectric Android JARs
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: ${{ runner.os }}-robolectric-${{ hashFiles('gradle/libs.versions.toml') }}
+          restore-keys: |
+            ${{ runner.os }}-robolectric-
+
+      - name: Prefetch Robolectric SDK 36 dependencies
+        run: |
+          ROBO_DIR="$HOME/.m2/repository/org/robolectric/android-all-instrumented/16-robolectric-13921718-i7"
+          mkdir -p "$ROBO_DIR"
+          BASE_URL="https://repo1.maven.org/maven2/org/robolectric/android-all-instrumented/16-robolectric-13921718-i7"
+          for file in \
+            "android-all-instrumented-16-robolectric-13921718-i7.jar" \
+            "android-all-instrumented-16-robolectric-13921718-i7.jar.sha512" \
+            "android-all-instrumented-16-robolectric-13921718-i7.pom" \
+            "android-all-instrumented-16-robolectric-13921718-i7.pom.sha512"; do
+            if [ ! -s "$ROBO_DIR/$file" ]; then
+              echo "Prefetching $file..."
+              curl -fSL --retry 8 --retry-delay 3 --retry-all-errors -C - "$BASE_URL/$file" -o "$ROBO_DIR/$file"
+            fi
+          done
+          echo "Robolectric SDK 36 files ready:"
+          ls -lh "$ROBO_DIR"
+
       - name: Run unit tests
         run: ./gradlew :app:testDebugUnitTest
 

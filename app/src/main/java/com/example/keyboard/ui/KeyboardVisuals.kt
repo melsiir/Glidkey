@@ -567,101 +567,171 @@ fun AppleIosGlobeIcon(
 @Composable
 fun AppleIosClipboardIcon(
   tint: Color,
+  isDark: Boolean = false,
   modifier: Modifier = Modifier.size(20.dp),
 ) {
   Canvas(modifier = modifier) {
-    val w = size.width
-    val h = size.height
-    val strokeWidth = 1.65.dp.toPx()
-    val stroke = Stroke(width = strokeWidth, cap = StrokeCap.Round, join = StrokeJoin.Round)
+    val box = aspectFitRect(38f / 46f)
+    val l = box.left
+    val t = box.top
+    val bw = box.width
+    val bh = box.height
 
-    val boardLeft = w * 0.16f
-    val boardRight = w * 0.84f
-    val boardTop = h * 0.16f
-    val boardBottom = h * 0.90f
-    val boardR = 3.dp.toPx()
+    val strokePx = bh * 0.095f
+    val stroke = Stroke(width = strokePx, cap = StrokeCap.Round, join = StrokeJoin.Round)
 
-    val clipWidth = w * 0.34f
-    val clipLeft = (w - clipWidth) * 0.5f
-    val clipRight = clipLeft + clipWidth
+    val boardLeft = l + bw * 0.10f
+    val boardRight = l + bw * 0.90f
+    val boardTop = t + bh * 0.15f
+    val boardBottom = t + bh * 0.93f
+    val boardR = bh * 0.12f
 
-    val boardPath = Path().apply {
-      moveTo(clipRight, boardTop)
-      lineTo(boardRight - boardR, boardTop)
-      arcTo(
-        rect = Rect(boardRight - 2f * boardR, boardTop, boardRight, boardTop + 2f * boardR),
-        startAngleDegrees = 270f,
-        sweepAngleDegrees = 90f,
-        forceMoveTo = false,
+    val clipW = bw * 0.44f
+    val clipLeft = l + (bw - clipW) * 0.5f
+    val clipRight = clipLeft + clipW
+    val clipTop = t + bh * 0.05f
+    val clipBottom = t + bh * 0.22f
+    val clipR = bh * 0.07f
+
+    if (isDark) {
+      val solidPath = Path().apply {
+        fillType = PathFillType.EvenOdd
+        // Board body
+        addRoundRect(
+          RoundRect(
+            boardLeft,
+            boardTop,
+            boardRight,
+            boardBottom,
+            CornerRadius(boardR, boardR),
+          )
+        )
+        // Top clamp clip
+        addRoundRect(
+          RoundRect(
+            clipLeft,
+            clipTop,
+            clipRight,
+            clipBottom,
+            CornerRadius(clipR, clipR),
+          )
+        )
+        // Clip inner cutout notch
+        val notchW = clipW * 0.42f
+        val notchH = (clipBottom - clipTop) * 0.38f
+        val notchLeft = l + (bw - notchW) * 0.5f
+        val notchTop = clipTop + (clipBottom - clipTop) * 0.30f
+        addRoundRect(
+          RoundRect(
+            notchLeft,
+            notchTop,
+            notchLeft + notchW,
+            notchTop + notchH,
+            CornerRadius(notchH * 0.5f, notchH * 0.5f),
+          )
+        )
+        // Two horizontal cutout document lines
+        val lineH = bh * 0.072f
+        val lineR = lineH * 0.5f
+        addRoundRect(
+          RoundRect(
+            l + bw * 0.26f,
+            t + bh * 0.44f,
+            l + bw * 0.74f,
+            t + bh * 0.44f + lineH,
+            CornerRadius(lineR, lineR),
+          )
+        )
+        addRoundRect(
+          RoundRect(
+            l + bw * 0.26f,
+            t + bh * 0.62f,
+            l + bw * 0.60f,
+            t + bh * 0.62f + lineH,
+            CornerRadius(lineR, lineR),
+          )
+        )
+      }
+      drawPath(path = solidPath, color = tint, style = Fill)
+    } else {
+      val boardPath = Path().apply {
+        moveTo(clipRight, boardTop)
+        lineTo(boardRight - boardR, boardTop)
+        arcTo(
+          rect = Rect(boardRight - 2f * boardR, boardTop, boardRight, boardTop + 2f * boardR),
+          startAngleDegrees = 270f,
+          sweepAngleDegrees = 90f,
+          forceMoveTo = false,
+        )
+        lineTo(boardRight, boardBottom - boardR)
+        arcTo(
+          rect = Rect(boardRight - 2f * boardR, boardBottom - 2f * boardR, boardRight, boardBottom),
+          startAngleDegrees = 0f,
+          sweepAngleDegrees = 90f,
+          forceMoveTo = false,
+        )
+        lineTo(boardLeft + boardR, boardBottom)
+        arcTo(
+          rect = Rect(boardLeft, boardBottom - 2f * boardR, boardLeft + 2f * boardR, boardBottom),
+          startAngleDegrees = 90f,
+          sweepAngleDegrees = 90f,
+          forceMoveTo = false,
+        )
+        lineTo(boardLeft, boardTop + boardR)
+        arcTo(
+          rect = Rect(boardLeft, boardTop, boardLeft + 2f * boardR, boardTop + 2f * boardR),
+          startAngleDegrees = 180f,
+          sweepAngleDegrees = 90f,
+          forceMoveTo = false,
+        )
+        lineTo(clipLeft, boardTop)
+      }
+      drawPath(path = boardPath, color = tint, style = stroke)
+
+      drawRoundRect(
+        color = tint,
+        topLeft = Offset(clipLeft, clipTop),
+        size = Size(clipW, clipBottom - clipTop),
+        cornerRadius = CornerRadius(clipR, clipR),
+        style = stroke,
       )
-      lineTo(boardRight, boardBottom - boardR)
-      arcTo(
-        rect = Rect(boardRight - 2f * boardR, boardBottom - 2f * boardR, boardRight, boardBottom),
-        startAngleDegrees = 0f,
-        sweepAngleDegrees = 90f,
-        forceMoveTo = false,
+
+      val lineInset = l + bw * 0.28f
+      val lineRight = l + bw * 0.72f
+      drawLine(
+        color = tint.copy(alpha = 0.85f),
+        start = Offset(lineInset, t + bh * 0.47f),
+        end = Offset(lineRight, t + bh * 0.47f),
+        strokeWidth = strokePx * 0.95f,
+        cap = StrokeCap.Round,
       )
-      lineTo(boardLeft + boardR, boardBottom)
-      arcTo(
-        rect = Rect(boardLeft, boardBottom - 2f * boardR, boardLeft + 2f * boardR, boardBottom),
-        startAngleDegrees = 90f,
-        sweepAngleDegrees = 90f,
-        forceMoveTo = false,
+      drawLine(
+        color = tint.copy(alpha = 0.85f),
+        start = Offset(lineInset, t + bh * 0.65f),
+        end = Offset(lineRight - bw * 0.14f, t + bh * 0.65f),
+        strokeWidth = strokePx * 0.95f,
+        cap = StrokeCap.Round,
       )
-      lineTo(boardLeft, boardTop + boardR)
-      arcTo(
-        rect = Rect(boardLeft, boardTop, boardLeft + 2f * boardR, boardTop + 2f * boardR),
-        startAngleDegrees = 180f,
-        sweepAngleDegrees = 90f,
-        forceMoveTo = false,
-      )
-      lineTo(clipLeft, boardTop)
     }
-    drawPath(path = boardPath, color = tint, style = stroke)
-
-    val clipTop = h * 0.08f
-    val clipBottom = boardTop + h * 0.08f
-    val clipR = 2.dp.toPx()
-    drawRoundRect(
-      color = tint,
-      topLeft = Offset(clipLeft, clipTop),
-      size = Size(clipWidth, clipBottom - clipTop),
-      cornerRadius = CornerRadius(clipR, clipR),
-      style = stroke,
-    )
-
-    val lineInset = w * 0.28f
-    val lineRight = w * 0.72f
-    drawLine(
-      color = tint.copy(alpha = 0.70f),
-      start = Offset(lineInset, h * 0.44f),
-      end = Offset(lineRight, h * 0.44f),
-      strokeWidth = strokeWidth * 0.88f,
-      cap = StrokeCap.Round,
-    )
-    drawLine(
-      color = tint.copy(alpha = 0.70f),
-      start = Offset(lineInset, h * 0.62f),
-      end = Offset(lineRight - w * 0.12f, h * 0.62f),
-      strokeWidth = strokeWidth * 0.88f,
-      cap = StrokeCap.Round,
-    )
   }
 }
 
 @Composable
 fun AppleIosGearIcon(
   tint: Color,
+  isDark: Boolean = false,
   modifier: Modifier = Modifier.size(20.dp),
 ) {
   Canvas(modifier = modifier) {
-    val w = size.width
-    val h = size.height
-    val strokeWidth = 1.65.dp.toPx()
-    val center = Offset(w * 0.5f, h * 0.5f)
-    val outerR = minOf(w, h) * 0.44f
-    val innerR = outerR * 0.74f
-    val holeR = outerR * 0.36f
+    val box = aspectFitRect(1f)
+    val s = box.width
+    val cx = box.center.x
+    val cy = box.center.y
+
+    val strokePx = s * 0.092f
+    val outerR = s * 0.46f
+    val innerR = s * 0.35f
+    val holeR = s * 0.165f
 
     val numTeeth = 6
     val gearPath = Path()
@@ -674,9 +744,9 @@ fun AppleIosGearIcon(
       val a1 = Math.toRadians(baseAngle + toothWidthAngle * 0.5)
       val a2 = Math.toRadians(baseAngle + stepAngle * 0.5 - toothWidthAngle * 0.5)
 
-      val p0 = Offset(center.x + (outerR * Math.cos(a0)).toFloat(), center.y + (outerR * Math.sin(a0)).toFloat())
-      val p1 = Offset(center.x + (outerR * Math.cos(a1)).toFloat(), center.y + (outerR * Math.sin(a1)).toFloat())
-      val p2 = Offset(center.x + (innerR * Math.cos(a2)).toFloat(), center.y + (innerR * Math.sin(a2)).toFloat())
+      val p0 = Offset(cx + (outerR * Math.cos(a0)).toFloat(), cy + (outerR * Math.sin(a0)).toFloat())
+      val p1 = Offset(cx + (outerR * Math.cos(a1)).toFloat(), cy + (outerR * Math.sin(a1)).toFloat())
+      val p2 = Offset(cx + (innerR * Math.cos(a2)).toFloat(), cy + (innerR * Math.sin(a2)).toFloat())
 
       if (i == 0) {
         gearPath.moveTo(p0.x, p0.y)
@@ -688,22 +758,43 @@ fun AppleIosGearIcon(
     }
     gearPath.close()
 
-    drawPath(
-      path = gearPath,
-      color = tint,
-      style = Stroke(
-        width = strokeWidth,
-        cap = StrokeCap.Round,
-        join = StrokeJoin.Round,
-        pathEffect = PathEffect.cornerPathEffect(1.6.dp.toPx()),
-      ),
-    )
-    drawCircle(
-      color = tint,
-      radius = holeR,
-      center = center,
-      style = Stroke(width = strokeWidth),
-    )
+    val cornerEffect = PathEffect.cornerPathEffect(s * 0.08f)
+
+    if (isDark) {
+      val solidGearPath = Path().apply {
+        fillType = PathFillType.EvenOdd
+        addPath(gearPath)
+        addOval(Rect(cx - holeR, cy - holeR, cx + holeR, cy + holeR))
+      }
+      drawPath(path = solidGearPath, color = tint, style = Fill)
+      drawPath(
+        path = gearPath,
+        color = tint,
+        style = Stroke(
+          width = strokePx * 0.6f,
+          cap = StrokeCap.Round,
+          join = StrokeJoin.Round,
+          pathEffect = cornerEffect,
+        ),
+      )
+    } else {
+      drawPath(
+        path = gearPath,
+        color = tint,
+        style = Stroke(
+          width = strokePx,
+          cap = StrokeCap.Round,
+          join = StrokeJoin.Round,
+          pathEffect = cornerEffect,
+        ),
+      )
+      drawCircle(
+        color = tint,
+        radius = holeR,
+        center = Offset(cx, cy),
+        style = Stroke(width = strokePx),
+      )
+    }
   }
 }
 
@@ -1197,7 +1288,10 @@ fun SuggestionStrip(
               .fillMaxHeight()
               .testTag("strip_clipboard_button"),
           ) {
-            AppleIosClipboardIcon(tint = if (isClipboardActive) Color(theme.accentColor) else functionKeyIconColor)
+            AppleIosClipboardIcon(
+              tint = if (isClipboardActive) Color(theme.accentColor) else functionKeyIconColor,
+              isDark = theme.isDark,
+            )
           }
           if (onOpenVoice != null) {
             IosStripIconTool(
@@ -1226,7 +1320,10 @@ fun SuggestionStrip(
               .fillMaxHeight()
               .testTag("strip_settings_button"),
           ) {
-            AppleIosGearIcon(tint = functionKeyIconColor)
+            AppleIosGearIcon(
+              tint = functionKeyIconColor,
+              isDark = theme.isDark,
+            )
           }
         }
       } else {
