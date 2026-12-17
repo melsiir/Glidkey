@@ -2,18 +2,23 @@ package com.example.ime
 
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.PixelFormat
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.InsetDrawable
 import android.inputmethodservice.InputMethodService
 import android.os.Build
 import android.text.InputType
 import android.view.KeyEvent
 import android.view.View
+import android.view.ViewGroup
 import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.view.inputmethod.InputMethodSubtype
+import android.widget.FrameLayout
 import com.example.MainActivity
 import com.example.R
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -63,6 +68,7 @@ import com.example.keyboard.theme.OneHandedMode
 import com.example.keyboard.theme.KeyboardThemePresets
 import com.example.keyboard.theme.rememberResolvedKeyboardTheme
 import com.example.keyboard.ui.AppleStyleKeyboard
+import com.example.keyboard.ui.computePopupTopOverhangDp
 import com.example.ui.theme.GlideKeyStudioTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -91,6 +97,8 @@ class GlideKeyImeService :
   private lateinit var clipboardRepository: ClipboardHistoryRepository
   private lateinit var clipboardMonitor: SystemClipboardMonitor
   private lateinit var controller: GlideKeyController
+  private var imeRootLayout: FrameLayout? = null
+  private var blurHostView: View? = null
   private var inputComposeView: ComposeView? = null
   private var latestSettings = KeyboardSettings()
   private var settingsLoaded: Boolean = false
@@ -99,6 +107,9 @@ class GlideKeyImeService :
   private var lastAppliedBlurRadius: Int = -1
   private var lastAppliedSemRadius: Int = -1
   private var lastAppliedTopCurve: Boolean? = null
+  private var lastAppliedOverhangPx: Int = -1
+  @Volatile
+  private var dockedTrayTopPx: Int = 0
   @Volatile
   private var floatingBoundsRect: android.graphics.Rect? = null
 
@@ -160,10 +171,43 @@ class GlideKeyImeService :
         outInsets.touchableInsets = Insets.TOUCHABLE_INSETS_REGION
         outInsets.touchableRegion.set(bounds)
       }
+    } else {
+      val topInset = currentDockedOverhangPx()
+      val decorHeight = window?.window?.decorView?.height ?: 0
+      if (topInset > 0 && (decorHeight == 0 || topInset < decorHeight)) {
+        outInsets.contentTopInsets = topInset
+        outInsets.visibleTopInsets = topInset
+        outInsets.touchableInsets = Insets.TOUCHABLE_INSETS_CONTENT
+      }
+    }
+  }
+
+  private fun expectedDockedOverhangPx(): Int {
+    if (latestSettings.oneHandedMode == OneHandedMode.FLOATING) return 0
+    val isLandscape =
+      resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val overhangDp = computePopupTopOverhangDp(latestSettings, isLandscape)
+    return (overhangDp * resources.displayMetrics.density).roundToInt().coerceAtLeast(0)
+  }
+
+  private fun currentDockedOverhangPx(): Int {
+    if (latestSettings.oneHandedMode == OneHandedMode.FLOATING) return 0
+    val expected = expectedDockedOverhangPx()
+    val measured = dockedTrayTopPx
+    return if (measured > 0) measured else expected
+  }
+
+  private fun syncBlurHostTopMargin(topMarginPx: Int) {
+    val host = blurHostView ?: return
+    val lp = host.layoutParams as? FrameLayout.LayoutParams ?: return
+    if (lp.topMargin != topMarginPx) {
+      lp.topMargin = topMarginPx
+      host.layoutParams = lp
     }
   }
 
   override fun onCreateInputView(): View {
+    val initialOverhangPx = currentDockedOverhangPx()
     val win = window?.window
     if (win != null) {
       WindowCompat.setDecorFitsSystemWindows(win, false)
@@ -171,7 +215,9 @@ class GlideKeyImeService :
       win.setFormat(PixelFormat.TRANSLUCENT)
       win.setBackgroundDrawable(
         createImeBlurWindowDrawable(
-          latestSettings.keyboardTopCurveEnabled && latestSettings.oneHandedMode != OneHandedMode.FLOATING
+          topCurveEnabled =
+            latestSettings.keyboardTopCurveEnabled && latestSettings.oneHandedMode != OneHandedMode.FLOATING,
+          topInsetPx = initialOverhangPx,
         )
       )
       win.navigationBarColor = Color.TRANSPARENT
@@ -200,6 +246,7 @@ class GlideKeyImeService :
           lastAppliedBlurRadius = -1
           lastAppliedSemRadius = -1
           lastAppliedTopCurve = null
+          lastAppliedOverhangPx = -1
         }
       }
     )
@@ -207,14 +254,28 @@ class GlideKeyImeService :
     lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_START)
     lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
 
+    val blurTarget = View(this).apply {
+      setBackgroundColor(Color.TRANSPARENT)
+      layoutParams = FrameLayout.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT,
+        ViewGroup.LayoutParams.MATCH_PARENT,
+      ).apply {
+        topMargin = initialOverhangPx
+      }
+    }
+
     val composeView = ComposeView(this).apply {
+      layoutParams = FrameLayout.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT,
+        ViewGroup.LayoutParams.WRAP_CONTENT,
+      )
       setViewTreeLifecycleOwner(this@GlideKeyImeService)
       setViewTreeViewModelStoreOwner(this@GlideKeyImeService)
       setViewTreeSavedStateRegistryOwner(this@GlideKeyImeService)
       setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
 
       setContent {
-        val settings by repository.settingsFlow.collectAsState(initial = KeyboardSettings())
+        val settings by repository.settingsFlow.collectAsState(initial = latestSettings)
         val clipboardSnippets by clipboardRepository.snippetsFlow.collectAsState(initial = emptyList<ClipboardSnippet>())
         val quickPasteText by clipboardMonitor.latestQuickPaste.collectAsState()
 
@@ -254,14 +315,17 @@ class GlideKeyImeService :
         }
 
         SideEffect {
+          val isFloating = settings.oneHandedMode == OneHandedMode.FLOATING
+          val topOverhangPx =
+            if (isFloating) 0
+            else dockedTrayTopPx.coerceAtLeast(expectedDockedOverhangPx())
           applyImeWindowAppearance(
             isDarkTheme = effectiveDark,
             transparency = settings.keyboardTransparency,
-            frostedBlurRequested =
-              settings.frostedBlurEnabled && settings.oneHandedMode != OneHandedMode.FLOATING,
+            frostedBlurRequested = settings.frostedBlurEnabled && !isFloating,
             systemBlurAllowed = systemBlurEnabled,
-            topCurveEnabled =
-              settings.keyboardTopCurveEnabled && settings.oneHandedMode != OneHandedMode.FLOATING,
+            topCurveEnabled = settings.keyboardTopCurveEnabled && !isFloating,
+            topInsetPx = topOverhangPx,
           )
         }
 
@@ -349,13 +413,36 @@ class GlideKeyImeService :
                 window?.window?.decorView?.invalidate()
               }
             },
+            popupOverhangEnabled = true,
+            onDockedTrayTopChanged = { topPx ->
+              if (dockedTrayTopPx != topPx) {
+                dockedTrayTopPx = topPx
+                syncBlurHostTopMargin(topPx)
+                applyCurrentImeWindowAppearance()
+                window?.window?.decorView?.invalidate()
+              }
+            },
             bottomInsetsModifier = bottomAndSideInsets,
           )
         }
       }
     }
+    blurHostView = blurTarget
     inputComposeView = composeView
-    return composeView
+
+    val rootLayout = FrameLayout(this).apply {
+      layoutParams = ViewGroup.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT,
+        ViewGroup.LayoutParams.WRAP_CONTENT,
+      )
+      setViewTreeLifecycleOwner(this@GlideKeyImeService)
+      setViewTreeViewModelStoreOwner(this@GlideKeyImeService)
+      setViewTreeSavedStateRegistryOwner(this@GlideKeyImeService)
+      addView(blurTarget)
+      addView(composeView)
+    }
+    imeRootLayout = rootLayout
+    return rootLayout
   }
 
   override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
@@ -424,27 +511,38 @@ class GlideKeyImeService :
     lastAppliedBlurRadius = -1
     lastAppliedSemRadius = -1
     lastAppliedTopCurve = null
+    lastAppliedOverhangPx = -1
     clipboardMonitor.consumePresentedQuickPaste()
     controller.onInputSessionEnded()
   }
 
   override fun onDestroy() {
     clipboardMonitor.stop()
+    blurHostView = null
     inputComposeView = null
+    imeRootLayout = null
     serviceScope.cancel()
     lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
     store.clear()
     super.onDestroy()
   }
 
-  private fun createImeBlurWindowDrawable(topCurveEnabled: Boolean): GradientDrawable {
-    return GradientDrawable().apply {
+  private fun createImeBlurWindowDrawable(
+    topCurveEnabled: Boolean,
+    topInsetPx: Int = 0,
+  ): Drawable {
+    val base = GradientDrawable().apply {
       shape = GradientDrawable.RECTANGLE
       setColor(Color.argb(5, 128, 128, 128))
       if (topCurveEnabled) {
         val radiusPx = 24f * resources.displayMetrics.density
         cornerRadii = floatArrayOf(radiusPx, radiusPx, radiusPx, radiusPx, 0f, 0f, 0f, 0f)
       }
+    }
+    return if (topInsetPx > 0) {
+      InsetDrawable(base, 0, topInsetPx, 0, 0)
+    } else {
+      base
     }
   }
 
@@ -453,6 +551,7 @@ class GlideKeyImeService :
       lastAppliedBlurRadius = -1
       lastAppliedSemRadius = -1
       lastAppliedTopCurve = null
+      lastAppliedOverhangPx = -1
     }
     val win = window?.window
     val appWm = getSystemService(WindowManager::class.java)
@@ -465,12 +564,14 @@ class GlideKeyImeService :
         false
       }
     val isFloating = latestSettings.oneHandedMode == OneHandedMode.FLOATING
+    val topOverhangPx = if (isFloating) 0 else currentDockedOverhangPx()
     applyImeWindowAppearance(
       isDarkTheme = latestEffectiveDark,
       transparency = latestSettings.keyboardTransparency,
       frostedBlurRequested = latestSettings.frostedBlurEnabled && !isFloating,
       systemBlurAllowed = blurAllowed,
       topCurveEnabled = latestSettings.keyboardTopCurveEnabled && !isFloating,
+      topInsetPx = topOverhangPx,
     )
   }
 
@@ -480,6 +581,7 @@ class GlideKeyImeService :
     frostedBlurRequested: Boolean,
     systemBlurAllowed: Boolean,
     topCurveEnabled: Boolean,
+    topInsetPx: Int = 0,
   ) {
     val win = window?.window ?: return
     WindowCompat.setDecorFitsSystemWindows(win, false)
@@ -504,29 +606,32 @@ class GlideKeyImeService :
       val attached = win.decorView.isAttachedToWindow
       val radiusChanged = lastAppliedBlurRadius != targetRadius
       val curveChanged = lastAppliedTopCurve != topCurveEnabled
-      if (!attached || radiusChanged || curveChanged) {
+      val overhangChanged = lastAppliedOverhangPx != topInsetPx
+      if (!attached || radiusChanged || curveChanged || overhangChanged) {
         if (attached) {
           lastAppliedBlurRadius = targetRadius
           lastAppliedTopCurve = topCurveEnabled
+          lastAppliedOverhangPx = topInsetPx
         }
         win.setFormat(PixelFormat.TRANSLUCENT)
-        if (win.decorView.background == null || curveChanged || !attached) {
-          win.setBackgroundDrawable(createImeBlurWindowDrawable(topCurveEnabled))
+        if (win.decorView.background == null || curveChanged || overhangChanged || !attached) {
+          win.setBackgroundDrawable(createImeBlurWindowDrawable(topCurveEnabled, topInsetPx))
         }
         win.setBackgroundBlurRadius(targetRadius)
         win.decorView.invalidate()
       }
     }
 
-    val composeTarget = inputComposeView
-    if (composeTarget != null) {
+    syncBlurHostTopMargin(topInsetPx)
+    val blurTarget = blurHostView ?: inputComposeView
+    if (blurTarget != null) {
       val semRadius =
         if (wantBlur) (110f + transparency * 170f).roundToInt().coerceIn(110, 280) else 0
-      if (!composeTarget.isAttachedToWindow || lastAppliedSemRadius != semRadius) {
-        if (composeTarget.isAttachedToWindow) {
+      if (!blurTarget.isAttachedToWindow || lastAppliedSemRadius != semRadius) {
+        if (blurTarget.isAttachedToWindow) {
           lastAppliedSemRadius = semRadius
         }
-        applySamsungViewBlur(composeTarget, semRadius)
+        applySamsungViewBlur(blurTarget, semRadius)
       }
     }
   }

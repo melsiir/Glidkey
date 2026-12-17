@@ -466,6 +466,27 @@ private enum class KeyboardVisualSurface {
   CLIPBOARD,
 }
 
+internal fun computePopupTopOverhangDp(
+  settings: KeyboardSettings,
+  isLandscape: Boolean,
+): Float {
+  val heightScale = settings.keyboardHeightScale.coerceIn(0.75f, 1.35f)
+  val keyHeightDp = (if (isLandscape) 32f else 46f) * heightScale
+  val bubbleHeightDp = (keyHeightDp * 1.32f).coerceIn(58f, 72f)
+  val bubbleRiseDp = if (settings.keyPopupEnabled) (bubbleHeightDp - 10f) else 0f
+  val accentRiseDp = 48f + 6f
+  val shadowAndBouncePaddingDp = 12f
+  val maxPopupRiseDp = maxOf(bubbleRiseDp, accentRiseDp) + shadowAndBouncePaddingDp
+
+  val stripHeightDp = (if (isLandscape) 30f else 40f) * (1f + (heightScale - 1f) * 0.45f)
+  val existingAboveKeysDp =
+    (if (settings.showSuggestionStrip) stripHeightDp else 4f) +
+      3f +
+      (if (settings.keyboardTopCurveEnabled) 4f else 0f)
+
+  return (maxPopupRiseDp - existingAboveKeysDp).coerceAtLeast(0f)
+}
+
 @Composable
 fun AppleStyleKeyboard(
   controller: GlideKeyController,
@@ -490,6 +511,8 @@ fun AppleStyleKeyboard(
   onSetOneHandedWidthFraction: ((Float) -> Unit)? = null,
   onSetFloatingPosition: ((Float, Float) -> Unit)? = null,
   onFloatingBoundsChanged: ((android.graphics.Rect?) -> Unit)? = null,
+  popupOverhangEnabled: Boolean = false,
+  onDockedTrayTopChanged: ((Int) -> Unit)? = null,
   bottomInsetsModifier: Modifier = Modifier,
   modifier: Modifier = Modifier,
 ) {
@@ -695,15 +718,25 @@ fun AppleStyleKeyboard(
   val stripHorizontalInset = if (topCurveActive) 10.dp else 6.dp
   val topCurveHighlightColor = Color.White.copy(alpha = if (theme.isDark) 0.12f else 0.36f)
 
+  val dockedPopupOverhangDp =
+    if (popupOverhangEnabled && !isFloating) {
+      computePopupTopOverhangDp(settings = settings, isLandscape = isLandscape).dp
+    } else {
+      0.dp
+    }
+
   LaunchedEffect(isFloating) {
     if (!isFloating) {
       onFloatingBoundsChanged?.invoke(null)
+    } else {
+      onDockedTrayTopChanged?.invoke(0)
     }
   }
 
   DisposableEffect(Unit) {
     onDispose {
       onFloatingBoundsChanged?.invoke(null)
+      onDockedTrayTopChanged?.invoke(0)
     }
   }
 
@@ -712,6 +745,23 @@ fun AppleStyleKeyboard(
     LocalKeyboardFontFamily provides keyboardFontFamily,
   ) {
     Box(modifier = modifier.fillMaxWidth()) {
+      Box(
+        modifier = Modifier
+          .fillMaxWidth()
+          .then(
+            if (dockedPopupOverhangDp > 0.dp) Modifier.padding(top = dockedPopupOverhangDp)
+            else Modifier
+          )
+      ) {
+      Box(
+        modifier = Modifier
+          .fillMaxWidth()
+          .onGloballyPositioned { coords ->
+            if (popupOverhangEnabled && !isFloating) {
+              onDockedTrayTopChanged?.invoke(coords.boundsInRoot().top.roundToInt().coerceAtLeast(0))
+            }
+          }
+      ) {
       if (!isFloating) {
         Box(
           modifier = Modifier
@@ -781,6 +831,7 @@ fun AppleStyleKeyboard(
       }
 
       val maxFloatingTravelDp = 120.dp
+      val floatingPopupOverhangDp = if (popupOverhangEnabled) 66.dp else 0.dp
       val arenaModifier =
         if (isFloating) {
           Modifier
@@ -789,7 +840,7 @@ fun AppleStyleKeyboard(
             .padding(
               start = sideMargin,
               end = sideMargin,
-              top = maxFloatingTravelDp,
+              top = maxFloatingTravelDp + floatingPopupOverhangDp,
               bottom = bottomMargin,
             )
         } else {
@@ -1616,7 +1667,9 @@ fun AppleStyleKeyboard(
       }
     }
   }
-}
+  }
+  }
+  }
 }
 }
 

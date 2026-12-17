@@ -700,5 +700,49 @@ class ClipboardAndVoiceRobolectricTest {
     composeRule.onNodeWithTag("key_popup_bubble").assertDoesNotExist()
     assertEquals("T", target.state.value.text)
   }
+
+  @Test
+  fun dockedImeOverhangKeepsTopRowPopupInsideRootBounds() {
+    val target = SandboxInputTarget()
+    val controller =
+      GlideKeyController(
+        dictionary = WordDictionary(emptyList()),
+        inputTarget = target,
+      )
+    var reportedTrayTopPx = -1
+
+    composeRule.setContent {
+      AppleStyleKeyboard(
+        controller = controller,
+        settings = KeyboardSettings(
+          showSuggestionStrip = false,
+          keyboardTopCurveEnabled = true,
+          keyPopupEnabled = true,
+        ),
+        isSystemDark = false,
+        popupOverhangEnabled = true,
+        onDockedTrayTopChanged = { reportedTrayTopPx = it },
+      )
+    }
+
+    composeRule.waitForIdle()
+    assertTrue("Expected positive docked tray top overhang, got $reportedTrayTopPx", reportedTrayTopPx > 0)
+
+    val keyNode = composeRule.onNodeWithTag("key_t")
+    keyNode.performTouchInput { down(center) }
+    composeRule.waitForIdle()
+
+    val popupNode = composeRule.onNodeWithTag("key_popup_bubble")
+    popupNode.assertIsDisplayed()
+    val popupBounds = popupNode.getBoundsInRoot()
+    assertTrue(
+      "Expected popup top >= 0.dp inside IME window root, got ${popupBounds.top}",
+      popupBounds.top >= 0.dp,
+    )
+    assertTrue((popupBounds.bottom - popupBounds.top) >= 58.dp)
+
+    keyNode.performTouchInput { up() }
+    composeRule.waitForIdle()
+  }
 }
 
