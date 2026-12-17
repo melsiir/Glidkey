@@ -305,25 +305,40 @@ internal data class IosBottomRowGeometry(
   val rightClusterWidth: Float,
   val xLeftInRow3: Float,
   val nRightInRow3: Float,
+  val maxSpaceWidth: Float,
+  val isAtMaximumLimit: Boolean,
 )
 
 /**
- * Computes pixel-perfect iOS bottom control row geometry so Spacebar horizontal bounds
+ * Computes pixel-perfect iOS bottom control row geometry.
+ * When at maximum limit (extraItemsCount == 0), Spacebar horizontal bounds
  * exactly match the left edge of 'x' and the right edge of 'n' in Row 3 above.
+ * When more items are present (extraItemsCount > 0), Spacebar shrinks proportionally
+ * to give room so all items are displayed consistently.
  */
 internal fun computeIosBottomRowGeometry(
   totalWidthPx: Float,
   keyGapPx: Float,
   isLatin: Boolean = true,
+  extraItemsCount: Int = 0,
+  extraLeftItems: Int = extraItemsCount,
+  extraRightItems: Int = 0,
 ): IosBottomRowGeometry {
   val row3Gaps = if (isLatin) 8 else 11
   val totalRow3Weight = if (isLatin) 9.76f else 12.38f
   val unitKeyWidth = ((totalWidthPx - (keyGapPx * row3Gaps)).coerceAtLeast(0f)) / totalRow3Weight
   val shiftWeight = 1.38f
   val xLeft = (shiftWeight + 1.0f) * unitKeyWidth + (2f * keyGapPx)
-  val spaceWidth = 5.0f * unitKeyWidth + (4f * keyGapPx)
-  val nRight = xLeft + spaceWidth
-  val leftClusterWidth = (shiftWeight + 1.0f) * unitKeyWidth + keyGapPx
+  val maxSpaceWidth = 5.0f * unitKeyWidth + (4f * keyGapPx)
+  val nRight = xLeft + maxSpaceWidth
+
+  val extraSlot = unitKeyWidth + keyGapPx
+  val shrinkAmount = extraItemsCount * extraSlot
+  val spaceWidth = (maxSpaceWidth - shrinkAmount).coerceAtLeast(2.5f * unitKeyWidth + keyGapPx)
+
+  val baseLeftCluster = (shiftWeight + 1.0f) * unitKeyWidth + keyGapPx
+  val leftClusterWidth = (baseLeftCluster + (extraLeftItems * extraSlot)).coerceAtLeast(0f)
+
   val spaceLeft = leftClusterWidth + keyGapPx
   val spaceRight = spaceLeft + spaceWidth
   val rightClusterStart = spaceRight + keyGapPx
@@ -339,13 +354,16 @@ internal fun computeIosBottomRowGeometry(
     rightClusterWidth = rightClusterWidth,
     xLeftInRow3 = xLeft,
     nRightInRow3 = nRight,
+    maxSpaceWidth = maxSpaceWidth,
+    isAtMaximumLimit = extraItemsCount == 0,
   )
 }
 
 /**
  * Computes iOS-proportioned bottom row weights so Spacebar maximum width covers
- * the span from 'x' to 'n' inclusive (columns x, c, v, b, n, ~45%–51% of row width),
- * allocating the remaining width to flanking side function keys (123, return, emoji, globe).
+ * the span from 'x' to 'n' inclusive (columns x, c, v, b, n, ~45%–51% of row width)
+ * at maximum limit, and shrinks to ~38%–42% when more items are present to give them
+ * comfortable, consistent room.
  */
 internal fun computeBottomControlWeights(
   showPunctuation: Boolean,
@@ -354,33 +372,41 @@ internal fun computeBottomControlWeights(
 ): BottomControlWeights {
   val maxSpaceWeight = 5.00f
   if (showPunctuation) {
-    val leftSwitch = if (showEmoji) 1.25f else 1.38f
+    // When showPunctuation is true (Symbols mode):
+    // If showEmoji is true: 3 keys on left (ABC, comma, emoji), 2 keys on right (period, enter).
+    // Total non-space keys = 5. Spacebar shrinks from 5.00f to 4.00f to give consistent room.
+    val leftSwitch = if (showEmoji) 1.35f else 1.38f
     val comma = 1.00f
     val emoji = if (showEmoji) 1.00f else 0f
+    val spaceWeight = if (showEmoji) 4.00f else maxSpaceWeight
+    val enterWeight = if (showEmoji) 1.70f else 2.38f
     return BottomControlWeights(
       leftSwitch = leftSwitch,
       comma = comma,
       emoji = emoji,
       globe = 0f,
-      space = if (showEmoji) 4.90f else maxSpaceWeight,
+      space = spaceWeight,
       period = 1.00f,
-      enter = if (showEmoji) 1.70f else 2.38f,
+      enter = enterWeight,
     )
   }
 
   val globeVisible = showGlobe
   return when {
     showEmoji && globeVisible ->
+      // More items: Both Emoji and Globe are visible (3 keys on left: 123, globe, emoji).
+      // Spacebar shrinks from 5.00f to 4.00f so each key has a consistent, standard width.
       BottomControlWeights(
         leftSwitch = 1.38f,
         comma = 0f,
         emoji = 1.00f,
         globe = 1.00f,
-        space = 4.90f,
+        space = 4.00f,
         period = 0f,
         enter = 2.45f,
       )
     showEmoji ->
+      // Maximum limit: only 123 + emoji on left. Spacebar is at maximum (spanning x to n).
       BottomControlWeights(
         leftSwitch = 1.38f,
         comma = 0f,
@@ -391,6 +417,7 @@ internal fun computeBottomControlWeights(
         enter = 2.45f,
       )
     globeVisible ->
+      // Maximum limit: only 123 + globe on left. Spacebar is at maximum (spanning x to n).
       BottomControlWeights(
         leftSwitch = 1.38f,
         comma = 0f,
@@ -401,6 +428,7 @@ internal fun computeBottomControlWeights(
         enter = 2.45f,
       )
     else ->
+      // Maximum limit: only 123 on left. Spacebar is at maximum (spanning x to n).
       BottomControlWeights(
         leftSwitch = 2.45f,
         comma = 0f,
@@ -2789,13 +2817,36 @@ private fun BottomControlRow(
     val totalRow3Weight = if (isLatin) 9.76f else 12.38f
     val unitKeyWidth = (totalWidth - (keyGap * row3Gaps)).coerceAtLeast(0.dp) / totalRow3Weight
 
-    // Left cluster width matches Shift (1.38 * W) + keyGap + z (1.0 * W) = 2.38 * W + keyGap
-    val leftClusterWidth =
-      ((unitKeyWidth * (if (isLatin) 2.38f else 3.0f)) + keyGap).coerceAtLeast(0.dp)
+    val hasComma = showPunctuation
+    val hasEmoji = showEmoji
+    val hasGlobe = showGlobe && !showPunctuation
+    val hasPeriod = showPunctuation
 
-    // Spacebar width matches x to n inclusive (5 keys + 4 gaps) = 5.0 * W + 4 * keyGap
+    val leftItemCount = 1 + (if (hasComma) 1 else 0) + (if (hasEmoji) 1 else 0) + (if (hasGlobe) 1 else 0)
+    val rightItemCount = 1 + (if (hasPeriod) 1 else 0)
+
+    // Baseline capacity when space is at maximum limit (spanning x to n):
+    // Left cluster comfortably accommodates up to 2 items (123 + emoji/globe/comma).
+    // Right cluster accommodates up to 2 items (period + return).
+    val extraLeftItems = (leftItemCount - 2).coerceAtLeast(0)
+    val extraRightItems = (rightItemCount - 2).coerceAtLeast(0)
+    val totalExtraItems = extraLeftItems + extraRightItems
+
+    val extraItemSlotWidth = unitKeyWidth + keyGap
+    val spaceShrinkAmount = extraItemSlotWidth * totalExtraItems
+
+    // Spacebar: maximum width matches x to n inclusive (5 keys + 4 gaps).
+    // When there are more items, Spacebar shrinks to give room for each extra item
+    // to be displayed in a consistent, standard key size.
+    val maxSpaceWidth = ((unitKeyWidth * 5.00f) + (keyGap * 4)).coerceAtLeast(0.dp)
     val spaceWidth =
-      ((unitKeyWidth * 5.00f) + (keyGap * 4)).coerceAtLeast(0.dp)
+      (maxSpaceWidth - spaceShrinkAmount).coerceAtLeast((unitKeyWidth * 2.5f) + keyGap)
+
+    // Left cluster expands when there are extra left items
+    val baseLeftClusterWidth =
+      ((unitKeyWidth * (if (isLatin) 2.38f else 3.0f)) + keyGap).coerceAtLeast(0.dp)
+    val leftClusterWidth =
+      (baseLeftClusterWidth + (extraItemSlotWidth * extraLeftItems)).coerceAtLeast(0.dp)
 
     // Right cluster takes remaining width so the entire row sums exactly to totalWidth
     val rightClusterWidth =
@@ -2818,10 +2869,7 @@ private fun BottomControlRow(
           modifier = Modifier.fillMaxSize(),
           horizontalArrangement = Arrangement.spacedBy(keyGap),
         ) {
-          val switchWeight =
-            if (showPunctuation && showEmoji) 1.35f
-            else if (showEmoji || (showGlobe && !showPunctuation)) 1.38f
-            else 1.0f
+          val switchWeight = if (leftItemCount > 1) 1.38f else 1.0f
 
           TrackKeyBoundsEffect(CTRL_LEFT_SWITCH, bounds)
           AppleKeycap(

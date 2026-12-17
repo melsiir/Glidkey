@@ -825,10 +825,19 @@ class GestureDecoderAndControllerTest {
         "Spacebar fraction $spaceFrac must remain capped <= 0.51f (x-to-n inclusive span) for ($punct, $emoji, $globe)",
         spaceFrac <= 0.51f,
       )
-      assertTrue(
-        "Spacebar should comfortably cover x-to-n keys (>= 0.44f) for ($punct, $emoji, $globe)",
-        spaceFrac >= 0.44f,
-      )
+
+      val hasExtraItems = (emoji && globe) || (punct && emoji)
+      if (hasExtraItems) {
+        assertTrue(
+          "Spacebar fraction $spaceFrac should shrink (< 0.45f) when extra items are present to give them room",
+          spaceFrac < 0.45f && spaceFrac >= 0.35f,
+        )
+      } else {
+        assertTrue(
+          "Spacebar fraction $spaceFrac at maximum limit should comfortably cover x-to-n keys (>= 0.45f)",
+          spaceFrac >= 0.45f,
+        )
+      }
     }
 
     val noExtras = computeBottomControlWeights(showPunctuation = false, showEmoji = false, showGlobe = false)
@@ -854,38 +863,63 @@ class GestureDecoderAndControllerTest {
 
     for (width in screenWidths) {
       for (gap in keyGaps) {
-        val geom = computeIosBottomRowGeometry(totalWidthPx = width, keyGapPx = gap, isLatin = true)
+        // 1. At maximum limit (extraItemsCount = 0):
+        val geomMax = computeIosBottomRowGeometry(totalWidthPx = width, keyGapPx = gap, isLatin = true, extraItemsCount = 0)
+        assertTrue("geomMax must be flagged as at maximum limit", geomMax.isAtMaximumLimit)
+        assertEquals("geomMax spaceWidth must equal maxSpaceWidth", geomMax.maxSpaceWidth, geomMax.spaceWidth, 0.001f)
 
-        // 1. Space left edge must align with left edge of 'x' in Row 3
+        // Space left edge must align with left edge of 'x' in Row 3
         assertEquals(
           "Space left bound must align with 'x' key left edge for width=$width, gap=$gap",
-          geom.xLeftInRow3,
-          geom.spaceLeft,
+          geomMax.xLeftInRow3,
+          geomMax.spaceLeft,
           0.001f,
         )
 
-        // 2. Space right edge must align with right edge of 'n' in Row 3
+        // Space right edge must align with right edge of 'n' in Row 3
         assertEquals(
           "Space right bound must align with 'n' key right edge for width=$width, gap=$gap",
-          geom.nRightInRow3,
-          geom.spaceRight,
+          geomMax.nRightInRow3,
+          geomMax.spaceRight,
           0.001f,
         )
 
-        // 3. Space width must exactly span the distance from 'x' to 'n'
+        // Space width must exactly span the distance from 'x' to 'n'
         assertEquals(
           "Space width must match distance between 'x' left edge and 'n' right edge",
-          geom.nRightInRow3 - geom.xLeftInRow3,
-          geom.spaceWidth,
+          geomMax.nRightInRow3 - geomMax.xLeftInRow3,
+          geomMax.spaceWidth,
           0.001f,
         )
 
-        // 4. Entire row (left cluster + gap + space + gap + right cluster) must sum to totalWidth
-        val totalCalculated = geom.leftClusterWidth + gap + geom.spaceWidth + gap + geom.rightClusterWidth
+        // Entire row must sum to totalWidth
+        val totalMax = geomMax.leftClusterWidth + gap + geomMax.spaceWidth + gap + geomMax.rightClusterWidth
         assertEquals(
-          "Bottom row clusters and gaps must sum exactly to total screen width",
+          "Bottom row clusters and gaps at maximum limit must sum exactly to total screen width",
           width,
-          totalCalculated,
+          totalMax,
+          0.001f,
+        )
+
+        // 2. When more items are present (e.g. extraItemsCount = 1, such as both Emoji and Globe):
+        val geomShrunk = computeIosBottomRowGeometry(totalWidthPx = width, keyGapPx = gap, isLatin = true, extraItemsCount = 1)
+        assertFalse("geomShrunk must not be flagged at maximum limit", geomShrunk.isAtMaximumLimit)
+        assertTrue("Spacebar must shrink when extra items are present", geomShrunk.spaceWidth < geomMax.spaceWidth)
+        assertTrue("Left cluster must expand to accommodate extra item", geomShrunk.leftClusterWidth > geomMax.leftClusterWidth)
+
+        val slotWidth = geomMax.unitKeyWidth + gap
+        assertEquals(
+          "Spacebar must shrink by exactly one key slot width to give consistent room",
+          geomMax.spaceWidth - slotWidth,
+          geomShrunk.spaceWidth,
+          0.001f,
+        )
+
+        val totalShrunk = geomShrunk.leftClusterWidth + gap + geomShrunk.spaceWidth + gap + geomShrunk.rightClusterWidth
+        assertEquals(
+          "Bottom row clusters and gaps with shrunk spacebar must still sum exactly to screen width",
+          width,
+          totalShrunk,
           0.001f,
         )
       }
