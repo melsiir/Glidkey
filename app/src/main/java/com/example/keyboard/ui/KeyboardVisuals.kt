@@ -106,7 +106,18 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
+import androidx.compose.runtime.State
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.semantics.SemanticsPropertyKey
+import androidx.compose.ui.semantics.SemanticsPropertyReceiver
+
 val LocalKeyboardFontFamily = staticCompositionLocalOf<FontFamily> { InterFamily }
+val LocalKeycapContentAlpha = staticCompositionLocalOf<State<Float>> { mutableFloatStateOf(1f) }
+val LocalSpaceTrackpadActive = compositionLocalOf { false }
+
+val KeycapContentAlphaSemanticsKey = SemanticsPropertyKey<Float>("KeycapContentAlpha")
+var SemanticsPropertyReceiver.keycapContentAlpha by KeycapContentAlphaSemanticsKey
 
 data class TrailSample(
   val offset: Offset,
@@ -258,6 +269,42 @@ fun AppleShiftIcon(
             .height(2.dp)
             .clip(RoundedCornerShape(1.dp))
             .background(tint),
+        )
+      }
+    }
+  }
+}
+
+private fun Modifier.drawBehindCachedKeyShadow(
+  showKeyShadow: Boolean,
+  cornerRadiusDp: Float,
+  shadowColor: Color,
+): Modifier {
+  if (!showKeyShadow) return this
+  return this.drawWithCache {
+    val radiusPx = cornerRadiusDp.dp.toPx()
+    val shadowDropPx = 1.5.dp.toPx()
+    val keyHeightPx = (size.height - shadowDropPx).coerceAtLeast(1f)
+    val keyPath = Path().apply {
+      addRoundRect(
+        RoundRect(
+          left = 0f,
+          top = 0f,
+          right = size.width,
+          bottom = keyHeightPx,
+          cornerRadius = CornerRadius(radiusPx, radiusPx),
+        )
+      )
+    }
+    onDrawBehind {
+      // Clip out the keycap body so the shadow ONLY draws along the bottom 1.5dp lip
+      // and never darkens or muddies translucent keycaps.
+      clipPath(keyPath, clipOp = ClipOp.Difference) {
+        drawRoundRect(
+          color = shadowColor,
+          topLeft = Offset(0f, shadowDropPx),
+          size = Size(size.width, keyHeightPx),
+          cornerRadius = CornerRadius(radiusPx, radiusPx),
         )
       }
     }
@@ -731,37 +778,42 @@ fun KeyPopupBubble(
     .coerceIn(4f, (containerWidthPx - bubbleWidthPx - 4f).coerceAtLeast(4f))
   val targetY = keyRect.top - bubbleHeightPx + liftOffsetPx
 
-  Box(
-    modifier = Modifier
-      .offset { IntOffset(targetX.roundToInt(), targetY.roundToInt()) }
-      .size(width = bubbleWidthDp, height = bubbleHeightDp)
-      .graphicsLayer {
-        scaleX = animScale.value
-        scaleY = animScale.value
-        transformOrigin = TransformOrigin(0.5f, 1f)
-      }
-      .shadow(
-        elevation = 10.dp,
-        shape = RoundedCornerShape(12.dp),
-        clip = false,
-        ambientColor = Color.Black.copy(alpha = if (theme.isDark) 0.45f else 0.16f),
-        spotColor = Color.Black.copy(alpha = if (theme.isDark) 0.55f else 0.22f),
-      )
-      .clip(RoundedCornerShape(12.dp))
-      .background(Color(theme.popupBgColor)),
-    contentAlignment = Alignment.Center,
+  UnclippedKeyOverlayPopup(
+    anchorLocalOffset = IntOffset(targetX.roundToInt(), targetY.roundToInt()),
+    shadowPadDp = 16.dp,
   ) {
-    Text(
-      text = label,
-      color = Color(theme.popupTextColor),
-      fontFamily = LocalKeyboardFontFamily.current,
-      fontWeight = FontWeight.Normal,
-      fontSize = fontSizeSp.sp,
-      letterSpacing = (-0.5).sp,
-      style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)),
-      maxLines = 1,
-      softWrap = false,
-    )
+    Box(
+      modifier = Modifier
+        .size(width = bubbleWidthDp, height = bubbleHeightDp)
+        .graphicsLayer {
+          scaleX = animScale.value
+          scaleY = animScale.value
+          transformOrigin = TransformOrigin(0.5f, 1f)
+        }
+        .shadow(
+          elevation = 10.dp,
+          shape = RoundedCornerShape(12.dp),
+          clip = false,
+          ambientColor = Color.Black.copy(alpha = if (theme.isDark) 0.45f else 0.16f),
+          spotColor = Color.Black.copy(alpha = if (theme.isDark) 0.55f else 0.22f),
+        )
+        .clip(RoundedCornerShape(12.dp))
+        .background(Color(theme.popupBgColor))
+        .testTag("key_popup_bubble"),
+      contentAlignment = Alignment.Center,
+    ) {
+      Text(
+        text = label,
+        color = Color(theme.popupTextColor),
+        fontFamily = LocalKeyboardFontFamily.current,
+        fontWeight = FontWeight.Normal,
+        fontSize = fontSizeSp.sp,
+        letterSpacing = (-0.5).sp,
+        style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)),
+        maxLines = 1,
+        softWrap = false,
+      )
+    }
   }
 }
 
@@ -784,34 +836,39 @@ fun AccentSelectorBar(
     .coerceIn(6f, (containerWidthPx - barWidthPx - 6f).coerceAtLeast(6f))
   val y = keyRect.top - barHeightPx - with(density) { 6.dp.toPx() }
 
-  Row(
-    modifier = Modifier
-      .offset { IntOffset(x.roundToInt(), y.roundToInt()) }
-      .height(barHeightDp)
-      .shadow(10.dp, RoundedCornerShape(12.dp))
-      .clip(RoundedCornerShape(12.dp))
-      .background(Color(theme.popupBgColor))
-      .padding(horizontal = 4.dp, vertical = 4.dp),
-    verticalAlignment = Alignment.CenterVertically,
+  UnclippedKeyOverlayPopup(
+    anchorLocalOffset = IntOffset(x.roundToInt(), y.roundToInt()),
+    shadowPadDp = 16.dp,
   ) {
-    alternates.forEachIndexed { idx, ch ->
-      val active = idx == selectedIndex
-      Box(
-        modifier = Modifier
-          .width(cellWidthDp)
-          .fillMaxHeight()
-          .clip(RoundedCornerShape(8.dp))
-          .background(if (active) Color(theme.accentColor) else Color.Transparent),
-        contentAlignment = Alignment.Center,
-      ) {
-        Text(
-          text = ch,
-          color = if (active) Color.White else Color(theme.popupTextColor),
-          fontFamily = LocalKeyboardFontFamily.current,
-          fontWeight = FontWeight.Normal,
-          fontSize = (21f * charScale.coerceIn(0.8f, 1.2f)).sp,
-          style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)),
-        )
+    Row(
+      modifier = Modifier
+        .height(barHeightDp)
+        .shadow(10.dp, RoundedCornerShape(12.dp), clip = false)
+        .clip(RoundedCornerShape(12.dp))
+        .background(Color(theme.popupBgColor))
+        .padding(horizontal = 4.dp, vertical = 4.dp)
+        .testTag("accent_selector_bar"),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      alternates.forEachIndexed { idx, ch ->
+        val active = idx == selectedIndex
+        Box(
+          modifier = Modifier
+            .width(cellWidthDp)
+            .fillMaxHeight()
+            .clip(RoundedCornerShape(8.dp))
+            .background(if (active) Color(theme.accentColor) else Color.Transparent),
+          contentAlignment = Alignment.Center,
+        ) {
+          Text(
+            text = ch,
+            color = if (active) Color.White else Color(theme.popupTextColor),
+            fontFamily = LocalKeyboardFontFamily.current,
+            fontWeight = FontWeight.Normal,
+            fontSize = (21f * charScale.coerceIn(0.8f, 1.2f)).sp,
+            style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)),
+          )
+        }
       }
     }
   }
@@ -866,11 +923,16 @@ fun SuggestionStrip(
     listOf(s0, s1, s2)
   }
 
+  val contentAlphaState = LocalKeycapContentAlpha.current
+  val isTrackpadActive = LocalSpaceTrackpadActive.current
+
   Row(
     modifier = modifier
       .fillMaxWidth()
       .height(stripHeight)
       .background(Color.Transparent)
+      .graphicsLayer { alpha = contentAlphaState.value }
+      .semantics { keycapContentAlpha = contentAlphaState.value }
       .padding(horizontal = horizontalInset, vertical = 3.dp),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -882,6 +944,7 @@ fun SuggestionStrip(
         .width(30.dp)
         .fillMaxHeight()
         .clickable(
+          enabled = !isTrackpadActive,
           interactionSource = remember { MutableInteractionSource() },
           indication = null,
           onClick = onToggleTools,
@@ -1313,6 +1376,8 @@ fun AppleKeycap(
   val shadowAlpha =
     ((if (theme.isDark) 0.72f else 0.56f) * (1f - transparency * 0.65f)).coerceIn(0.14f, 0.85f)
 
+  val contentAlphaState = LocalKeycapContentAlpha.current
+
   Box(
     modifier = modifier
       .graphicsLayer {
@@ -1340,57 +1405,28 @@ fun AppleKeycap(
         ),
       contentAlignment = Alignment.Center,
     ) {
-      if (content != null) {
-        content()
-      } else {
-        Text(
-          text = label,
-          color = textColor,
-          fontFamily = LocalKeyboardFontFamily.current,
-          fontWeight = if (isSpecial) FontWeight.Medium else FontWeight.Normal,
-          fontSize = fontSizeSp.sp,
-          letterSpacing = if (isSpecial) 0.sp else (-0.25).sp,
-          maxLines = 1,
-          softWrap = false,
-          overflow = TextOverflow.Visible,
-          style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)),
-        )
-      }
-    }
-  }
-}
-
-private fun Modifier.drawBehindCachedKeyShadow(
-  showKeyShadow: Boolean,
-  cornerRadiusDp: Float,
-  shadowColor: Color,
-): Modifier {
-  if (!showKeyShadow) return this
-  return this.drawWithCache {
-    val radiusPx = cornerRadiusDp.dp.toPx()
-    val shadowDropPx = 1.5.dp.toPx()
-    val keyHeightPx = (size.height - shadowDropPx).coerceAtLeast(1f)
-    val keyPath = Path().apply {
-      addRoundRect(
-        RoundRect(
-          left = 0f,
-          top = 0f,
-          right = size.width,
-          bottom = keyHeightPx,
-          cornerRadius = CornerRadius(radiusPx, radiusPx),
-        )
-      )
-    }
-    onDrawBehind {
-      // Clip out the keycap body so the shadow ONLY draws along the bottom 1.5dp lip
-      // and never darkens or muddies translucent keycaps.
-      clipPath(keyPath, clipOp = ClipOp.Difference) {
-        drawRoundRect(
-          color = shadowColor,
-          topLeft = Offset(0f, shadowDropPx),
-          size = Size(size.width, keyHeightPx),
-          cornerRadius = CornerRadius(radiusPx, radiusPx),
-        )
+      Box(
+        modifier = Modifier
+          .graphicsLayer { alpha = contentAlphaState.value }
+          .semantics { keycapContentAlpha = contentAlphaState.value },
+        contentAlignment = Alignment.Center,
+      ) {
+        if (content != null) {
+          content()
+        } else {
+          Text(
+            text = label,
+            color = textColor,
+            fontFamily = LocalKeyboardFontFamily.current,
+            fontWeight = if (isSpecial) FontWeight.Medium else FontWeight.Normal,
+            fontSize = fontSizeSp.sp,
+            letterSpacing = if (isSpecial) 0.sp else (-0.25).sp,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Visible,
+            style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)),
+          )
+        }
       }
     }
   }

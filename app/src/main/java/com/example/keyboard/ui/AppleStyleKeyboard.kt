@@ -12,11 +12,13 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -24,7 +26,7 @@ import androidx.compose.foundation.border
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -460,7 +462,6 @@ private const val CTRL_ENTER = "__ctrl_enter__"
 private enum class KeyboardVisualSurface {
   MAIN_TYPING,
   EMOJI_GRID,
-  EMOJI_SEARCH,
   NUMBER_PAD,
   CLIPBOARD,
 }
@@ -647,7 +648,7 @@ fun AppleStyleKeyboard(
   val visualSurface =
     when (uiState.layer) {
       KeyboardLayer.EMOJI ->
-        if (isEmojiSearching) KeyboardVisualSurface.EMOJI_SEARCH
+        if (isEmojiSearching) KeyboardVisualSurface.MAIN_TYPING
         else KeyboardVisualSurface.EMOJI_GRID
       KeyboardLayer.NUMBER_PAD -> KeyboardVisualSurface.NUMBER_PAD
       KeyboardLayer.CLIPBOARD -> KeyboardVisualSurface.CLIPBOARD
@@ -710,15 +711,56 @@ fun AppleStyleKeyboard(
     LocalLayoutDirection provides LayoutDirection.Ltr,
     LocalKeyboardFontFamily provides keyboardFontFamily,
   ) {
-    Box(
-      modifier = modifier
-        .fillMaxWidth()
-        .then(
-          if (topCurveActive) {
-            Modifier
-              .clip(trayOuterShape)
-              .drawWithContent {
-                drawContent()
+    Box(modifier = modifier.fillMaxWidth()) {
+      if (!isFloating) {
+        Box(
+          modifier = Modifier
+            .matchParentSize()
+            .then(if (topCurveActive) Modifier.clip(trayOuterShape) else Modifier)
+        ) {
+          if (wallpaperBitmap != null) {
+            // Blurred wallpaper background layer aligned to bottom of screen
+            Box(
+              modifier = Modifier
+                .matchParentSize()
+                .clipToBounds()
+                .blur(settings.wallpaperBlurRadiusDp.dp)
+            ) {
+              Image(
+                bitmap = wallpaperBitmap,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                alignment = Alignment.BottomCenter,
+                modifier = Modifier.fillMaxSize(),
+              )
+            }
+            if (settings.wallpaperDimAmount > 0.01f) {
+              Box(
+                modifier = Modifier
+                  .matchParentSize()
+                  .background(Color.Black.copy(alpha = settings.wallpaperDimAmount))
+              )
+            }
+          }
+          Box(
+            modifier = Modifier
+              .matchParentSize()
+              .background(
+                Brush.verticalGradient(
+                  colors = listOf(
+                    Color(theme.backgroundColor).copy(alpha = effectiveAlpha),
+                    Color(theme.backgroundSecondaryColor).copy(alpha = effectiveAlpha),
+                  )
+                )
+              )
+          )
+        }
+        if (topCurveActive) {
+          Box(
+            modifier = Modifier
+              .matchParentSize()
+              .zIndex(2f)
+              .drawBehind {
                 val r = topCurveRadiusDp.toPx().coerceAtMost(size.width * 0.45f)
                 val strokeW = 0.75.dp.toPx()
                 val inset = strokeW * 0.5f
@@ -734,32 +776,6 @@ fun AppleStyleKeyboard(
                   style = Stroke(width = strokeW, cap = StrokeCap.Round),
                 )
               }
-          } else {
-            Modifier
-          }
-        )
-    ) {
-      if (!isFloating && wallpaperBitmap != null) {
-        // Blurred wallpaper background layer aligned to bottom of screen
-        Box(
-          modifier = Modifier
-            .matchParentSize()
-            .clipToBounds()
-            .blur(settings.wallpaperBlurRadiusDp.dp)
-        ) {
-          Image(
-            bitmap = wallpaperBitmap,
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            alignment = Alignment.BottomCenter,
-            modifier = Modifier.fillMaxSize(),
-          )
-        }
-        if (settings.wallpaperDimAmount > 0.01f) {
-          Box(
-            modifier = Modifier
-              .matchParentSize()
-              .background(Color.Black.copy(alpha = settings.wallpaperDimAmount))
           )
         }
       }
@@ -779,14 +795,6 @@ fun AppleStyleKeyboard(
         } else {
           Modifier
             .fillMaxWidth()
-            .background(
-              Brush.verticalGradient(
-                colors = listOf(
-                  Color(theme.backgroundColor).copy(alpha = effectiveAlpha),
-                  Color(theme.backgroundSecondaryColor).copy(alpha = effectiveAlpha),
-                )
-              )
-            )
             .then(bottomInsetsModifier)
             .padding(
               start = sideMargin,
@@ -904,14 +912,14 @@ fun AppleStyleKeyboard(
                 ambientColor = Color.Black.copy(alpha = if (theme.isDark) 0.45f else 0.16f),
                 spotColor = Color.Black.copy(alpha = if (theme.isDark) 0.50f else 0.20f),
               )
-              .clip(floatingShape)
               .background(
-                Brush.verticalGradient(
+                brush = Brush.verticalGradient(
                   colors = listOf(
                     Color(theme.backgroundColor).copy(alpha = floatingBgAlpha),
                     Color(theme.backgroundSecondaryColor).copy(alpha = floatingBgAlpha),
                   )
-                )
+                ),
+                shape = floatingShape,
               )
               .border(
                 width = 0.5.dp,
@@ -949,7 +957,10 @@ fun AppleStyleKeyboard(
               Box(
                 modifier = Modifier
                   .matchParentSize()
-                  .background(Color.Black.copy(alpha = settings.wallpaperDimAmount))
+                  .background(
+                    color = Color.Black.copy(alpha = settings.wallpaperDimAmount),
+                    shape = floatingShape,
+                  )
               )
             }
           }
@@ -978,14 +989,13 @@ fun AppleStyleKeyboard(
           AnimatedContent(
           targetState = visualSurface,
           transitionSpec = {
-            val isEmojiSearchToggle =
-              (targetState == KeyboardVisualSurface.EMOJI_SEARCH &&
-                initialState == KeyboardVisualSurface.EMOJI_GRID) ||
-                (targetState == KeyboardVisualSurface.EMOJI_GRID &&
-                  initialState == KeyboardVisualSurface.EMOJI_SEARCH)
-            if (isEmojiSearchToggle) {
+            val isOpeningEmojiSearch =
+              targetState == KeyboardVisualSurface.MAIN_TYPING &&
+                initialState == KeyboardVisualSurface.EMOJI_GRID &&
+                isEmojiSearching
+            if (isOpeningEmojiSearch) {
               // Swap immediately without dual-tree overlap or SizeTransform relayout jitter
-              // between the heavy Emoji LazyVerticalGrid and the QWERTY + Search strip.
+              // between the heavy Emoji grid and the QWERTY + Search strip.
               (EnterTransition.None togetherWith ExitTransition.None) using null
             } else {
               val transition =
@@ -1000,10 +1010,6 @@ fun AppleStyleKeyboard(
                     (fadeIn(tween(170, easing = FastOutSlowInEasing)) +
                       slideInVertically(tween(185, easing = FastOutSlowInEasing)) { -it / 24 }) togetherWith
                       fadeOut(tween(110, easing = FastOutSlowInEasing))
-                  targetState == KeyboardVisualSurface.EMOJI_SEARCH ||
-                    initialState == KeyboardVisualSurface.EMOJI_SEARCH ->
-                    (fadeIn(tween(140, easing = FastOutSlowInEasing)) togetherWith
-                      fadeOut(tween(90, easing = FastOutSlowInEasing)))
                   else ->
                     fadeIn(tween(140, easing = FastOutSlowInEasing)) togetherWith
                       fadeOut(tween(100, easing = FastOutSlowInEasing))
@@ -1163,110 +1169,149 @@ fun AppleStyleKeyboard(
               )
             }
 
-            KeyboardVisualSurface.MAIN_TYPING,
-            KeyboardVisualSurface.EMOJI_SEARCH -> {
-              val isEmojiSearch = surface == KeyboardVisualSurface.EMOJI_SEARCH
+            KeyboardVisualSurface.MAIN_TYPING -> {
+              val isEmojiSearch = uiState.layer == KeyboardLayer.EMOJI && isEmojiSearching
               val activeLayer = if (isEmojiSearch) emojiSearchLayer else uiState.layer
               val activeShift = if (isEmojiSearch) emojiSearchShift else uiState.shiftState
 
+              var isSpaceCursorMode by remember { mutableStateOf(false) }
+              LaunchedEffect(isEmojiSearch, visualSurface, cancelToken) {
+                if (isEmojiSearch || visualSurface != KeyboardVisualSurface.MAIN_TYPING) {
+                  isSpaceCursorMode = false
+                }
+              }
+              val keycapContentAlphaState =
+                animateFloatAsState(
+                  targetValue = if (isSpaceCursorMode) 0f else 1f,
+                  animationSpec =
+                    tween(
+                      durationMillis = if (isSpaceCursorMode) 150 else 190,
+                      easing = FastOutSlowInEasing,
+                    ),
+                  label = "ios_space_trackpad_fade",
+                )
+
+              CompositionLocalProvider(
+                LocalKeycapContentAlpha provides keycapContentAlphaState,
+                LocalSpaceTrackpadActive provides isSpaceCursorMode,
+              ) {
               Column(modifier = Modifier.fillMaxWidth()) {
-                if (isEmojiSearch) {
-                  EmojiSearchHeaderStrip(
-                    theme = theme,
-                    transparency = transparency,
-                    searchQuery = emojiSearchQuery,
-                    recentEmojis = settings.recentEmojis,
-                    compactHeight = isLandscape,
-                    onQueryChange = { emojiSearchQuery = it },
-                    onEmojiClick = { emoji ->
-                      performTapFeedback(KeyClickKind.STANDARD)
-                      controller.onEmojiSelected(emoji)
-                      onRecordRecentEmoji?.invoke(emoji)
-                    },
-                    onCancelSearch = {
-                      isEmojiSearching = false
-                      emojiSearchQuery = ""
-                      emojiSearchLayer = KeyboardLayer.QWERTY
-                      emojiSearchShift = ShiftState.OFF
-                    },
-                    onKeyFeedback = {
-                      performTapFeedback(KeyClickKind.MODIFIER)
-                    },
-                  )
-                } else if (settings.showSuggestionStrip) {
-                  val effectiveQuickPaste =
-                    if (settings.clipboardEnabled && settings.showQuickPasteSuggestion) quickPasteText
-                    else null
-                  val pinnedQuickSnippet =
-                    if (settings.clipboardEnabled && settings.showQuickPasteSuggestion && !uiState.hasActiveWordPrefix) {
-                      clipboardSnippets.firstOrNull { it.isPinned && !it.isSensitive }?.text
+                AnimatedContent(
+                  targetState = isEmojiSearch,
+                  transitionSpec = {
+                    if (targetState) {
+                      (EnterTransition.None togetherWith ExitTransition.None) using null
                     } else {
-                      null
+                      val enter =
+                        fadeIn(tween(durationMillis = 200, delayMillis = 40, easing = FastOutSlowInEasing)) +
+                          slideInVertically(tween(durationMillis = 220, easing = FastOutSlowInEasing)) { -it / 4 }
+                      val exit =
+                        fadeOut(tween(durationMillis = 150, easing = FastOutSlowInEasing)) +
+                          slideOutVertically(tween(durationMillis = 170, easing = FastOutSlowInEasing)) { -it / 4 }
+                      (enter togetherWith exit) using
+                        SizeTransform(
+                          clip = false,
+                          sizeAnimationSpec = { _, _ ->
+                            tween(durationMillis = 220, easing = FastOutSlowInEasing)
+                          },
+                        )
                     }
-                  SuggestionStrip(
-                    suggestions = uiState.suggestions,
-                    liveSwipeWord = uiState.liveSwipeCandidate,
-                    theme = theme,
-                    stripHeight = stripHeight,
-                    transparency = transparency,
-                    isToolsExpanded = isStripToolsExpanded,
-                    isClipboardActive = false,
-                    isOneHandedActive = isOneHanded,
-                    showVoiceKey = settings.showVoiceTypingKey,
-                    horizontalInset = stripHorizontalInset,
-                    quickPasteText = effectiveQuickPaste,
-                    pinnedQuickSnippet = pinnedQuickSnippet,
-                    contextualEmojis =
-                      if (settings.showContextualEmojiSuggestions) uiState.contextualEmojis
-                      else emptyList(),
-                    onToggleTools = {
-                      performTapFeedback(KeyClickKind.MODIFIER, playSound = false)
-                      isStripToolsExpanded = !isStripToolsExpanded
-                    },
-                    onOpenClipboard = {
-                      performTapFeedback(KeyClickKind.MODIFIER, playSound = false)
-                      onSyncSystemClipboard?.invoke()
-                      controller.setLayer(KeyboardLayer.CLIPBOARD)
-                    },
-                    onToggleOneHanded = toggleOneHandedFromToolbar,
-                    onOpenVoice =
-                      if (onTriggerVoiceTyping != null) {
-                        {
-                          performTapFeedback(KeyClickKind.MODIFIER, playSound = false)
-                          isStripToolsExpanded = false
-                          onTriggerVoiceTyping()
-                        }
+                  },
+                  label = "ios_emoji_search_header_transition",
+                  modifier = Modifier.fillMaxWidth(),
+                ) { searchHeaderActive ->
+                  if (searchHeaderActive) {
+                    EmojiSearchHeaderStrip(
+                      theme = theme,
+                      transparency = transparency,
+                      searchQuery = emojiSearchQuery,
+                      recentEmojis = settings.recentEmojis,
+                      compactHeight = isLandscape,
+                      onQueryChange = { emojiSearchQuery = it },
+                      onEmojiClick = { emoji ->
+                        performTapFeedback(KeyClickKind.STANDARD)
+                        controller.onEmojiSelected(emoji)
+                        onRecordRecentEmoji?.invoke(emoji)
+                      },
+                      onKeyFeedback = {
+                        performTapFeedback(KeyClickKind.MODIFIER)
+                      },
+                    )
+                  } else if (settings.showSuggestionStrip) {
+                    val effectiveQuickPaste =
+                      if (settings.clipboardEnabled && settings.showQuickPasteSuggestion) quickPasteText
+                      else null
+                    val pinnedQuickSnippet =
+                      if (settings.clipboardEnabled && settings.showQuickPasteSuggestion && !uiState.hasActiveWordPrefix) {
+                        clipboardSnippets.firstOrNull { it.isPinned && !it.isSensitive }?.text
                       } else {
                         null
-                      },
-                    onOpenSettings = {
-                      performTapFeedback(KeyClickKind.MODIFIER, playSound = false)
-                      onOpenAppSettings?.invoke()
-                    },
-                    onQuickPasteClick = { clipText ->
-                      performTapFeedback(KeyClickKind.STANDARD)
-                      if (onPasteClipboardSnippet != null) {
-                        onPasteClipboardSnippet(clipText)
-                      } else {
-                        controller.onClipboardSnippetSelected(clipText, currentSettings)
                       }
-                    },
-                    onDismissQuickPaste = {
-                      performTapFeedback(KeyClickKind.MODIFIER)
-                      onDismissQuickPaste?.invoke()
-                    },
-                    onContextualEmojiClick = { emoji ->
-                      performTapFeedback(KeyClickKind.STANDARD)
-                      controller.onContextualEmojiSelected(emoji, currentSettings)
-                      onRecordRecentEmoji?.invoke(emoji)
-                    },
-                    onSuggestionClick = { word ->
-                      performTapFeedback(KeyClickKind.STANDARD)
-                      controller.onSuggestionTapped(word, currentSettings)
-                    },
-                  )
-                } else {
-                  Spacer(modifier = Modifier.height(4.dp))
+                    SuggestionStrip(
+                      suggestions = uiState.suggestions,
+                      liveSwipeWord = uiState.liveSwipeCandidate,
+                      theme = theme,
+                      stripHeight = stripHeight,
+                      transparency = transparency,
+                      isToolsExpanded = isStripToolsExpanded,
+                      isClipboardActive = false,
+                      isOneHandedActive = isOneHanded,
+                      showVoiceKey = settings.showVoiceTypingKey,
+                      horizontalInset = stripHorizontalInset,
+                      quickPasteText = effectiveQuickPaste,
+                      pinnedQuickSnippet = pinnedQuickSnippet,
+                      contextualEmojis =
+                        if (settings.showContextualEmojiSuggestions) uiState.contextualEmojis
+                        else emptyList(),
+                      onToggleTools = {
+                        performTapFeedback(KeyClickKind.MODIFIER, playSound = false)
+                        isStripToolsExpanded = !isStripToolsExpanded
+                      },
+                      onOpenClipboard = {
+                        performTapFeedback(KeyClickKind.MODIFIER, playSound = false)
+                        onSyncSystemClipboard?.invoke()
+                        controller.setLayer(KeyboardLayer.CLIPBOARD)
+                      },
+                      onToggleOneHanded = toggleOneHandedFromToolbar,
+                      onOpenVoice =
+                        if (onTriggerVoiceTyping != null) {
+                          {
+                            performTapFeedback(KeyClickKind.MODIFIER, playSound = false)
+                            isStripToolsExpanded = false
+                            onTriggerVoiceTyping()
+                          }
+                        } else {
+                          null
+                        },
+                      onOpenSettings = {
+                        performTapFeedback(KeyClickKind.MODIFIER, playSound = false)
+                        onOpenAppSettings?.invoke()
+                      },
+                      onQuickPasteClick = { clipText ->
+                        performTapFeedback(KeyClickKind.STANDARD)
+                        if (onPasteClipboardSnippet != null) {
+                          onPasteClipboardSnippet(clipText)
+                        } else {
+                          controller.onClipboardSnippetSelected(clipText, currentSettings)
+                        }
+                      },
+                      onDismissQuickPaste = {
+                        performTapFeedback(KeyClickKind.MODIFIER)
+                        onDismissQuickPaste?.invoke()
+                      },
+                      onContextualEmojiClick = { emoji ->
+                        performTapFeedback(KeyClickKind.STANDARD)
+                        controller.onContextualEmojiSelected(emoji, currentSettings)
+                        onRecordRecentEmoji?.invoke(emoji)
+                      },
+                      onSuggestionClick = { word ->
+                        performTapFeedback(KeyClickKind.STANDARD)
+                        controller.onSuggestionTapped(word, currentSettings)
+                      },
+                    )
+                  } else {
+                    Spacer(modifier = Modifier.height(4.dp))
+                  }
                 }
 
                 // Shared main keyboard grid + bottom row preserving identical keycap dimensions
@@ -1438,13 +1483,14 @@ fun AppleStyleKeyboard(
                   BottomControlRow(
                     language = activeLanguage,
                     enabledLanguageCount = settings.enabledLanguageCodes.size,
-                    actionType = if (isEmojiSearch) ImeActionType.SEARCH else uiState.imeActionType,
+                    actionType = if (isEmojiSearch) ImeActionType.DONE else uiState.imeActionType,
                     leftLabel = leftSwitchLabel,
                     showEmoji = !isEmojiSearch,
                     showGlobe = showGlobeButton,
                     showPunctuation = isSymbols,
                     spaceSwipeAction = settings.spaceSwipeAction,
                     spaceCursorHoldDelayMs = settings.spaceCursorHoldDelayMs,
+                    allowSpaceCursorMode = !isEmojiSearch,
                     minimalSpaceBar = settings.minimalSpaceBar,
                     globeKeyAction = settings.globeKeyAction,
                     keyHeight = keyHeight,
@@ -1499,6 +1545,9 @@ fun AppleStyleKeyboard(
                         performTapFeedback(KeyClickKind.MODIFIER, playSound = false)
                       }
                     },
+                    onSpaceCursorActiveChanged = { active ->
+                      isSpaceCursorMode = active && !isEmojiSearch
+                    },
                     onSpaceTrackpadStep = { delta ->
                       if (!isEmojiSearch) {
                         performTapFeedback(KeyClickKind.MODIFIER, playSound = false)
@@ -1520,6 +1569,7 @@ fun AppleStyleKeyboard(
                         emojiSearchQuery = ""
                         emojiSearchLayer = KeyboardLayer.QWERTY
                         emojiSearchShift = ShiftState.OFF
+                        controller.setLayer(KeyboardLayer.QWERTY)
                       } else {
                         controller.onEnterTap(settings)
                       }
@@ -1527,6 +1577,7 @@ fun AppleStyleKeyboard(
                     theme = theme,
                   )
                 }
+              }
               }
             }
           }
@@ -2119,31 +2170,27 @@ private fun QwertyGridOnly(
     val activePopup = popupKeyId
     val popupRect = activePopup?.let { bounds.rects[it] }
     if (settings.keyPopupEnabled && activePopup != null && popupRect != null && accentOptions == null) {
-      Box(modifier = Modifier.zIndex(10f)) {
-        KeyPopupBubble(
-          label = displayLabel(activePopup),
-          keyRect = popupRect,
-          theme = theme,
-          animation = settings.keyPopupAnimation,
-          containerWidthPx = gridWidthPx,
-          fontSizeSp = (if (language == KeyboardLanguage.ARABIC) 32f else 30f) * charScale.coerceIn(0.8f, 1.18f),
-        )
-      }
+      KeyPopupBubble(
+        label = displayLabel(activePopup),
+        keyRect = popupRect,
+        theme = theme,
+        animation = settings.keyPopupAnimation,
+        containerWidthPx = gridWidthPx,
+        fontSizeSp = (if (language == KeyboardLanguage.ARABIC) 32f else 30f) * charScale.coerceIn(0.8f, 1.18f),
+      )
     }
 
     val alts = accentOptions
     val altRect = accentBaseRect
     if (alts != null && altRect != null) {
-      Box(modifier = Modifier.zIndex(12f)) {
-        AccentSelectorBar(
-          alternates = alts,
-          selectedIndex = accentSelectedIndex,
-          keyRect = altRect,
-          theme = theme,
-          containerWidthPx = gridWidthPx,
-          charScale = charScale,
-        )
-      }
+      AccentSelectorBar(
+        alternates = alts,
+        selectedIndex = accentSelectedIndex,
+        keyRect = altRect,
+        theme = theme,
+        containerWidthPx = gridWidthPx,
+        charScale = charScale,
+      )
     }
   }
 }
@@ -2487,31 +2534,27 @@ private fun SymbolsGridOnly(
     val activePopup = popupKeyId
     val popupRect = activePopup?.let { bounds.rects[it] }
     if (settings.keyPopupEnabled && activePopup != null && popupRect != null && symAlternates == null) {
-      Box(modifier = Modifier.zIndex(10f)) {
-        KeyPopupBubble(
-          label = activePopup,
-          keyRect = popupRect,
-          theme = theme,
-          animation = settings.keyPopupAnimation,
-          containerWidthPx = gridWidthPx,
-          fontSizeSp = (if (activePopup.length > 1) 18f else 28f) * charScale.coerceIn(0.8f, 1.18f),
-        )
-      }
+      KeyPopupBubble(
+        label = activePopup,
+        keyRect = popupRect,
+        theme = theme,
+        animation = settings.keyPopupAnimation,
+        containerWidthPx = gridWidthPx,
+        fontSizeSp = (if (activePopup.length > 1) 18f else 28f) * charScale.coerceIn(0.8f, 1.18f),
+      )
     }
 
     val alts = symAlternates
     val altRect = symAltRect
     if (alts != null && altRect != null) {
-      Box(modifier = Modifier.zIndex(12f)) {
-        AccentSelectorBar(
-          alternates = alts,
-          selectedIndex = symAltIndex,
-          keyRect = altRect,
-          theme = theme,
-          containerWidthPx = gridWidthPx,
-          charScale = charScale,
-        )
-      }
+      AccentSelectorBar(
+        alternates = alts,
+        selectedIndex = symAltIndex,
+        keyRect = altRect,
+        theme = theme,
+        containerWidthPx = gridWidthPx,
+        charScale = charScale,
+      )
     }
   }
 }
@@ -2567,6 +2610,7 @@ private fun BottomControlRow(
   showPunctuation: Boolean,
   spaceSwipeAction: SpaceSwipeAction,
   spaceCursorHoldDelayMs: Int,
+  allowSpaceCursorMode: Boolean = true,
   minimalSpaceBar: Boolean,
   globeKeyAction: GlobeKeyAction,
   keyHeight: Dp,
@@ -2581,6 +2625,7 @@ private fun BottomControlRow(
   onGlobeLongPress: (() -> Unit)?,
   onSpaceTap: () -> Unit,
   onSpaceCursorArmed: () -> Unit,
+  onSpaceCursorActiveChanged: (Boolean) -> Unit = {},
   onSpaceTrackpadStep: (Int) -> Unit,
   onSpaceSwipeLanguage: (Int) -> Unit,
   onSpaceSwipeKeyboard: () -> Unit,
@@ -2589,7 +2634,7 @@ private fun BottomControlRow(
 ) {
   val density = LocalDensity.current
   val scope = rememberCoroutineScope()
-  val stepPx = with(density) { 14.dp.toPx() }
+  val stepPx = with(density) { 8.dp.toPx() }
   val switchSwipeThresholdPx = with(density) { 26.dp.toPx() }
   val maxCtrlDistPx = with(density) { 24.dp.toPx() }
   val isActionHighlighted = actionType != ImeActionType.RETURN
@@ -2606,12 +2651,14 @@ private fun BottomControlRow(
   val currentGlobeLong by rememberUpdatedState(onGlobeLongPress)
   val currentSpaceTap by rememberUpdatedState(onSpaceTap)
   val currentSpaceCursorArmed by rememberUpdatedState(onSpaceCursorArmed)
+  val currentSpaceCursorActiveChanged by rememberUpdatedState(onSpaceCursorActiveChanged)
   val currentTrackpadStep by rememberUpdatedState(onSpaceTrackpadStep)
   val currentSwipeLang by rememberUpdatedState(onSpaceSwipeLanguage)
   val currentSwipeKeyboard by rememberUpdatedState(onSpaceSwipeKeyboard)
   val currentEnterTap by rememberUpdatedState(onEnterTap)
   val currentSpaceSwipeAction by rememberUpdatedState(spaceSwipeAction)
   val currentSpaceCursorHoldDelayMs by rememberUpdatedState(spaceCursorHoldDelayMs)
+  val currentAllowSpaceCursorMode by rememberUpdatedState(allowSpaceCursorMode)
 
   fun Modifier.trackCtrl(id: String): Modifier =
     this.onGloballyPositioned { coords -> bounds.updateChild(id, coords) }
@@ -2625,6 +2672,7 @@ private fun BottomControlRow(
         cancelToken,
         spaceSwipeAction,
         spaceCursorHoldDelayMs,
+        allowSpaceCursorMode,
         globeKeyAction,
         showEmoji,
         showGlobe,
@@ -2659,14 +2707,17 @@ private fun BottomControlRow(
                 }
             } else if (
               startCtrl == CTRL_SPACE &&
-                currentSpaceSwipeAction == SpaceSwipeAction.SWITCH_LANGUAGE
+                currentAllowSpaceCursorMode &&
+                (currentSpaceSwipeAction == SpaceSwipeAction.CURSOR_CONTROL ||
+                  currentSpaceSwipeAction == SpaceSwipeAction.SWITCH_LANGUAGE)
             ) {
               cursorArmJob =
                 scope.launch {
                   delay(currentSpaceCursorHoldDelayMs.toLong().coerceIn(80L, 800L))
-                  if (!hasTriggeredSpaceSwitch) {
+                  if (!hasTriggeredSpaceSwitch && !isDraggingSpace) {
                     cursorModeArmed = true
                     lastStepX = latestSpaceX
+                    currentSpaceCursorActiveChanged(true)
                     currentSpaceCursorArmed()
                   }
                 }
@@ -2703,17 +2754,24 @@ private fun BottomControlRow(
                 val totalDx = currX - startX
                 when (currentSpaceSwipeAction) {
                   SpaceSwipeAction.CURSOR_CONTROL -> {
-                    if (!isDraggingSpace && abs(totalDx) > touchSlopPx) {
-                      isDraggingSpace = true
-                      lastStepX = currX
-                    }
-                    if (isDraggingSpace) {
-                      change.consume()
-                      val delta = currX - lastStepX
-                      if (abs(delta) >= stepPx) {
-                        val steps = (delta / stepPx).toInt()
-                        lastStepX += steps * stepPx
-                        currentTrackpadStep(steps)
+                    if (currentAllowSpaceCursorMode) {
+                      if (!cursorModeArmed && !isDraggingSpace && abs(totalDx) > touchSlopPx) {
+                        cursorArmJob?.cancel()
+                        isDraggingSpace = true
+                        cursorModeArmed = true
+                        lastStepX = currX
+                        currentSpaceCursorActiveChanged(true)
+                        currentSpaceCursorArmed()
+                      }
+                      if (cursorModeArmed) {
+                        isDraggingSpace = true
+                        change.consume()
+                        val delta = currX - lastStepX
+                        if (abs(delta) >= stepPx) {
+                          val steps = (delta / stepPx).toInt()
+                          lastStepX += steps * stepPx
+                          currentTrackpadStep(steps)
+                        }
                       }
                     }
                   }
@@ -2737,6 +2795,7 @@ private fun BottomControlRow(
                       if (abs(totalDx) >= switchSwipeThresholdPx) {
                         hasTriggeredSpaceSwitch = true
                         cursorArmJob?.cancel()
+                        currentSpaceCursorActiveChanged(false)
                         change.consume()
                         currentSwipeLang(if (totalDx > 0f) 1 else -1)
                       }
@@ -2758,6 +2817,7 @@ private fun BottomControlRow(
           } finally {
             globeLongJob?.cancel()
             cursorArmJob?.cancel()
+            currentSpaceCursorActiveChanged(false)
             pressedCtrl = null
           }
         }

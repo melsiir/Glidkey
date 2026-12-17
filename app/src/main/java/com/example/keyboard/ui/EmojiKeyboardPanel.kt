@@ -36,7 +36,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyGridState
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.LazyHorizontalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
@@ -60,9 +60,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -92,8 +94,10 @@ import com.example.keyboard.engine.SystemEmojiCatalog
 import com.example.keyboard.theme.KeyboardThemeSpec
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import androidx.compose.runtime.snapshotFlow
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -134,9 +138,13 @@ fun EmojiKeyboardLayer(
   }
   val activeCategory = selectedCategory ?: internalSelectedCategory
   var skinToneVariants by remember { mutableStateOf<List<String>?>(null) }
+  var activeRowCount by remember { mutableIntStateOf(if (totalHeight < 216.dp) 3 else 4) }
+  var showingEmptyRecent by remember {
+    mutableStateOf(activeCategory == EmojiCategory.RECENT && recentEmojis.isEmpty())
+  }
 
   val recentEntries = remember(recentEmojis, catalog.byEmoji) {
-    recentEmojis.map { emoji ->
+    recentEmojis.distinct().map { emoji ->
       catalog.byEmoji[emoji] ?: EmojiEntry(
         emoji = emoji,
         searchText = "",
@@ -146,13 +154,14 @@ fun EmojiKeyboardLayer(
     }
   }
 
-  val activeEntries by remember(activeCategory, recentEntries, catalog) {
-    derivedStateOf {
-      if (activeCategory == EmojiCategory.RECENT) {
-        recentEntries
-      } else {
-        catalog.byCategory[activeCategory].orEmpty()
-      }
+  LaunchedEffect(recentEntries.size) {
+    if (recentEntries.isNotEmpty()) {
+      showingEmptyRecent = false
+    } else if (activeCategory == EmojiCategory.RECENT && catalog.isLoaded) {
+      val fallback = EmojiCategory.SMILEYS
+      internalSelectedCategory = fallback
+      onSelectCategory?.invoke(fallback)
+      showingEmptyRecent = false
     }
   }
 
@@ -218,13 +227,61 @@ fun EmojiKeyboardLayer(
         )
       }
 
-      // Main Scrollable Emoji Grid + Optional Long-Press Skin Tone Overlay
-      Box(
+      // Main Horizontally Scrollable iOS Emoji Grid + Optional Long-Press Skin Tone Overlay
+      BoxWithConstraints(
         modifier = Modifier
           .weight(1f)
           .fillMaxWidth(),
       ) {
-        if (activeEntries.isEmpty()) {
+        val rowCount =
+          when {
+            maxHeight < 130.dp -> 3
+            maxHeight >= 186.dp -> 5
+            else -> 4
+          }
+        SideEffect {
+          if (activeRowCount != rowCount) {
+            activeRowCount = rowCount
+          }
+        }
+        val rowGapDp = 3.dp
+        val cellSize =
+          ((maxHeight - 6.dp - rowGapDp * (rowCount - 1)) / rowCount)
+            .coerceIn(32.dp, 46.dp)
+        val emojiFontSp =
+          when {
+            cellSize < 35.dp -> 21.sp
+            cellSize < 40.dp -> 24.sp
+            else -> 26.sp
+          }
+
+        val gridModel = remember(catalog, recentEntries, rowCount) {
+          buildHorizontalEmojiGridModel(
+            catalog = catalog,
+            recentEntries = recentEntries,
+            rowCount = rowCount,
+          )
+        }
+
+        LaunchedEffect(gridModel, gridState) {
+          snapshotFlow {
+            if (gridState.isScrollInProgress) {
+              gridModel.indexToCategory.getOrNull(gridState.firstVisibleItemIndex)
+            } else {
+              null
+            }
+          }.collectLatest { scrolledCat ->
+            if (scrolledCat != null) {
+              showingEmptyRecent = false
+              if (scrolledCat != activeCategory) {
+                internalSelectedCategory = scrolledCat
+                onSelectCategory?.invoke(scrolledCat)
+              }
+            }
+          }
+        }
+
+        if (showingEmptyRecent || gridModel.items.isEmpty()) {
           Box(
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.Center,
@@ -233,7 +290,8 @@ fun EmojiKeyboardLayer(
               text =
                 when {
                   !catalog.isLoaded -> "Loading system emojis…"
-                  activeCategory == EmojiCategory.RECENT -> "Your recently used emojis will appear here"
+                  showingEmptyRecent || activeCategory == EmojiCategory.RECENT ->
+                    "Your recently used emojis will appear here"
                   else -> "No emojis found in ${activeCategory.label}"
                 },
               fontFamily = LocalKeyboardFontFamily.current,
@@ -242,46 +300,59 @@ fun EmojiKeyboardLayer(
             )
           }
         } else {
-          LazyVerticalGrid(
+          LazyHorizontalGrid(
             state = gridState,
-            columns = GridCells.Fixed(7),
+            rows = GridCells.Fixed(rowCount),
             modifier = Modifier
               .fillMaxSize()
-              .padding(vertical = 3.dp),
-            contentPadding = PaddingValues(horizontal = 2.dp, vertical = 2.dp),
+              .testTag("emoji_horizontal_grid"),
+            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 3.dp),
             horizontalArrangement = Arrangement.spacedBy(2.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(rowGapDp),
           ) {
             items(
-              items = activeEntries,
-              key = { "${activeCategory.id}_${it.emoji}" },
-            ) { entry ->
-              Box(
-                modifier = Modifier
-                  .height(if (compactHeight) 36.dp else 42.dp)
-                  .clip(RoundedCornerShape(9.dp))
-                  .combinedClickable(
-                    onClick = {
-                      skinToneVariants = null
-                      onEmojiClick(entry.emoji)
-                    },
-                    onLongClick = {
-                      if (entry.supportsSkinTone) {
-                        val variants = SystemEmojiCatalog.skinToneVariantsFor(entry.emoji)
-                        if (variants.size > 1) {
-                          onSearchKeyFeedback()
-                          skinToneVariants = variants
-                        }
-                      }
-                    },
+              items = gridModel.items,
+              key = { it.key },
+            ) { item ->
+              when (item) {
+                is HorizontalEmojiItem.EmojiCell -> {
+                  val entry = item.entry
+                  Box(
+                    modifier = Modifier
+                      .width(cellSize)
+                      .fillMaxHeight()
+                      .clip(RoundedCornerShape(9.dp))
+                      .combinedClickable(
+                        onClick = {
+                          skinToneVariants = null
+                          onEmojiClick(entry.emoji)
+                        },
+                        onLongClick = {
+                          if (entry.supportsSkinTone) {
+                            val variants = SystemEmojiCatalog.skinToneVariantsFor(entry.emoji)
+                            if (variants.size > 1) {
+                              onSearchKeyFeedback()
+                              skinToneVariants = variants
+                            }
+                          }
+                        },
+                      )
+                      .testTag("emoji_cell_${entry.emoji}"),
+                    contentAlignment = Alignment.Center,
+                  ) {
+                    Text(
+                      text = entry.emoji,
+                      fontSize = emojiFontSp,
+                    )
+                  }
+                }
+                is HorizontalEmojiItem.SpacerSlot -> {
+                  Spacer(
+                    modifier = Modifier
+                      .width(cellSize)
+                      .fillMaxHeight()
                   )
-                  .testTag("emoji_cell_${entry.emoji}"),
-                contentAlignment = Alignment.Center,
-              ) {
-                Text(
-                  text = entry.emoji,
-                  fontSize = if (compactHeight) 22.sp else 25.sp,
-                )
+                }
               }
             }
           }
@@ -418,7 +489,18 @@ fun EmojiKeyboardLayer(
                         skinToneVariants = null
                         internalSelectedCategory = category
                         onSelectCategory?.invoke(category)
-                        gridScrollScope.launch { gridState.scrollToItem(0) }
+                        if (category == EmojiCategory.RECENT && recentEntries.isEmpty()) {
+                          showingEmptyRecent = true
+                        } else {
+                          showingEmptyRecent = false
+                          val model = buildHorizontalEmojiGridModel(
+                            catalog = catalog,
+                            recentEntries = recentEntries,
+                            rowCount = activeRowCount,
+                          )
+                          val startIdx = model.categoryStartIndices[category] ?: 0
+                          gridScrollScope.launch { gridState.scrollToItem(startIdx) }
+                        }
                       },
                     )
                     .testTag("emoji_tab_${category.id}"),
@@ -499,7 +581,6 @@ fun EmojiSearchHeaderStrip(
   compactHeight: Boolean,
   onQueryChange: (String) -> Unit,
   onEmojiClick: (String) -> Unit,
-  onCancelSearch: () -> Unit,
   onKeyFeedback: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
@@ -556,117 +637,84 @@ fun EmojiSearchHeaderStrip(
       .padding(horizontal = 6.dp, vertical = 3.dp),
     verticalArrangement = Arrangement.spacedBy(if (compactHeight) 3.dp else 4.dp),
   ) {
-    // 1. iOS-Style Gray Pill Search Bar + Borderless Cancel Action
+    // 1. Edge-to-Edge iOS-Style Gray Pill Search Bar (escape via Done key)
     Row(
       modifier = Modifier
         .fillMaxWidth()
-        .height(if (compactHeight) 32.dp else 36.dp),
+        .height(if (compactHeight) 32.dp else 36.dp)
+        .clip(RoundedCornerShape(18.dp))
+        .background(grayFieldBg)
+        .testTag("emoji_search_pill")
+        .padding(start = 12.dp, end = 3.dp),
       verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
+      AppleIosSearchIcon(
+        tint = grayTint,
+        contentDescription = "Search Emoji",
+        modifier = Modifier.size(16.5.dp),
+      )
+      Spacer(modifier = Modifier.width(8.dp))
       Row(
-        modifier = Modifier
-          .weight(1f)
-          .fillMaxHeight()
-          .clip(RoundedCornerShape(18.dp))
-          .background(grayFieldBg)
-          .padding(start = 12.dp, end = 6.dp),
+        modifier = Modifier.weight(1f),
         verticalAlignment = Alignment.CenterVertically,
       ) {
-        AppleIosSearchIcon(
-          tint = grayTint,
-          contentDescription = "Search Emoji",
-          modifier = Modifier.size(16.5.dp),
-        )
-        Spacer(modifier = Modifier.width(8.dp))
-        Row(
-          modifier = Modifier.weight(1f),
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
-          if (searchQuery.isEmpty()) {
-            Box(
-              modifier = Modifier
-                .width(2.dp)
-                .height(17.dp)
-                .clip(RoundedCornerShape(1.dp))
-                .background(Color(theme.accentColor).copy(alpha = cursorAlpha))
-            )
-            Spacer(modifier = Modifier.width(1.dp))
-          }
-          Text(
-            text = searchQuery.ifEmpty { "Search Emoji" },
-            fontFamily = LocalKeyboardFontFamily.current,
-            fontSize = 15.sp,
-            color =
-              if (searchQuery.isEmpty()) grayTint
-              else Color(theme.keyTextColor),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.testTag("emoji_search_query_text"),
-          )
-          if (searchQuery.isNotEmpty()) {
-            Spacer(modifier = Modifier.width(1.dp))
-            Box(
-              modifier = Modifier
-                .width(2.dp)
-                .height(17.dp)
-                .clip(RoundedCornerShape(1.dp))
-                .background(Color(theme.accentColor).copy(alpha = cursorAlpha))
-            )
-          }
-        }
-        if (searchQuery.isNotEmpty()) {
+        if (searchQuery.isEmpty()) {
           Box(
             modifier = Modifier
-              .minimumInteractiveComponentSize()
-              .size(width = 34.dp, height = 36.dp)
-              .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = {
-                  onKeyFeedback()
-                  onQueryChange("")
-                },
-              )
-              .padding(end = 2.dp)
-              .testTag("emoji_search_clear"),
-            contentAlignment = Alignment.CenterEnd,
-          ) {
-            AppleIosXmarkCircleIcon(
-              tint = Color(theme.keyTextColor).copy(alpha = 0.38f),
-              filled = true,
-              contentDescription = "Clear search",
-              modifier = Modifier.size(18.dp),
-            )
-          }
+              .width(2.dp)
+              .height(17.dp)
+              .clip(RoundedCornerShape(1.dp))
+              .background(Color(theme.accentColor).copy(alpha = cursorAlpha))
+          )
+          Spacer(modifier = Modifier.width(1.dp))
+        }
+        Text(
+          text = searchQuery.ifEmpty { "Search Emoji" },
+          fontFamily = LocalKeyboardFontFamily.current,
+          fontSize = 15.sp,
+          color =
+            if (searchQuery.isEmpty()) grayTint
+            else Color(theme.keyTextColor),
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+          modifier = Modifier.testTag("emoji_search_query_text"),
+        )
+        if (searchQuery.isNotEmpty()) {
+          Spacer(modifier = Modifier.width(1.dp))
+          Box(
+            modifier = Modifier
+              .width(2.dp)
+              .height(17.dp)
+              .clip(RoundedCornerShape(1.dp))
+              .background(Color(theme.accentColor).copy(alpha = cursorAlpha))
+          )
         }
       }
-
-      Box(
-        modifier = Modifier
-          .defaultMinSize(minWidth = 48.dp)
-          .fillMaxHeight()
-          .clip(RoundedCornerShape(10.dp))
-          .clickable(
-            interactionSource = remember { MutableInteractionSource() },
-            indication = null,
-            onClick = {
-              onKeyFeedback()
-              onCancelSearch()
-            },
+      if (searchQuery.isNotEmpty()) {
+        Box(
+          modifier = Modifier
+            .minimumInteractiveComponentSize()
+            .width(48.dp)
+            .fillMaxHeight()
+            .clickable(
+              interactionSource = remember { MutableInteractionSource() },
+              indication = null,
+              onClick = {
+                onKeyFeedback()
+                onQueryChange("")
+              },
+            )
+            .padding(end = 5.dp)
+            .testTag("emoji_search_clear"),
+          contentAlignment = Alignment.CenterEnd,
+        ) {
+          AppleIosXmarkCircleIcon(
+            tint = Color(theme.keyTextColor).copy(alpha = 0.40f),
+            filled = true,
+            contentDescription = "Clear search",
+            modifier = Modifier.size(18.dp),
           )
-          .padding(horizontal = 8.dp)
-          .testTag("emoji_search_cancel"),
-        contentAlignment = Alignment.Center,
-      ) {
-        Text(
-          text = "Cancel",
-          fontFamily = LocalKeyboardFontFamily.current,
-          fontSize = 14.5.sp,
-          fontWeight = FontWeight.Medium,
-          color = Color(theme.accentColor),
-          maxLines = 1,
-        )
+        }
       }
     }
 
@@ -825,4 +873,65 @@ fun SnappyHoldBackspaceKeycap(
       )
     }
   }
+}
+
+private sealed interface HorizontalEmojiItem {
+  val key: String
+
+  data class EmojiCell(
+    val category: EmojiCategory,
+    val entry: EmojiEntry,
+  ) : HorizontalEmojiItem {
+    override val key: String = "emoji_${category.id}_${entry.emoji}"
+  }
+
+  data class SpacerSlot(override val key: String) : HorizontalEmojiItem
+}
+
+private data class HorizontalEmojiGridModel(
+  val items: List<HorizontalEmojiItem>,
+  val categoryStartIndices: Map<EmojiCategory, Int>,
+  val indexToCategory: List<EmojiCategory>,
+)
+
+private fun buildHorizontalEmojiGridModel(
+  catalog: com.example.keyboard.engine.EmojiCatalogSnapshot,
+  recentEntries: List<EmojiEntry>,
+  rowCount: Int,
+): HorizontalEmojiGridModel {
+  val safeRows = rowCount.coerceAtLeast(1)
+  val items = ArrayList<HorizontalEmojiItem>(catalog.allEntries.size + 64)
+  val startIndices = HashMap<EmojiCategory, Int>(EmojiCategory.entries.size)
+  val indexToCategory = ArrayList<EmojiCategory>(catalog.allEntries.size + 64)
+
+  fun appendSection(category: EmojiCategory, entries: List<EmojiEntry>) {
+    if (entries.isEmpty()) return
+    startIndices[category] = items.size
+    for (entry in entries) {
+      items.add(HorizontalEmojiItem.EmojiCell(category = category, entry = entry))
+      indexToCategory.add(category)
+    }
+    val rem = entries.size % safeRows
+    if (rem != 0) {
+      val pads = safeRows - rem
+      for (i in 0 until pads) {
+        items.add(HorizontalEmojiItem.SpacerSlot("pad_${category.id}_$i"))
+        indexToCategory.add(category)
+      }
+    }
+  }
+
+  if (recentEntries.isNotEmpty()) {
+    appendSection(EmojiCategory.RECENT, recentEntries)
+  }
+  for (cat in EmojiCategory.entries) {
+    if (cat == EmojiCategory.RECENT) continue
+    appendSection(cat, catalog.byCategory[cat].orEmpty())
+  }
+
+  return HorizontalEmojiGridModel(
+    items = items,
+    categoryStartIndices = startIndices,
+    indexToCategory = indexToCategory,
+  )
 }

@@ -50,26 +50,26 @@ GlideKey is an iOS 26-inspired custom Input Method Service (`InputMethodService`
 
 ## 2. Core Features & Capabilities
 
-1. **Input Method Service (`GlideKeyImeService`):**
+1. **Input Method Service (`GlideKeyImeService` & `UnclippedKeyOverlayPopup`):**
    - Direct integration with Android's `InputMethodService` and `InputConnection`.
    - Lifecycle-managed Compose window attachment with edge-to-edge system insets handling.
+   - Non-touchable floating `Popup` sub-window (`FLAG_NOT_TOUCHABLE` + `FLAG_LAYOUT_NO_LIMITS` via `UnclippedKeyOverlayPopup`) hosts `KeyPopupBubble` and `AccentSelectorBar` above top-row keys, curved tray corners, floating cards, and the IME window border without stretching or distorting frosted blur.
 2. **Gesture & Swipe Typing:**
    - Multi-point touch tracking, path decimation, and cosine-similarity dictionary scoring (`GestureWordDecoder`).
    - Dynamic real-time gesture trail overlays (Classic Ribbon, Neon Glow, Spark Dots).
 3. **Google Voice Typing Integration (`GoogleVoiceTypingHelper`):**
    - Direct system handoff to Google Voice Typing / Google Speech Services.
    - Smooth fallback to the system voice input method or picker.
-4. **Smart Suggestion & Quick-Paste Strip:**
-   - 3-slot word prediction layout.
-   - Quick-Paste suggestion chip displaying recently copied snippets with one-tap paste and dismiss.
-   - Collapsible utility bar with Clipboard Manager, Google Voice Typing, and Settings.
+4. **Smart Suggestion & Quick-Paste Strip & Spacebar Trackpad Mode:**
+   - 3-slot word prediction layout with Quick-Paste chip, contextual emoji pills, and collapsible utility bar (Clipboard, Voice Typing, One-Handed, Settings).
+   - **iOS Spacebar Trackpad Navigation (`BottomControlRow`, `LocalKeycapContentAlpha`):** Long-pressing or sliding across the Spacebar enters precision cursor trackpad mode (`8dp` step per character for fast, Gboard-grade cursor travel) and fades all keycap glyphs and `SuggestionStrip` items out via GPU render layers with subtle iOS easing, restoring them cleanly on release.
 5. **Clipboard Manager (`ClipboardKeyboardPanel` & `ClipboardHistoryLogic`):**
    - Full-height in-keyboard clipboard page replacing the suggestion/toolbar strip with a single iOS header bar (enlarged back chevron, `Clipboard` count label, `Clear` action, and privacy toggle switch).
    - Responsive multi-column grid display (`LazyVerticalGrid`) for pinned and recent snippets, with lock masking for sensitive entries and one-tap paste.
 6. **Emoji Keyboard (`EmojiKeyboardPanel` & `SystemEmojiCatalog`):**
-   - Full-width iOS search pill across the top of the Emoji page, expanding into `EmojiSearchHeaderStrip` with a right-tucked clear (`×`) button.
-   - Bottom navigation bar pairing containerless `ABC` and `Delete` actions with the scrollable/evenly distributed emoji category icons (`Recent`, `Smileys`, `People`, `Nature`, `Food`, `Travel`, `Activity`, `Objects`, `Symbols`, `Flags`).
-   - Pre-indexed `SystemEmojiCatalog` (`byEmoji`, `searchWords`), pre-warmed catalog loading, hoisted category/grid scroll state, cached keycap shadow paths, and zero-overlap instant transitions between Emoji grid and Emoji Search for jank-free switching.
+   - Full-width iOS search pill across the top of the Emoji page, expanding edge-to-edge into `EmojiSearchHeaderStrip` without a Cancel button and with a right-tucked clear (`×`) button; the Return key dynamically becomes `Done` (`ImeActionType.DONE`) and dismisses Emoji Search seamlessly back into the Suggestion strip + QWERTY keyboard without keygrid flicker.
+   - Horizontally scrolling continuous multi-row emoji grid (`LazyHorizontalGrid`, iOS-style swipe right across categories) synchronized with the bottom category bar (`Recent`, `Smileys`, `People`, `Nature`, `Food`, `Travel`, `Activity`, `Objects`, `Symbols`, `Flags`) alongside containerless `ABC` and `Delete` keys.
+   - Pre-indexed `SystemEmojiCatalog` (`byEmoji`, `searchWords`), pre-warmed catalog loading, hoisted category/grid scroll state, cached keycap shadow paths, and zero-overlap instant switching into Emoji Search.
 7. **Number & Symbols Layers (`GboardSymbolsLayout` & `NumberPadLayer`):**
    - Dedicated symbols (`?123`) and extended symbols (`=\<`) layers.
    - Dialpad/numberpad layer with continuous backspace repeater and sub-letter labels.

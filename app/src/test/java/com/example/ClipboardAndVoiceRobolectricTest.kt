@@ -1,26 +1,39 @@
 package com.example
 
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.down
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.moveBy
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.up
 import androidx.compose.ui.unit.dp
 import com.example.keyboard.data.ClipboardHistoryLogic
 import com.example.keyboard.data.ClipboardSnippet
 import com.example.keyboard.engine.GlideKeyController
 import com.example.keyboard.engine.KeyboardLayer
 import com.example.keyboard.engine.SandboxInputTarget
+import com.example.keyboard.engine.SystemEmojiCatalog
 import com.example.keyboard.engine.WordDictionary
 import com.example.keyboard.theme.KeyboardSettings
 import com.example.keyboard.theme.KeyboardThemePresets
 import com.example.keyboard.theme.OneHandedMode
 import com.example.keyboard.ui.AppleStyleKeyboard
 import com.example.keyboard.ui.ClipboardKeyboardPanel
+import com.example.keyboard.ui.KeycapContentAlphaSemanticsKey
 import com.example.keyboard.ui.SuggestionStrip
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -244,6 +257,7 @@ class ClipboardAndVoiceRobolectricTest {
 
   @Test
   fun emojiSearchUsesMainKeyboardLayoutWithoutEmojiKey() {
+    SystemEmojiCatalog.getOrBuildBlocking()
     val controller =
       GlideKeyController(
         dictionary = WordDictionary(emptyList()),
@@ -259,7 +273,8 @@ class ClipboardAndVoiceRobolectricTest {
       )
     }
 
-    // Initially on the Emoji grid: Search bar spans top row while category tabs sit in the bottom bar with ABC & Delete
+    // Initially on the horizontal Emoji grid: Search bar spans top row while category tabs sit in the bottom bar with ABC & Delete
+    composeRule.onNodeWithTag("emoji_horizontal_grid").assertIsDisplayed()
     val searchBounds = composeRule.onNodeWithTag("emoji_search_button").getBoundsInRoot()
     val abcBounds = composeRule.onNodeWithTag("emoji_back_abc").getBoundsInRoot()
     val smileysTabBounds = composeRule.onNodeWithTag("emoji_tab_smileys").getBoundsInRoot()
@@ -272,28 +287,136 @@ class ClipboardAndVoiceRobolectricTest {
     assertTrue(backspaceBounds.left >= smileysTabBounds.right - 1.dp)
 
     composeRule.onNodeWithTag("emoji_search_button").performClick()
+    composeRule.waitForIdle()
 
-    // Emoji Search reuses the main keyboard layout with identical keycaps while omitting key_emoji
+    // Emoji Search reuses the main keyboard layout edge-to-edge without Cancel, turning Return into Done
+    composeRule.onNodeWithTag("emoji_search_cancel").assertDoesNotExist()
+    val pillBounds = composeRule.onNodeWithTag("emoji_search_pill").getBoundsInRoot()
+    assertEquals(searchBounds.right.value, pillBounds.right.value, 6f)
     composeRule.onNodeWithTag("emoji_search_query_text").assertIsDisplayed()
     composeRule.onNodeWithTag("emoji_search_query_text").assertTextContains("Search Emoji")
     composeRule.onNodeWithTag("key_q").assertIsDisplayed()
     composeRule.onNodeWithTag("key_space").assertIsDisplayed()
     composeRule.onNodeWithTag("key_return").assertIsDisplayed()
+    composeRule.onNodeWithTag("key_return").assert(hasAnyDescendant(hasText("Done")))
     composeRule.onNodeWithTag("key_layer_switch").assertIsDisplayed()
     composeRule.onNodeWithTag("key_emoji").assertDoesNotExist()
 
-    // Typing shows the clear button inside the right edge of the search bar and tapping it resets query
+    // Typing shows the clear button tucked toward the right edge of the pill and tapping it resets query
     composeRule.onNodeWithTag("key_s").performClick()
     composeRule.onNodeWithTag("emoji_search_query_text").assertTextContains("s")
     composeRule.onNodeWithTag("emoji_search_clear").assertIsDisplayed()
+    val clearBounds = composeRule.onNodeWithTag("emoji_search_clear").getBoundsInRoot()
+    assertTrue((pillBounds.right - clearBounds.right) <= 6.dp)
     composeRule.onNodeWithTag("emoji_search_clear").performClick()
     composeRule.onNodeWithTag("emoji_search_query_text").assertTextContains("Search Emoji")
 
-    // Cancelling returns to Emoji grid; tapping ABC restores main keyboard with key_emoji
-    composeRule.onNodeWithTag("emoji_search_cancel").performClick()
-    composeRule.onNodeWithTag("emoji_back_abc").assertIsDisplayed()
-    composeRule.onNodeWithTag("emoji_back_abc").performClick()
+    // Tapping Done exits Emoji Search cleanly into QWERTY with SuggestionStrip & key_emoji restored
+    composeRule.onNodeWithTag("key_return").performClick()
+    composeRule.waitForIdle()
+    assertEquals(KeyboardLayer.QWERTY, controller.uiState.value.layer)
+    composeRule.onNodeWithTag("emoji_search_pill").assertDoesNotExist()
+    composeRule.onNodeWithTag("strip_tools_toggle").assertIsDisplayed()
     composeRule.onNodeWithTag("key_emoji").assertIsDisplayed()
+    composeRule.onNodeWithTag("key_q").assertIsDisplayed()
+  }
+
+  @Test
+  fun emojiGridScrollsHorizontallyAndRespondsToCategoryTabs() {
+    SystemEmojiCatalog.getOrBuildBlocking()
+    val controller =
+      GlideKeyController(
+        dictionary = WordDictionary(emptyList()),
+        inputTarget = SandboxInputTarget(),
+      )
+    controller.setLayer(KeyboardLayer.EMOJI)
+
+    composeRule.setContent {
+      AppleStyleKeyboard(
+        controller = controller,
+        settings = KeyboardSettings(),
+        isSystemDark = false,
+      )
+    }
+
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("emoji_horizontal_grid").assertIsDisplayed()
+    composeRule.onNodeWithTag("emoji_tab_nature").performClick()
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("emoji_tab_smileys").performClick()
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("emoji_horizontal_grid").assertIsDisplayed()
+  }
+
+  @Test
+  fun spacebarLongPressFadesKeysAndSuggestionsAndMovesCursorFurther() {
+    val target = SandboxInputTarget()
+    target.commitText("abcdefghijklmnopqrstuvwxyz")
+    val initialPos = target.state.value.selection
+    val controller =
+      GlideKeyController(
+        dictionary = WordDictionary(emptyList()),
+        inputTarget = target,
+      )
+
+    composeRule.setContent {
+      AppleStyleKeyboard(
+        controller = controller,
+        settings = KeyboardSettings(),
+        isSystemDark = false,
+      )
+    }
+
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("key_q")
+      .assert(hasAnyDescendant(SemanticsMatcher.expectValue(KeycapContentAlphaSemanticsKey, 1f)))
+    composeRule.onNode(
+      SemanticsMatcher.expectValue(KeycapContentAlphaSemanticsKey, 1f)
+        .and(hasAnyDescendant(hasTestTag("strip_tools_toggle")))
+    ).assertExists()
+
+    composeRule.mainClock.autoAdvance = false
+    try {
+      // Press & hold Spacebar past cursor hold delay (200ms) + fade duration (150ms)
+      composeRule.onNodeWithTag("key_space").performTouchInput {
+        down(center)
+      }
+      composeRule.mainClock.advanceTimeBy(450L)
+
+      composeRule.onNodeWithTag("key_q")
+        .assert(hasAnyDescendant(SemanticsMatcher.expectValue(KeycapContentAlphaSemanticsKey, 0f)))
+      composeRule.onNodeWithTag("key_space")
+        .assert(hasAnyDescendant(SemanticsMatcher.expectValue(KeycapContentAlphaSemanticsKey, 0f)))
+      composeRule.onNode(
+        SemanticsMatcher.expectValue(KeycapContentAlphaSemanticsKey, 0f)
+          .and(hasAnyDescendant(hasTestTag("strip_tools_toggle")))
+      ).assertExists()
+
+      // Swipe left while holding to verify boosted (~8dp per step) cursor movement
+      val dragPx = with(composeRule.density) { -80.dp.toPx() }
+      composeRule.onNodeWithTag("key_space").performTouchInput {
+        moveBy(Offset(dragPx, 0f))
+      }
+      composeRule.mainClock.advanceTimeBy(50L)
+      val movedChars = initialPos - target.state.value.selection
+      assertTrue("Expected at least 8 chars moved for 80dp drag, got $movedChars", movedChars >= 8)
+
+      // Release Spacebar and verify glyphs & suggestion strip fade smoothly back in
+      composeRule.onNodeWithTag("key_space").performTouchInput {
+        up()
+      }
+      composeRule.mainClock.autoAdvance = true
+      composeRule.waitForIdle()
+
+      composeRule.onNodeWithTag("key_q")
+        .assert(hasAnyDescendant(SemanticsMatcher.expectValue(KeycapContentAlphaSemanticsKey, 1f)))
+      composeRule.onNode(
+        SemanticsMatcher.expectValue(KeycapContentAlphaSemanticsKey, 1f)
+          .and(hasAnyDescendant(hasTestTag("strip_tools_toggle")))
+      ).assertExists()
+    } finally {
+      composeRule.mainClock.autoAdvance = true
+    }
   }
 
   @Test
@@ -487,5 +610,94 @@ class ClipboardAndVoiceRobolectricTest {
     composeRule.waitForIdle()
     composeRule.onNodeWithTag("key_q").assertIsDisplayed()
     composeRule.onNodeWithTag("clipboard_back_chevron").assertDoesNotExist()
+  }
+
+  @Test
+  fun topRowKeyPopupRendersFullHeightUnclippedWithoutSuggestionStrip() {
+    val target = SandboxInputTarget()
+    val controller =
+      GlideKeyController(
+        dictionary = WordDictionary(emptyList()),
+        inputTarget = target,
+      )
+
+    composeRule.setContent {
+      androidx.compose.foundation.layout.Box(
+        modifier = androidx.compose.ui.Modifier.fillMaxSize(),
+        contentAlignment = androidx.compose.ui.Alignment.BottomCenter,
+      ) {
+        AppleStyleKeyboard(
+          controller = controller,
+          settings = KeyboardSettings(
+            showSuggestionStrip = false,
+            keyboardTopCurveEnabled = true,
+            keyPopupEnabled = true,
+          ),
+          isSystemDark = false,
+        )
+      }
+    }
+
+    composeRule.waitForIdle()
+    val keyNode = composeRule.onNodeWithTag("key_t")
+    keyNode.assertIsDisplayed()
+
+    keyNode.performTouchInput { down(center) }
+    composeRule.waitForIdle()
+
+    val popupNode = composeRule.onNodeWithTag("key_popup_bubble")
+    popupNode.assertIsDisplayed()
+    popupNode.assert(hasAnyDescendant(hasText("T")))
+    val popupBounds = popupNode.getBoundsInRoot()
+    val popupHeight = popupBounds.bottom - popupBounds.top
+    assertTrue("Expected full unclipped key popup height >= 58.dp, got $popupHeight", popupHeight >= 58.dp)
+
+    keyNode.performTouchInput { up() }
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("key_popup_bubble").assertDoesNotExist()
+    assertEquals("T", target.state.value.text)
+  }
+
+  @Test
+  fun floatingKeyboardTopRowKeyPopupDisplaysFullHeightOnPress() {
+    val target = SandboxInputTarget()
+    val controller =
+      GlideKeyController(
+        dictionary = WordDictionary(emptyList()),
+        inputTarget = target,
+      )
+
+    composeRule.setContent {
+      androidx.compose.foundation.layout.Box(
+        modifier = androidx.compose.ui.Modifier.fillMaxSize(),
+        contentAlignment = androidx.compose.ui.Alignment.BottomCenter,
+      ) {
+        AppleStyleKeyboard(
+          controller = controller,
+          settings = KeyboardSettings(
+            oneHandedMode = OneHandedMode.FLOATING,
+            showSuggestionStrip = false,
+            keyPopupEnabled = true,
+          ),
+          isSystemDark = false,
+        )
+      }
+    }
+
+    composeRule.waitForIdle()
+    val keyNode = composeRule.onNodeWithTag("key_t")
+    keyNode.performTouchInput { down(center) }
+    composeRule.waitForIdle()
+
+    val popupNode = composeRule.onNodeWithTag("key_popup_bubble")
+    popupNode.assertIsDisplayed()
+    popupNode.assert(hasAnyDescendant(hasText("T")))
+    val popupBounds = popupNode.getBoundsInRoot()
+    assertTrue((popupBounds.bottom - popupBounds.top) >= 58.dp)
+
+    keyNode.performTouchInput { up() }
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("key_popup_bubble").assertDoesNotExist()
+    assertEquals("T", target.state.value.text)
   }
 }

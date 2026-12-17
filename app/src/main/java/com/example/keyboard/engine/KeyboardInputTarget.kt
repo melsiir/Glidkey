@@ -379,11 +379,19 @@ class ImeInputTarget(
   }
 
   override fun moveCursorBy(delta: Int) {
+    if (delta == 0) return
     val ic = connectionProvider() ?: return
     val extracted = ic.getExtractedText(ExtractedTextRequest(), 0)
     if (extracted != null) {
       val pos = (extracted.selectionStart + delta).coerceIn(0, extracted.text?.length ?: 0)
       ic.setSelection(pos, pos)
+    } else {
+      val keyCode = if (delta > 0) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT
+      val steps = kotlin.math.abs(delta).coerceAtMost(8)
+      repeat(steps) {
+        ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
+        ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, keyCode))
+      }
     }
   }
 

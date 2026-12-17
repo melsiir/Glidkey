@@ -657,7 +657,7 @@ object SystemEmojiCatalog {
 
   private fun createTestPaint(): Paint? {
     return runCatching {
-      Paint().apply { textSize = 36f }
+      Paint().apply { textSize = 36f }.takeIf { PaintCompat.hasGlyph(it, "😀") }
     }.getOrNull()
   }
 
