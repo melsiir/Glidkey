@@ -490,8 +490,6 @@ fun AppleStyleKeyboard(
   onSetOneHandedWidthFraction: ((Float) -> Unit)? = null,
   onSetFloatingPosition: ((Float, Float) -> Unit)? = null,
   onFloatingBoundsChanged: ((android.graphics.Rect?) -> Unit)? = null,
-  popupHeadroomDp: Dp = 0.dp,
-  onTrayTopInRootChanged: ((Int) -> Unit)? = null,
   bottomInsetsModifier: Modifier = Modifier,
   modifier: Modifier = Modifier,
 ) {
@@ -709,36 +707,11 @@ fun AppleStyleKeyboard(
     }
   }
 
-  LaunchedEffect(isFloating, popupHeadroomDp) {
-    if (isFloating || popupHeadroomDp <= 0.dp) {
-      onTrayTopInRootChanged?.invoke(0)
-    }
-  }
-
   CompositionLocalProvider(
     LocalLayoutDirection provides LayoutDirection.Ltr,
     LocalKeyboardFontFamily provides keyboardFontFamily,
   ) {
-    val outerHeadroomModifier =
-      if (!isFloating && popupHeadroomDp > 0.dp) {
-        Modifier.padding(top = popupHeadroomDp)
-      } else {
-        Modifier
-      }
-    Box(modifier = modifier.fillMaxWidth().then(outerHeadroomModifier)) {
-      Box(
-        modifier = Modifier
-          .fillMaxWidth()
-          .then(
-            if (!isFloating) {
-              Modifier.onGloballyPositioned { coords ->
-                onTrayTopInRootChanged?.invoke(coords.boundsInRoot().top.roundToInt())
-              }
-            } else {
-              Modifier
-            }
-          )
-      ) {
+    Box(modifier = modifier.fillMaxWidth()) {
       if (!isFloating) {
         Box(
           modifier = Modifier
@@ -786,7 +759,7 @@ fun AppleStyleKeyboard(
           Box(
             modifier = Modifier
               .matchParentSize()
-              .zIndex(1f)
+              .zIndex(2f)
               .drawBehind {
                 val r = topCurveRadiusDp.toPx().coerceAtMost(size.width * 0.45f)
                 val strokeW = 0.75.dp.toPx()
@@ -816,7 +789,7 @@ fun AppleStyleKeyboard(
             .padding(
               start = sideMargin,
               end = sideMargin,
-              top = maxFloatingTravelDp + popupHeadroomDp,
+              top = maxFloatingTravelDp,
               bottom = bottomMargin,
             )
         } else {
@@ -831,7 +804,7 @@ fun AppleStyleKeyboard(
             )
         }
 
-      BoxWithConstraints(modifier = arenaModifier.zIndex(5f)) {
+      BoxWithConstraints(modifier = arenaModifier) {
         val targetWidthFraction =
           if (localOneHandedMode == OneHandedMode.OFF) 1f
           else localOneHandedWidth.coerceIn(0.68f, 0.88f)
@@ -1643,7 +1616,6 @@ fun AppleStyleKeyboard(
       }
     }
   }
-}
 }
 }
 }

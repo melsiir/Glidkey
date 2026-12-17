@@ -53,7 +53,7 @@ GlideKey is an iOS 26-inspired custom Input Method Service (`InputMethodService`
 1. **Input Method Service (`GlideKeyImeService`):**
    - Direct integration with Android's `InputMethodService` and `InputConnection`.
    - Lifecycle-managed Compose window attachment with edge-to-edge system insets handling.
-   - Gboard-style in-window key preview and accent selector overlays (`KeyPopupBubble` and `AccentSelectorBar` rendered directly inside the keyboard Compose hierarchy with `zIndex`), paired with transparent IME top headroom (`popupHeadroomDp`), `onComputeInsets` (`contentTopInsets`, `visibleTopInsets`, and touch-transparent headroom via `TOUCHABLE_INSETS_VISIBLE` / `TOUCHABLE_INSETS_REGION`), and tray-aligned blur (`InsetDrawable` + dedicated `blurBackingView`) so top-row popups appear reliably above the keyboard in every app without clipping or distorting frosted blur.
+   - Snug, flush window docking with zero gap so browser toolbars and host app contents sit directly against the keyboard tray, combined with frosted background blur, dynamic transparency, and adaptive floating/docked layout modes.
 2. **Gesture & Swipe Typing:**
    - Multi-point touch tracking, path decimation, and cosine-similarity dictionary scoring (`GestureWordDecoder`).
    - Dynamic real-time gesture trail overlays (Classic Ribbon, Neon Glow, Spark Dots).

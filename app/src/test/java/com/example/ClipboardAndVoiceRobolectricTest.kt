@@ -700,46 +700,5 @@ class ClipboardAndVoiceRobolectricTest {
     composeRule.onNodeWithTag("key_popup_bubble").assertDoesNotExist()
     assertEquals("T", target.state.value.text)
   }
-
-  @Test
-  fun imePopupHeadroomKeepsTopRowPopupInsideImeWindowBounds() {
-    val target = SandboxInputTarget()
-    val controller =
-      GlideKeyController(
-        dictionary = WordDictionary(emptyList()),
-        inputTarget = target,
-      )
-    var reportedTrayTop = 0
-
-    composeRule.setContent {
-      AppleStyleKeyboard(
-        controller = controller,
-        settings = KeyboardSettings(
-          showSuggestionStrip = false,
-          keyboardTopCurveEnabled = true,
-          keyPopupEnabled = true,
-        ),
-        isSystemDark = false,
-        popupHeadroomDp = 68.dp,
-        onTrayTopInRootChanged = { reportedTrayTop = it },
-      )
-    }
-
-    composeRule.waitForIdle()
-    assertTrue("Expected positive docked tray top offset for IME headroom, got $reportedTrayTop", reportedTrayTop > 0)
-
-    val keyNode = composeRule.onNodeWithTag("key_t")
-    keyNode.performTouchInput { down(center) }
-    composeRule.waitForIdle()
-
-    val popupNode = composeRule.onNodeWithTag("key_popup_bubble")
-    popupNode.assertIsDisplayed()
-    val popupBounds = popupNode.getBoundsInRoot()
-    assertTrue("Expected popup top >= 0.dp inside IME headroom, got ${popupBounds.top}", popupBounds.top >= 0.dp)
-    assertTrue((popupBounds.bottom - popupBounds.top) >= 58.dp)
-
-    keyNode.performTouchInput { up() }
-    composeRule.waitForIdle()
-    composeRule.onNodeWithTag("key_popup_bubble").assertDoesNotExist()
-  }
 }
+
