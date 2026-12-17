@@ -927,7 +927,7 @@ fun SuggestionStrip(
               isDark = theme.isDark || isClipboardActive,
             )
           }
-          if (onOpenVoice != null) {
+          if (showVoiceKey && onOpenVoice != null) {
             IosStripIconTool(
               contentDescription = "Google Voice Typing",
               active = false,
