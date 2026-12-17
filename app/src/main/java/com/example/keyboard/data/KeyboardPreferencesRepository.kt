@@ -15,6 +15,7 @@ import com.example.keyboard.theme.KeyPopupAnimation
 import com.example.keyboard.theme.KeyboardFontOption
 import com.example.keyboard.theme.KeyboardSettings
 import com.example.keyboard.theme.KeyboardThemePresets
+import com.example.keyboard.theme.OneHandedMode
 import com.example.keyboard.theme.SpaceSwipeAction
 import com.example.keyboard.theme.ThemeAppearanceMode
 import com.example.keyboard.theme.TrailStyle
@@ -64,6 +65,8 @@ class KeyboardPreferencesRepository(private val context: Context) {
     val CUSTOM_FONT_PATH = stringPreferencesKey("custom_font_path")
     val CUSTOM_FONT_NAME = stringPreferencesKey("custom_font_name")
     val KEY_PADDING_DP = floatPreferencesKey("key_padding_dp")
+    val ROW_SPACING_DP = floatPreferencesKey("row_spacing_dp")
+    val BOTTOM_MARGIN_DP = floatPreferencesKey("bottom_margin_dp")
     val KEYBOARD_HEIGHT_SCALE = floatPreferencesKey("keyboard_height_scale")
     val USE_WALLPAPER_BACKGROUND = booleanPreferencesKey("use_wallpaper_background")
     val WALLPAPER_IMAGE_PATH = stringPreferencesKey("wallpaper_image_path")
@@ -73,6 +76,11 @@ class KeyboardPreferencesRepository(private val context: Context) {
     val CLIPBOARD_ENABLED = booleanPreferencesKey("clipboard_enabled")
     val SHOW_QUICK_PASTE = booleanPreferencesKey("show_quick_paste")
     val SHOW_VOICE_TYPING_KEY = booleanPreferencesKey("show_voice_typing_key")
+    val SHOW_CONTEXTUAL_EMOJI_SUGGESTIONS = booleanPreferencesKey("show_contextual_emoji_suggestions")
+    val ONE_HANDED_MODE = stringPreferencesKey("one_handed_mode")
+    val ONE_HANDED_WIDTH_FRACTION = floatPreferencesKey("one_handed_width_fraction")
+    val FLOATING_OFFSET_X_FRACTION = floatPreferencesKey("floating_offset_x_fraction")
+    val FLOATING_OFFSET_Y_DP = floatPreferencesKey("floating_offset_y_dp")
   }
 
   val settingsFlow: Flow<KeyboardSettings> =
@@ -134,7 +142,9 @@ class KeyboardPreferencesRepository(private val context: Context) {
         keyboardFontId = prefs[Keys.KEYBOARD_FONT_ID] ?: KeyboardFontOption.IOS_CLEAN.id,
         customFontPath = prefs[Keys.CUSTOM_FONT_PATH],
         customFontName = prefs[Keys.CUSTOM_FONT_NAME],
-        keyPaddingDp = (prefs[Keys.KEY_PADDING_DP] ?: 5f).coerceIn(2f, 10f),
+        keyPaddingDp = (prefs[Keys.KEY_PADDING_DP] ?: 5f).coerceIn(2f, 12f),
+        rowSpacingDp = (prefs[Keys.ROW_SPACING_DP] ?: 8f).coerceIn(3f, 16f),
+        bottomMarginDp = (prefs[Keys.BOTTOM_MARGIN_DP] ?: 6f).coerceIn(0f, 28f),
         keyboardHeightScale = (prefs[Keys.KEYBOARD_HEIGHT_SCALE] ?: 1.0f).coerceIn(0.75f, 1.35f),
         useWallpaperBackground = prefs[Keys.USE_WALLPAPER_BACKGROUND] ?: false,
         wallpaperImagePath = prefs[Keys.WALLPAPER_IMAGE_PATH],
@@ -148,6 +158,13 @@ class KeyboardPreferencesRepository(private val context: Context) {
         clipboardEnabled = prefs[Keys.CLIPBOARD_ENABLED] ?: true,
         showQuickPasteSuggestion = prefs[Keys.SHOW_QUICK_PASTE] ?: true,
         showVoiceTypingKey = prefs[Keys.SHOW_VOICE_TYPING_KEY] ?: true,
+        showContextualEmojiSuggestions = prefs[Keys.SHOW_CONTEXTUAL_EMOJI_SUGGESTIONS] ?: true,
+        oneHandedMode =
+          prefs[Keys.ONE_HANDED_MODE]?.let { runCatching { OneHandedMode.valueOf(it) }.getOrNull() }
+            ?: OneHandedMode.OFF,
+        oneHandedWidthFraction = (prefs[Keys.ONE_HANDED_WIDTH_FRACTION] ?: 0.78f).coerceIn(0.68f, 0.88f),
+        floatingOffsetXFraction = (prefs[Keys.FLOATING_OFFSET_X_FRACTION] ?: 0.5f).coerceIn(0f, 1f),
+        floatingOffsetYDp = (prefs[Keys.FLOATING_OFFSET_Y_DP] ?: 16f).coerceIn(0f, 140f),
       )
     }
 
@@ -364,7 +381,19 @@ class KeyboardPreferencesRepository(private val context: Context) {
 
   suspend fun setKeyPaddingDp(paddingDp: Float) {
     context.glideKeyDataStore.edit {
-      it[Keys.KEY_PADDING_DP] = paddingDp.coerceIn(2f, 10f)
+      it[Keys.KEY_PADDING_DP] = paddingDp.coerceIn(2f, 12f)
+    }
+  }
+
+  suspend fun setRowSpacingDp(spacingDp: Float) {
+    context.glideKeyDataStore.edit {
+      it[Keys.ROW_SPACING_DP] = spacingDp.coerceIn(3f, 16f)
+    }
+  }
+
+  suspend fun setBottomMarginDp(marginDp: Float) {
+    context.glideKeyDataStore.edit {
+      it[Keys.BOTTOM_MARGIN_DP] = marginDp.coerceIn(0f, 28f)
     }
   }
 
@@ -425,5 +454,26 @@ class KeyboardPreferencesRepository(private val context: Context) {
 
   suspend fun setShowVoiceTypingKey(enabled: Boolean) {
     context.glideKeyDataStore.edit { it[Keys.SHOW_VOICE_TYPING_KEY] = enabled }
+  }
+
+  suspend fun setShowContextualEmojiSuggestions(enabled: Boolean) {
+    context.glideKeyDataStore.edit { it[Keys.SHOW_CONTEXTUAL_EMOJI_SUGGESTIONS] = enabled }
+  }
+
+  suspend fun setOneHandedMode(mode: OneHandedMode) {
+    context.glideKeyDataStore.edit { it[Keys.ONE_HANDED_MODE] = mode.name }
+  }
+
+  suspend fun setOneHandedWidthFraction(fraction: Float) {
+    context.glideKeyDataStore.edit {
+      it[Keys.ONE_HANDED_WIDTH_FRACTION] = fraction.coerceIn(0.68f, 0.88f)
+    }
+  }
+
+  suspend fun setFloatingPosition(xFraction: Float, yDp: Float) {
+    context.glideKeyDataStore.edit {
+      it[Keys.FLOATING_OFFSET_X_FRACTION] = xFraction.coerceIn(0f, 1f)
+      it[Keys.FLOATING_OFFSET_Y_DP] = yDp.coerceIn(0f, 140f)
+    }
   }
 }

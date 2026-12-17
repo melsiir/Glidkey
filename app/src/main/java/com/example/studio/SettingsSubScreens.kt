@@ -65,6 +65,7 @@ import com.example.keyboard.theme.KeyPopupAnimation
 import com.example.keyboard.theme.KeyboardFontManager
 import com.example.keyboard.theme.KeyboardFontOption
 import com.example.keyboard.theme.KeyboardSettings
+import com.example.keyboard.theme.OneHandedMode
 import com.example.keyboard.theme.SpaceSwipeAction
 import com.example.keyboard.theme.TrailStyle
 import com.example.keyboard.theme.rememberKeyboardFontFamily
@@ -375,11 +376,19 @@ fun TypingGesturesSubScreen(
           )
           IosInsetDivider()
           IosToggleRow(
-            title = "Voice Typing Mic Key",
-            subtitle = "Show microphone button on the suggestion bar",
+            title = "Speech Recognition Icon",
+            subtitle = "Show microphone icon on the suggestion bar",
             checked = settings.showVoiceTypingKey,
             onCheckedChange = { viewModel.setShowVoiceTypingKey(it) },
             testTag = "toggle_show_voice_key",
+          )
+          IosInsetDivider()
+          IosToggleRow(
+            title = "Emoji Suggestions",
+            subtitle = "Suggest relevant emojis in the word prediction bar",
+            checked = settings.showContextualEmojiSuggestions,
+            onCheckedChange = { viewModel.setShowContextualEmojiSuggestions(it) },
+            testTag = "toggle_contextual_emoji",
           )
         }
       }
@@ -490,16 +499,18 @@ fun LayoutErgonomicsSubScreen(
 ) {
   val heightPct = (settings.keyboardHeightScale * 100f).roundToInt()
   val paddingDpInt = settings.keyPaddingDp.roundToInt()
+  val rowSpacingDpInt = settings.rowSpacingDp.roundToInt()
   val marginDpInt = settings.sideMarginDp.roundToInt()
+  val bottomMarginDpInt = settings.bottomMarginDp.roundToInt()
 
   SettingsSubScreenScaffold(
-    title = "Size & Spacing",
-    subtitle = "Adjust keyboard height, key separation, and screen-edge margins",
+    title = "Size & Keys Margin",
+    subtitle = "Adjust keyboard height, spacing between keys, and outer margins",
     onBack = onBack,
   ) {
     item {
       Column {
-        IosSectionHeader("Dimensions & Insets")
+        IosSectionHeader("Keyboard Dimensions")
         IosGroupedCard {
           IosSliderRow(
             title = "Keyboard Height",
@@ -522,19 +533,24 @@ fun LayoutErgonomicsSubScreen(
               },
             sliderTestTag = "slider_keyboard_height",
           )
+        }
+      }
+    }
 
-          IosInsetDivider()
-
+    item {
+      Column {
+        IosSectionHeader("Keys Margin")
+        IosGroupedCard {
           IosSliderRow(
-            title = "Key Padding",
+            title = "Horizontal Keys Margin",
             valueLabel = if (paddingDpInt == 5) "Default (5 dp)" else "$paddingDpInt dp",
-            value = settings.keyPaddingDp.coerceIn(2f, 10f),
+            value = settings.keyPaddingDp.coerceIn(2f, 12f),
             onValueChange = { raw ->
-              viewModel.setKeyPaddingDp(raw.roundToInt().toFloat().coerceIn(2f, 10f))
+              viewModel.setKeyPaddingDp(raw.roundToInt().toFloat().coerceIn(2f, 12f))
             },
-            valueRange = 2f..10f,
-            steps = 7,
-            helperText = "Adjust spacing between keys for tighter or more separated keycaps",
+            valueRange = 2f..12f,
+            steps = 9,
+            helperText = "Control horizontal gap between keycaps across each row",
             onReset =
               if (paddingDpInt != 5) {
                 { viewModel.setKeyPaddingDp(5f) }
@@ -547,7 +563,28 @@ fun LayoutErgonomicsSubScreen(
           IosInsetDivider()
 
           IosSliderRow(
-            title = "Side Edge Margin",
+            title = "Vertical Row Margin",
+            valueLabel = if (rowSpacingDpInt == 8) "Default (8 dp)" else "$rowSpacingDpInt dp",
+            value = settings.rowSpacingDp.coerceIn(3f, 16f),
+            onValueChange = { raw ->
+              viewModel.setRowSpacingDp(raw.roundToInt().toFloat().coerceIn(3f, 16f))
+            },
+            valueRange = 3f..16f,
+            steps = 12,
+            helperText = "Control vertical spacing between keyboard rows",
+            onReset =
+              if (rowSpacingDpInt != 8) {
+                { viewModel.setRowSpacingDp(8f) }
+              } else {
+                null
+              },
+            sliderTestTag = "slider_row_spacing",
+          )
+
+          IosInsetDivider()
+
+          IosSliderRow(
+            title = "Left & Right Margin",
             valueLabel = if (settings.sideMarginDp <= 0.5f) "Off (0 dp)" else "$marginDpInt dp",
             value = settings.sideMarginDp.coerceIn(0f, 24f),
             onValueChange = { raw ->
@@ -555,7 +592,7 @@ fun LayoutErgonomicsSubScreen(
             },
             valueRange = 0f..24f,
             steps = 23,
-            helperText = "Add left & right inset so screen protectors or cases don't cover edge keys",
+            helperText = "Add outer left & right margin for screen edges or cases",
             onReset =
               if (settings.sideMarginDp > 0.5f) {
                 { viewModel.setSideMarginDp(0f) }
@@ -564,6 +601,73 @@ fun LayoutErgonomicsSubScreen(
               },
             sliderTestTag = "slider_side_margin",
           )
+
+          IosInsetDivider()
+
+          IosSliderRow(
+            title = "Bottom Margin",
+            valueLabel = if (bottomMarginDpInt == 6) "Default (6 dp)" else "$bottomMarginDpInt dp",
+            value = settings.bottomMarginDp.coerceIn(0f, 28f),
+            onValueChange = { raw ->
+              viewModel.setBottomMarginDp(raw.roundToInt().toFloat().coerceIn(0f, 28f))
+            },
+            valueRange = 0f..28f,
+            steps = 27,
+            helperText = "Raise the bottom key row comfortably above gesture navigation",
+            onReset =
+              if (bottomMarginDpInt != 6) {
+                { viewModel.setBottomMarginDp(6f) }
+              } else {
+                null
+              },
+            sliderTestTag = "slider_bottom_margin",
+          )
+        }
+      }
+    }
+
+    item {
+      val widthPct = (settings.oneHandedWidthFraction.coerceIn(0.68f, 0.88f) * 100f).roundToInt()
+      Column {
+        IosSectionHeader("One-Handed Keyboard")
+        IosGroupedCard {
+          IosSegmentedControl(
+            items = OneHandedMode.entries,
+            selectedItem = settings.oneHandedMode,
+            onSelect = { viewModel.setOneHandedMode(it) },
+            labelProvider = { it.label },
+            itemTestTag = { "setting_one_handed_${it.name.lowercase()}" },
+          )
+          Text(
+            text = "Dock keys left or right for effortless thumb reach, or switch to Floating to drag the keyboard anywhere.",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+
+          AnimatedVisibility(visible = settings.oneHandedMode != OneHandedMode.OFF) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+              IosInsetDivider()
+              IosSliderRow(
+                title = "One-Handed Width",
+                valueLabel = if (widthPct == 78) "Default (78%)" else "$widthPct%",
+                value = settings.oneHandedWidthFraction.coerceIn(0.68f, 0.88f),
+                onValueChange = { raw ->
+                  val snappedPct = ((raw * 100f) / 2f).roundToInt() * 2
+                  viewModel.setOneHandedWidthFraction((snappedPct / 100f).coerceIn(0.68f, 0.88f))
+                },
+                valueRange = 0.68f..0.88f,
+                steps = 9,
+                helperText = "Adjust thumb reach width (68%–88%), or drag the edge handle directly on the keyboard",
+                onReset =
+                  if (widthPct != 78) {
+                    { viewModel.setOneHandedWidthFraction(0.78f) }
+                  } else {
+                    null
+                  },
+                sliderTestTag = "slider_one_handed_width",
+              )
+            }
+          }
         }
       }
     }

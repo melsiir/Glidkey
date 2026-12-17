@@ -3,19 +3,35 @@ package com.example.keyboard.ui
 import android.content.res.Configuration
 import android.os.Build
 import android.view.HapticFeedbackConstants
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInRoot
 import com.example.keyboard.theme.WallpaperManagerHelper
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -23,8 +39,11 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -51,6 +70,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -61,10 +81,12 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import kotlin.math.roundToInt
 import com.example.keyboard.audio.KeyClickKind
 import com.example.keyboard.audio.KeyClickSoundPlayer
 import com.example.keyboard.data.ClipboardSnippet
@@ -79,6 +101,7 @@ import com.example.keyboard.engine.SystemEmojiCatalog
 import com.example.keyboard.theme.GlobeKeyAction
 import com.example.keyboard.theme.KeyboardSettings
 import com.example.keyboard.theme.KeyboardThemeSpec
+import com.example.keyboard.theme.OneHandedMode
 import com.example.keyboard.theme.SpaceSwipeAction
 import com.example.keyboard.theme.rememberKeyboardFontFamily
 import com.example.keyboard.theme.rememberResolvedKeyboardTheme
@@ -236,6 +259,14 @@ private const val CTRL_SPACE = "__ctrl_space__"
 private const val CTRL_PERIOD = "__ctrl_period__"
 private const val CTRL_ENTER = "__ctrl_enter__"
 
+private enum class KeyboardVisualSurface {
+  MAIN_TYPING,
+  EMOJI_GRID,
+  EMOJI_SEARCH,
+  NUMBER_PAD,
+  CLIPBOARD,
+}
+
 @Composable
 fun AppleStyleKeyboard(
   controller: GlideKeyController,
@@ -256,6 +287,10 @@ fun AppleStyleKeyboard(
   onToggleClipboardEnabled: ((Boolean) -> Unit)? = null,
   onOpenAppSettings: (() -> Unit)? = null,
   onTriggerVoiceTyping: (() -> Unit)? = null,
+  onSetOneHandedMode: ((OneHandedMode) -> Unit)? = null,
+  onSetOneHandedWidthFraction: ((Float) -> Unit)? = null,
+  onSetFloatingPosition: ((Float, Float) -> Unit)? = null,
+  onFloatingBoundsChanged: ((android.graphics.Rect?) -> Unit)? = null,
   bottomInsetsModifier: Modifier = Modifier,
   modifier: Modifier = Modifier,
 ) {
@@ -266,6 +301,22 @@ fun AppleStyleKeyboard(
   }
 
   var isStripToolsExpanded by rememberSaveable { mutableStateOf(false) }
+  var isEmojiSearching by rememberSaveable { mutableStateOf(false) }
+  var emojiSearchQuery by rememberSaveable { mutableStateOf("") }
+  var emojiSearchLayer by remember { mutableStateOf(KeyboardLayer.QWERTY) }
+  var emojiSearchShift by remember { mutableStateOf(ShiftState.OFF) }
+  var localOneHandedMode by remember(settings.oneHandedMode) { mutableStateOf(settings.oneHandedMode) }
+  var localOneHandedWidth by remember(settings.oneHandedWidthFraction) {
+    mutableFloatStateOf(settings.oneHandedWidthFraction.coerceIn(0.68f, 0.88f))
+  }
+  var localFloatingXFraction by remember(settings.floatingOffsetXFraction) {
+    mutableFloatStateOf(settings.floatingOffsetXFraction.coerceIn(0f, 1f))
+  }
+  var localFloatingYDp by remember(settings.floatingOffsetYDp) {
+    mutableFloatStateOf(settings.floatingOffsetYDp.coerceIn(0f, 120f))
+  }
+  var isDraggingFloating by remember { mutableStateOf(false) }
+  var isOneHandedScaleBarOpen by rememberSaveable { mutableStateOf(false) }
 
   LaunchedEffect(Unit) {
     SystemEmojiCatalog.ensureLoaded()
@@ -273,12 +324,21 @@ fun AppleStyleKeyboard(
 
   LaunchedEffect(activeLanguage) {
     controller.syncLanguage(activeLanguage, settings)
+    if (!activeLanguage.hasShiftCase) {
+      emojiSearchShift = ShiftState.OFF
+    }
   }
 
   LaunchedEffect(uiState.layer) {
     if (uiState.layer == KeyboardLayer.CLIPBOARD) {
       isStripToolsExpanded = true
       onSyncSystemClipboard?.invoke()
+    }
+    if (uiState.layer != KeyboardLayer.EMOJI) {
+      isEmojiSearching = false
+      emojiSearchQuery = ""
+      emojiSearchLayer = KeyboardLayer.QWERTY
+      emojiSearchShift = ShiftState.OFF
     }
   }
 
@@ -320,12 +380,14 @@ fun AppleStyleKeyboard(
   val view = LocalView.current
   val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
 
+  val isOneHanded = localOneHandedMode != OneHandedMode.OFF
   val heightScale = settings.keyboardHeightScale.coerceIn(0.75f, 1.35f)
-  val padDp = settings.keyPaddingDp.coerceIn(2f, 10f)
+  val padDp = settings.keyPaddingDp.coerceIn(2f, 12f)
+  val vGapDp = settings.rowSpacingDp.coerceIn(3f, 16f)
 
   val keyHeight = ((if (isLandscape) 32f else 46f) * heightScale).dp
-  val keyGap = padDp.dp
-  val rowGap = if (isLandscape) (padDp * 0.7f).coerceAtLeast(2.5f).dp else (padDp + 3f).dp
+  val keyGap = if (isOneHanded) minOf(padDp, 4f).dp else padDp.dp
+  val rowGap = if (isLandscape) (vGapDp * 0.65f).coerceAtLeast(2.5f).dp else vGapDp.dp
   val stripHeight = ((if (isLandscape) 30f else 40f) * (1f + (heightScale - 1f) * 0.45f)).dp
   val numRowHeight = ((if (isLandscape) 28f else 38f) * heightScale).dp
   val numPadKeyHeight = ((if (isLandscape) 34f else 48f) * heightScale).dp
@@ -342,7 +404,10 @@ fun AppleStyleKeyboard(
     } else {
       (1f - transparency * 0.90f).coerceIn(0.15f, 1f)
     }
-  val charScale = settings.characterSizeScale.coerceIn(0.75f, 1.35f)
+  val oneHandedCharFactor =
+    if (isOneHanded) (0.86f + 0.14f * ((localOneHandedWidth - 0.68f) / 0.20f)).coerceIn(0.86f, 1.0f)
+    else 1.0f
+  val charScale = (settings.characterSizeScale * oneHandedCharFactor).coerceIn(0.70f, 1.35f)
 
   fun performTapFeedback(
     soundKind: KeyClickKind = KeyClickKind.STANDARD,
@@ -371,13 +436,67 @@ fun AppleStyleKeyboard(
   }
 
   val sideMargin = settings.sideMarginDp.coerceIn(0f, 24f).dp
+  val bottomMargin =
+    if (isLandscape) (settings.bottomMarginDp.coerceIn(0f, 28f) * 0.65f).dp
+    else settings.bottomMarginDp.coerceIn(0f, 28f).dp
+
+  val visualSurface =
+    when (uiState.layer) {
+      KeyboardLayer.EMOJI ->
+        if (isEmojiSearching) KeyboardVisualSurface.EMOJI_SEARCH
+        else KeyboardVisualSurface.EMOJI_GRID
+      KeyboardLayer.NUMBER_PAD -> KeyboardVisualSurface.NUMBER_PAD
+      KeyboardLayer.CLIPBOARD -> KeyboardVisualSurface.CLIPBOARD
+      KeyboardLayer.QWERTY,
+      KeyboardLayer.SYMBOLS_123,
+      KeyboardLayer.SYMBOLS_EXT -> KeyboardVisualSurface.MAIN_TYPING
+    }
+
+  val setOneHandedModeState: (OneHandedMode) -> Unit = { next ->
+    localOneHandedMode = next
+    if (next == OneHandedMode.OFF) {
+      isOneHandedScaleBarOpen = false
+    }
+    onSetOneHandedMode?.invoke(next)
+  }
+
+  val setOneHandedWidthState: (Float, Boolean) -> Unit = { nextFraction, persist ->
+    val clamped = nextFraction.coerceIn(0.68f, 0.88f)
+    localOneHandedWidth = clamped
+    if (persist) {
+      onSetOneHandedWidthFraction?.invoke(clamped)
+    }
+  }
+
+  val toggleOneHandedFromToolbar: () -> Unit = {
+    performTapFeedback(KeyClickKind.MODIFIER, playSound = false)
+    val next =
+      if (localOneHandedMode == OneHandedMode.OFF) OneHandedMode.RIGHT
+      else OneHandedMode.OFF
+    setOneHandedModeState(next)
+  }
+
+  val density = LocalDensity.current
+  val isFloating = localOneHandedMode == OneHandedMode.FLOATING
+
+  LaunchedEffect(isFloating) {
+    if (!isFloating) {
+      onFloatingBoundsChanged?.invoke(null)
+    }
+  }
+
+  DisposableEffect(Unit) {
+    onDispose {
+      onFloatingBoundsChanged?.invoke(null)
+    }
+  }
 
   CompositionLocalProvider(
     LocalLayoutDirection provides LayoutDirection.Ltr,
     LocalKeyboardFontFamily provides keyboardFontFamily,
   ) {
     Box(modifier = modifier.fillMaxWidth()) {
-      if (wallpaperBitmap != null) {
+      if (!isFloating && wallpaperBitmap != null) {
         // Blurred wallpaper background layer aligned to bottom of screen
         Box(
           modifier = Modifier
@@ -402,369 +521,868 @@ fun AppleStyleKeyboard(
         }
       }
 
-      Column(
-        modifier = Modifier
-          .fillMaxWidth()
-          .background(
-            Brush.verticalGradient(
-              colors = listOf(
-                Color(theme.backgroundColor).copy(alpha = effectiveAlpha),
-                Color(theme.backgroundSecondaryColor).copy(alpha = effectiveAlpha),
+      val maxFloatingTravelDp = 120.dp
+      val arenaModifier =
+        if (isFloating) {
+          Modifier
+            .fillMaxWidth()
+            .then(bottomInsetsModifier)
+            .padding(
+              start = sideMargin,
+              end = sideMargin,
+              top = maxFloatingTravelDp,
+              bottom = bottomMargin,
+            )
+        } else {
+          Modifier
+            .fillMaxWidth()
+            .background(
+              Brush.verticalGradient(
+                colors = listOf(
+                  Color(theme.backgroundColor).copy(alpha = effectiveAlpha),
+                  Color(theme.backgroundSecondaryColor).copy(alpha = effectiveAlpha),
+                )
               )
             )
-          )
-          .then(bottomInsetsModifier)
-          .padding(
-            start = sideMargin,
-            end = sideMargin,
-            bottom = if (isLandscape) 4.dp else 6.dp,
-          ),
-      ) {
-      if (uiState.layer == KeyboardLayer.EMOJI) {
-        EmojiKeyboardLayer(
-          theme = theme,
-          totalHeight = mainLayerHeight,
-          transparency = transparency,
-          recentEmojis = settings.recentEmojis,
-          charScale = charScale,
-          keyGap = keyGap,
-          rowGap = rowGap,
-          cancelToken = cancelToken,
-          isInputActive = { controller.isInputActive },
-          onEmojiClick = { emoji ->
-            performTapFeedback(KeyClickKind.STANDARD)
-            controller.onEmojiSelected(emoji)
-            onRecordRecentEmoji?.invoke(emoji)
-          },
-          onBackToAbc = {
-            performTapFeedback(KeyClickKind.MODIFIER)
-            controller.setLayer(KeyboardLayer.QWERTY)
-          },
-          onBackspaceDownFeedback = {
-            performTapFeedback(KeyClickKind.MODIFIER, playSound = true, isRepeat = false, triggerHaptic = true)
-          },
-          onBackspaceTap = {
-            controller.onBackspaceTap(currentSettings)
-          },
-          onBackspaceRepeatStart = {
-            controller.onBackspaceRepeatStart(currentSettings)
-          },
-          onBackspaceRepeatStep = { deleteWord ->
-            controller.onBackspaceRepeatStep(deleteWord)
-          },
-          onBackspaceRepeatEnd = {
-            controller.onBackspaceRepeatEnd(currentSettings)
-          },
-          onBackspaceRepeatFeedback = { triggerHaptic ->
-            performTapFeedback(KeyClickKind.MODIFIER, playSound = true, isRepeat = true, triggerHaptic = triggerHaptic)
-          },
-          onSearchKeyFeedback = {
-            performTapFeedback(KeyClickKind.STANDARD)
-          },
-        )
-      } else if (uiState.layer == KeyboardLayer.NUMBER_PAD) {
-        Spacer(modifier = Modifier.height(4.dp))
-        NumberPadLayer(
-          theme = theme,
-          actionType = uiState.imeActionType,
-          keyHeight = numPadKeyHeight,
-          rowGap = rowGap,
-          keyGap = keyGap,
-          transparency = transparency,
-          charScale = charScale,
-          cancelToken = cancelToken,
-          isInputActive = { controller.isInputActive },
-          onCharacterTap = { ch ->
-            performTapFeedback(KeyClickKind.STANDARD)
-            controller.onCharacterTap(ch, currentSettings)
-          },
-          onBackspaceDownFeedback = {
-            performTapFeedback(KeyClickKind.MODIFIER, playSound = true, isRepeat = false, triggerHaptic = true)
-          },
-          onBackspaceTap = {
-            controller.onBackspaceTap(currentSettings)
-          },
-          onBackspaceRepeatStart = {
-            controller.onBackspaceRepeatStart(currentSettings)
-          },
-          onBackspaceRepeatStep = { deleteWord ->
-            controller.onBackspaceRepeatStep(deleteWord)
-          },
-          onBackspaceRepeatEnd = {
-            controller.onBackspaceRepeatEnd(currentSettings)
-          },
-          onBackspaceRepeatFeedback = { triggerHaptic ->
-            performTapFeedback(KeyClickKind.MODIFIER, playSound = true, isRepeat = true, triggerHaptic = triggerHaptic)
-          },
-          onActionTap = {
-            performTapFeedback(KeyClickKind.MODIFIER)
-            controller.onEnterTap(currentSettings)
-          },
-          onSwitchToAbc = {
-            performTapFeedback(KeyClickKind.MODIFIER)
-            controller.setLayer(KeyboardLayer.QWERTY)
-          },
-        )
-      } else {
-        val utilityPanelHeight = keyHeight * 4 + rowGap * 3 + 6.dp + extraNumRowHeight
-        val showStripHere =
-          settings.showSuggestionStrip ||
-            uiState.layer == KeyboardLayer.CLIPBOARD
-
-        val effectiveQuickPaste =
-          if (settings.clipboardEnabled && settings.showQuickPasteSuggestion) quickPasteText
-          else null
-        val pinnedQuickSnippet =
-          if (settings.clipboardEnabled && settings.showQuickPasteSuggestion && !uiState.hasActiveWordPrefix) {
-            clipboardSnippets.firstOrNull { it.isPinned && !it.isSensitive }?.text
-          } else {
-            null
-          }
-
-        if (showStripHere) {
-          SuggestionStrip(
-            suggestions = uiState.suggestions,
-            liveSwipeWord = uiState.liveSwipeCandidate,
-            theme = theme,
-            stripHeight = stripHeight,
-            transparency = transparency,
-            isToolsExpanded = isStripToolsExpanded,
-            isClipboardActive = uiState.layer == KeyboardLayer.CLIPBOARD,
-            showVoiceKey = settings.showVoiceTypingKey,
-            quickPasteText = effectiveQuickPaste,
-            pinnedQuickSnippet = pinnedQuickSnippet,
-            onToggleTools = {
-              performTapFeedback(KeyClickKind.MODIFIER, playSound = false)
-              if (isStripToolsExpanded) {
-                isStripToolsExpanded = false
-                if (uiState.layer == KeyboardLayer.CLIPBOARD) {
-                  controller.setLayer(KeyboardLayer.QWERTY)
-                }
-              } else {
-                isStripToolsExpanded = true
-              }
-            },
-            onOpenClipboard = {
-              performTapFeedback(KeyClickKind.MODIFIER, playSound = false)
-              if (uiState.layer == KeyboardLayer.CLIPBOARD) {
-                controller.setLayer(KeyboardLayer.QWERTY)
-              } else {
-                onSyncSystemClipboard?.invoke()
-                controller.setLayer(KeyboardLayer.CLIPBOARD)
-              }
-            },
-            onOpenVoice =
-              if (onTriggerVoiceTyping != null) {
-                {
-                  performTapFeedback(KeyClickKind.MODIFIER, playSound = false)
-                  isStripToolsExpanded = false
-                  onTriggerVoiceTyping()
-                }
-              } else {
-                null
-              },
-            onOpenSettings = {
-              performTapFeedback(KeyClickKind.MODIFIER, playSound = false)
-              onOpenAppSettings?.invoke()
-            },
-            onQuickPasteClick = { clipText ->
-              performTapFeedback(KeyClickKind.STANDARD)
-              if (onPasteClipboardSnippet != null) {
-                onPasteClipboardSnippet(clipText)
-              } else {
-                controller.onClipboardSnippetSelected(clipText, currentSettings)
-              }
-            },
-            onDismissQuickPaste = {
-              performTapFeedback(KeyClickKind.MODIFIER)
-              onDismissQuickPaste?.invoke()
-            },
-            onSuggestionClick = { word ->
-              performTapFeedback(KeyClickKind.STANDARD)
-              controller.onSuggestionTapped(word, currentSettings)
-            },
-          )
-        } else {
-          Spacer(modifier = Modifier.height(4.dp))
+            .then(bottomInsetsModifier)
+            .padding(
+              start = sideMargin,
+              end = sideMargin,
+              bottom = bottomMargin,
+            )
         }
 
-        when (uiState.layer) {
-          KeyboardLayer.CLIPBOARD -> {
-            ClipboardKeyboardPanel(
-              snippets = clipboardSnippets,
-              clipboardEnabled = settings.clipboardEnabled,
-              onToggleClipboardEnabled = { enabled ->
-                performTapFeedback(KeyClickKind.MODIFIER)
-                onToggleClipboardEnabled?.invoke(enabled)
-              },
-              theme = theme,
-              panelHeight = utilityPanelHeight,
-              transparency = transparency,
-              onPasteSnippet = { snippetText ->
-                performTapFeedback(KeyClickKind.STANDARD)
-                if (onPasteClipboardSnippet != null) {
-                  onPasteClipboardSnippet(snippetText)
-                } else {
-                  controller.onClipboardSnippetSelected(snippetText, currentSettings)
-                }
-                isStripToolsExpanded = false
-                controller.setLayer(KeyboardLayer.QWERTY)
-              },
-              onTogglePin = { id ->
-                performTapFeedback(KeyClickKind.MODIFIER)
-                onTogglePinSnippet?.invoke(id)
-              },
-              onDeleteSnippet = { id ->
-                performTapFeedback(KeyClickKind.MODIFIER)
-                onDeleteClipboardSnippet?.invoke(id)
-              },
-              onClearUnpinned = {
-                performTapFeedback(KeyClickKind.MODIFIER)
-                onClearUnpinnedClipboard?.invoke()
-              },
-              onPruneExpired = {
-                onSyncSystemClipboard?.invoke()
-              },
-              onBackToAbc = {
-                performTapFeedback(KeyClickKind.MODIFIER)
-                isStripToolsExpanded = false
-                controller.setLayer(KeyboardLayer.QWERTY)
-              },
-            )
+      BoxWithConstraints(modifier = arenaModifier) {
+        val targetWidthFraction =
+          if (localOneHandedMode == OneHandedMode.OFF) 1f
+          else localOneHandedWidth.coerceIn(0.68f, 0.88f)
+        val animatedKeyboardWidth by animateDpAsState(
+          targetValue = (maxWidth * targetWidthFraction).coerceAtLeast(200.dp.coerceAtMost(maxWidth)),
+          animationSpec = spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow),
+          label = "one_handed_keyboard_width",
+        )
+        val dockedAlign =
+          when (localOneHandedMode) {
+            OneHandedMode.LEFT -> Alignment.BottomStart
+            OneHandedMode.RIGHT -> Alignment.BottomEnd
+            OneHandedMode.FLOATING -> Alignment.BottomStart
+            OneHandedMode.OFF -> Alignment.BottomCenter
           }
-          else -> {
-            Column(
-              modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = (padDp * 0.8f).dp, vertical = 3.dp),
-              verticalArrangement = Arrangement.spacedBy(rowGap),
-            ) {
-              when (uiState.layer) {
-                KeyboardLayer.QWERTY -> {
-                  QwertyGridOnly(
-                    language = activeLanguage,
-                    controller = controller,
-                    uiStateShift = uiState.shiftState,
-                    settings = settings,
-                    theme = theme,
-                    keyHeight = keyHeight,
-                    rowGap = rowGap,
-                    keyGap = keyGap,
-                    numRowHeight = numRowHeight,
-                    transparency = transparency,
-                    charScale = charScale,
-                    cancelToken = cancelToken,
-                    onKeyFeedback = ::performTapFeedback,
+        val gutterAlign =
+          when (localOneHandedMode) {
+            OneHandedMode.LEFT -> Alignment.CenterEnd
+            OneHandedMode.RIGHT -> Alignment.CenterStart
+            OneHandedMode.FLOATING,
+            OneHandedMode.OFF -> Alignment.CenterEnd
+          }
+        val gutterWidth = (maxWidth - animatedKeyboardWidth).coerceAtLeast(0.dp)
+        var dockedHeightPx by remember { mutableIntStateOf(0) }
+
+        if (
+          (localOneHandedMode == OneHandedMode.LEFT || localOneHandedMode == OneHandedMode.RIGHT) &&
+            gutterWidth >= 32.dp
+        ) {
+          OneHandedSideGutter(
+            mode = localOneHandedMode,
+            widthFraction = localOneHandedWidth,
+            totalContainerWidthPx = with(density) { maxWidth.toPx() },
+            theme = theme,
+            transparency = transparency,
+            isScaleBarExpanded = isOneHandedScaleBarOpen,
+            onToggleSide = {
+              performTapFeedback(KeyClickKind.MODIFIER, playSound = false)
+              val flipped =
+                if (localOneHandedMode == OneHandedMode.LEFT) OneHandedMode.RIGHT
+                else OneHandedMode.LEFT
+              setOneHandedModeState(flipped)
+            },
+            onSwitchToFloating = {
+              performTapFeedback(KeyClickKind.MODIFIER, playSound = false)
+              setOneHandedModeState(OneHandedMode.FLOATING)
+            },
+            onExitOneHanded = {
+              performTapFeedback(KeyClickKind.MODIFIER, playSound = false)
+              setOneHandedModeState(OneHandedMode.OFF)
+            },
+            onToggleScaleBar = {
+              performTapFeedback(KeyClickKind.MODIFIER, playSound = false)
+              isOneHandedScaleBarOpen = !isOneHandedScaleBarOpen
+            },
+            onWidthFractionChange = { next ->
+              setOneHandedWidthState(next, false)
+            },
+            onWidthDragFinished = { finalFraction ->
+              setOneHandedWidthState(finalFraction, true)
+            },
+            modifier = Modifier
+              .width(gutterWidth)
+              .then(
+                if (dockedHeightPx > 0) Modifier.height(with(density) { dockedHeightPx.toDp() })
+                else Modifier
+              )
+              .align(gutterAlign),
+          )
+        }
+
+        val maxWidthPx = with(density) { maxWidth.toPx() }
+        val cardWidthPx = with(density) { animatedKeyboardWidth.toPx() }
+        val maxXTravelPx = (maxWidthPx - cardWidthPx).coerceAtLeast(1f)
+        val floatingXPx =
+          ((maxWidthPx - cardWidthPx).coerceAtLeast(0f) * localFloatingXFraction.coerceIn(0f, 1f))
+            .roundToInt()
+        val floatingYPx =
+          with(density) { localFloatingYDp.coerceIn(0f, 120f).dp.toPx() }.roundToInt()
+        val floatingShape = RoundedCornerShape(20.dp)
+        val floatingBgAlpha = effectiveAlpha.coerceAtLeast(0.84f)
+
+        val containerModifier =
+          if (isFloating) {
+            Modifier
+              .width(animatedKeyboardWidth)
+              .align(Alignment.BottomStart)
+              .offset { IntOffset(floatingXPx, -floatingYPx) }
+              .onSizeChanged { dockedHeightPx = it.height }
+              .onGloballyPositioned { coords ->
+                val b = coords.boundsInRoot()
+                onFloatingBoundsChanged?.invoke(
+                  android.graphics.Rect(
+                    b.left.roundToInt(),
+                    b.top.roundToInt(),
+                    b.right.roundToInt(),
+                    b.bottom.roundToInt(),
                   )
-                }
-                KeyboardLayer.SYMBOLS_123, KeyboardLayer.SYMBOLS_EXT -> {
-                  SymbolsGridOnly(
-                    language = activeLanguage,
-                    isExtended = uiState.layer == KeyboardLayer.SYMBOLS_EXT,
-                    controller = controller,
-                    settings = settings,
-                    theme = theme,
-                    keyHeight = keyHeight,
-                    rowGap = rowGap,
-                    keyGap = keyGap,
-                    transparency = transparency,
-                    charScale = charScale,
-                    cancelToken = cancelToken,
-                    onKeyFeedback = ::performTapFeedback,
-                  )
-                }
-                else -> Unit
+                )
               }
-
-              val isSymbols =
-                uiState.layer == KeyboardLayer.SYMBOLS_123 || uiState.layer == KeyboardLayer.SYMBOLS_EXT
-              val leftSwitchLabel =
-                if (isSymbols) {
-                  if (activeLanguage == KeyboardLanguage.ARABIC) "أ ب ج" else "ABC"
-                } else {
-                  if (activeLanguage == KeyboardLanguage.ARABIC) "١٢٣" else "123"
-                }
-              val globeHiddenBySpaceSwipe =
-                settings.hideGlobeWhenSpaceSwipe &&
-                  settings.spaceSwipeAction != SpaceSwipeAction.CURSOR_CONTROL
-              val showGlobeButton =
-                !globeHiddenBySpaceSwipe &&
-                  (settings.enabledLanguageCodes.size > 1 ||
-                    settings.globeKeyAction == GlobeKeyAction.SWITCH_KEYBOARD ||
-                    onGlobeLongPress != null ||
-                    onSwitchSystemKeyboard != null)
-
-              BottomControlRow(
-                language = activeLanguage,
-                enabledLanguageCount = settings.enabledLanguageCodes.size,
-                actionType = uiState.imeActionType,
-                leftLabel = leftSwitchLabel,
-                showGlobe = showGlobeButton,
-                showPunctuation = isSymbols,
-                spaceSwipeAction = settings.spaceSwipeAction,
-                spaceCursorHoldDelayMs = settings.spaceCursorHoldDelayMs,
-                minimalSpaceBar = settings.minimalSpaceBar,
-                globeKeyAction = settings.globeKeyAction,
-                keyHeight = keyHeight,
-                keyGap = keyGap,
-                transparency = transparency,
-                charScale = charScale,
-                cancelToken = cancelToken,
-                onLeftSwitch = {
-                  performTapFeedback(KeyClickKind.MODIFIER)
-                  controller.setLayer(
-                    if (isSymbols) KeyboardLayer.QWERTY else KeyboardLayer.SYMBOLS_123
+              .shadow(
+                elevation = 8.dp,
+                shape = floatingShape,
+                clip = false,
+                ambientColor = Color.Black.copy(alpha = if (theme.isDark) 0.45f else 0.16f),
+                spotColor = Color.Black.copy(alpha = if (theme.isDark) 0.50f else 0.20f),
+              )
+              .clip(floatingShape)
+              .background(
+                Brush.verticalGradient(
+                  colors = listOf(
+                    Color(theme.backgroundColor).copy(alpha = floatingBgAlpha),
+                    Color(theme.backgroundSecondaryColor).copy(alpha = floatingBgAlpha),
                   )
-                },
-                onPunctuationTap = { ch ->
-                  performTapFeedback(KeyClickKind.STANDARD)
-                  controller.onCharacterTap(ch, settings)
-                },
-                onEmojiClick = {
-                  performTapFeedback(KeyClickKind.MODIFIER)
-                  controller.setLayer(KeyboardLayer.EMOJI)
-                },
-                onGlobeClick = {
-                  performTapFeedback(KeyClickKind.MODIFIER)
-                  if (settings.globeKeyAction == GlobeKeyAction.SWITCH_KEYBOARD) {
-                    (onSwitchSystemKeyboard ?: onGlobeLongPress)?.invoke()
-                  } else {
-                    onCycleLanguage?.invoke(1)
-                  }
-                },
-                onGlobeLongPress = onGlobeLongPress ?: onSwitchSystemKeyboard,
-                onSpaceTap = {
-                  performTapFeedback(KeyClickKind.MODIFIER)
-                  controller.onSpaceTap(settings)
-                },
-                onSpaceCursorArmed = {
-                  performTapFeedback(KeyClickKind.MODIFIER, playSound = false)
-                },
-                onSpaceTrackpadStep = { delta ->
-                  performTapFeedback(KeyClickKind.MODIFIER, playSound = false)
-                  controller.onSpaceTrackpadMove(delta)
-                },
-                onSpaceSwipeLanguage = { delta ->
-                  performTapFeedback(KeyClickKind.MODIFIER)
-                  onCycleLanguage?.invoke(delta)
-                },
-                onSpaceSwipeKeyboard = {
-                  performTapFeedback(KeyClickKind.MODIFIER)
-                  (onSwitchSystemKeyboard ?: onGlobeLongPress)?.invoke()
-                },
-                onEnterTap = {
-                  performTapFeedback(KeyClickKind.MODIFIER)
-                  controller.onEnterTap(settings)
-                },
-                theme = theme,
+                )
+              )
+              .border(
+                width = 0.5.dp,
+                color =
+                  if (theme.isDark) Color.White.copy(alpha = 0.14f)
+                  else Color.Black.copy(alpha = 0.10f),
+                shape = floatingShape,
+              )
+              .testTag("keyboard_floating_card")
+          } else {
+            Modifier
+              .width(animatedKeyboardWidth)
+              .align(dockedAlign)
+              .onSizeChanged { dockedHeightPx = it.height }
+              .testTag("keyboard_docked_container")
+          }
+
+        Box(modifier = containerModifier) {
+          if (isFloating && wallpaperBitmap != null) {
+            Box(
+              modifier = Modifier
+                .matchParentSize()
+                .clip(floatingShape)
+                .blur(settings.wallpaperBlurRadiusDp.dp)
+            ) {
+              Image(
+                bitmap = wallpaperBitmap,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                alignment = Alignment.BottomCenter,
+                modifier = Modifier.fillMaxSize(),
+              )
+            }
+            if (settings.wallpaperDimAmount > 0.01f) {
+              Box(
+                modifier = Modifier
+                  .matchParentSize()
+                  .background(Color.Black.copy(alpha = settings.wallpaperDimAmount))
               )
             }
           }
+
+          Column(modifier = Modifier.fillMaxWidth()) {
+            AnimatedVisibility(visible = isOneHanded && isOneHandedScaleBarOpen) {
+              OneHandedScaleStrip(
+                mode = localOneHandedMode,
+                widthFraction = localOneHandedWidth,
+                theme = theme,
+                transparency = transparency,
+                onSelectSide = { side ->
+                  performTapFeedback(KeyClickKind.MODIFIER, playSound = false)
+                  setOneHandedModeState(side)
+                },
+                onStepWidth = { next ->
+                  performTapFeedback(KeyClickKind.MODIFIER, playSound = false)
+                  setOneHandedWidthState(next, true)
+                },
+                onDone = {
+                  performTapFeedback(KeyClickKind.MODIFIER, playSound = false)
+                  isOneHandedScaleBarOpen = false
+                },
+              )
+            }
+          AnimatedContent(
+          targetState = visualSurface,
+          transitionSpec = {
+            val transition =
+              when {
+                targetState == KeyboardVisualSurface.EMOJI_GRID &&
+                  initialState == KeyboardVisualSurface.MAIN_TYPING ->
+                  (fadeIn(tween(190, easing = FastOutSlowInEasing)) +
+                    slideInVertically(tween(210, easing = FastOutSlowInEasing)) { it / 20 }) togetherWith
+                    fadeOut(tween(130, easing = FastOutSlowInEasing))
+                targetState == KeyboardVisualSurface.MAIN_TYPING &&
+                  initialState == KeyboardVisualSurface.EMOJI_GRID ->
+                  (fadeIn(tween(190, easing = FastOutSlowInEasing)) +
+                    slideInVertically(tween(210, easing = FastOutSlowInEasing)) { -it / 24 }) togetherWith
+                    fadeOut(tween(130, easing = FastOutSlowInEasing))
+                targetState == KeyboardVisualSurface.EMOJI_SEARCH ||
+                  initialState == KeyboardVisualSurface.EMOJI_SEARCH ->
+                  (fadeIn(tween(175, easing = FastOutSlowInEasing)) +
+                    slideInVertically(tween(190, easing = FastOutSlowInEasing)) {
+                      if (targetState == KeyboardVisualSurface.EMOJI_SEARCH) it / 24 else -it / 24
+                    }) togetherWith fadeOut(tween(120, easing = FastOutSlowInEasing))
+                else ->
+                  fadeIn(tween(150, easing = FastOutSlowInEasing)) togetherWith
+                    fadeOut(tween(110, easing = FastOutSlowInEasing))
+              }
+            transition using SizeTransform(clip = false)
+          },
+          label = "ios_keyboard_layer_transition",
+          modifier = Modifier.fillMaxWidth(),
+        ) { surface ->
+          when (surface) {
+            KeyboardVisualSurface.EMOJI_GRID -> {
+              EmojiKeyboardLayer(
+                theme = theme,
+                totalHeight = mainLayerHeight,
+                transparency = transparency,
+                recentEmojis = settings.recentEmojis,
+                charScale = charScale,
+                keyGap = keyGap,
+                cancelToken = cancelToken,
+                isInputActive = { controller.isInputActive },
+                onOpenSearch = {
+                  emojiSearchQuery = ""
+                  emojiSearchLayer = KeyboardLayer.QWERTY
+                  emojiSearchShift = ShiftState.OFF
+                  isEmojiSearching = true
+                },
+                onEmojiClick = { emoji ->
+                  performTapFeedback(KeyClickKind.STANDARD)
+                  controller.onEmojiSelected(emoji)
+                  onRecordRecentEmoji?.invoke(emoji)
+                },
+                onBackToAbc = {
+                  performTapFeedback(KeyClickKind.MODIFIER)
+                  isEmojiSearching = false
+                  controller.setLayer(KeyboardLayer.QWERTY)
+                },
+                onBackspaceDownFeedback = {
+                  performTapFeedback(KeyClickKind.MODIFIER, playSound = true, isRepeat = false, triggerHaptic = true)
+                },
+                onBackspaceTap = {
+                  controller.onBackspaceTap(currentSettings)
+                },
+                onBackspaceRepeatStart = {
+                  controller.onBackspaceRepeatStart(currentSettings)
+                },
+                onBackspaceRepeatStep = { deleteWord ->
+                  controller.onBackspaceRepeatStep(deleteWord)
+                },
+                onBackspaceRepeatEnd = {
+                  controller.onBackspaceRepeatEnd(currentSettings)
+                },
+                onBackspaceRepeatFeedback = { triggerHaptic ->
+                  performTapFeedback(KeyClickKind.MODIFIER, playSound = true, isRepeat = true, triggerHaptic = triggerHaptic)
+                },
+                onSearchKeyFeedback = {
+                  performTapFeedback(KeyClickKind.STANDARD)
+                },
+              )
+            }
+
+            KeyboardVisualSurface.NUMBER_PAD -> {
+              Column(modifier = Modifier.fillMaxWidth()) {
+                Spacer(modifier = Modifier.height(4.dp))
+                NumberPadLayer(
+                  theme = theme,
+                  actionType = uiState.imeActionType,
+                  keyHeight = numPadKeyHeight,
+                  rowGap = rowGap,
+                  keyGap = keyGap,
+                  transparency = transparency,
+                  charScale = charScale,
+                  cancelToken = cancelToken,
+                  isInputActive = { controller.isInputActive },
+                  onCharacterTap = { ch ->
+                    performTapFeedback(KeyClickKind.STANDARD)
+                    controller.onCharacterTap(ch, currentSettings)
+                  },
+                  onBackspaceDownFeedback = {
+                    performTapFeedback(KeyClickKind.MODIFIER, playSound = true, isRepeat = false, triggerHaptic = true)
+                  },
+                  onBackspaceTap = {
+                    controller.onBackspaceTap(currentSettings)
+                  },
+                  onBackspaceRepeatStart = {
+                    controller.onBackspaceRepeatStart(currentSettings)
+                  },
+                  onBackspaceRepeatStep = { deleteWord ->
+                    controller.onBackspaceRepeatStep(deleteWord)
+                  },
+                  onBackspaceRepeatEnd = {
+                    controller.onBackspaceRepeatEnd(currentSettings)
+                  },
+                  onBackspaceRepeatFeedback = { triggerHaptic ->
+                    performTapFeedback(KeyClickKind.MODIFIER, playSound = true, isRepeat = true, triggerHaptic = triggerHaptic)
+                  },
+                  onActionTap = {
+                    performTapFeedback(KeyClickKind.MODIFIER)
+                    controller.onEnterTap(currentSettings)
+                  },
+                  onSwitchToAbc = {
+                    performTapFeedback(KeyClickKind.MODIFIER)
+                    controller.setLayer(KeyboardLayer.QWERTY)
+                  },
+                )
+              }
+            }
+
+            KeyboardVisualSurface.CLIPBOARD -> {
+              val utilityPanelHeight = keyHeight * 4 + rowGap * 3 + 6.dp + extraNumRowHeight
+              val effectiveQuickPaste =
+                if (settings.clipboardEnabled && settings.showQuickPasteSuggestion) quickPasteText
+                else null
+              val pinnedQuickSnippet =
+                if (settings.clipboardEnabled && settings.showQuickPasteSuggestion && !uiState.hasActiveWordPrefix) {
+                  clipboardSnippets.firstOrNull { it.isPinned && !it.isSensitive }?.text
+                } else {
+                  null
+                }
+              Column(modifier = Modifier.fillMaxWidth()) {
+                SuggestionStrip(
+                  suggestions = uiState.suggestions,
+                  liveSwipeWord = uiState.liveSwipeCandidate,
+                  theme = theme,
+                  stripHeight = stripHeight,
+                  transparency = transparency,
+                  isToolsExpanded = isStripToolsExpanded,
+                  isClipboardActive = true,
+                  isOneHandedActive = isOneHanded,
+                  showVoiceKey = settings.showVoiceTypingKey,
+                  quickPasteText = effectiveQuickPaste,
+                  pinnedQuickSnippet = pinnedQuickSnippet,
+                  contextualEmojis =
+                    if (settings.showContextualEmojiSuggestions) uiState.contextualEmojis
+                    else emptyList(),
+                  onToggleTools = {
+                    performTapFeedback(KeyClickKind.MODIFIER, playSound = false)
+                    isStripToolsExpanded = false
+                    controller.setLayer(KeyboardLayer.QWERTY)
+                  },
+                  onOpenClipboard = {
+                    performTapFeedback(KeyClickKind.MODIFIER, playSound = false)
+                    controller.setLayer(KeyboardLayer.QWERTY)
+                  },
+                  onToggleOneHanded = toggleOneHandedFromToolbar,
+                  onOpenVoice =
+                    if (onTriggerVoiceTyping != null) {
+                      {
+                        performTapFeedback(KeyClickKind.MODIFIER, playSound = false)
+                        isStripToolsExpanded = false
+                        onTriggerVoiceTyping()
+                      }
+                    } else {
+                      null
+                    },
+                  onOpenSettings = {
+                    performTapFeedback(KeyClickKind.MODIFIER, playSound = false)
+                    onOpenAppSettings?.invoke()
+                  },
+                  onQuickPasteClick = { clipText ->
+                    performTapFeedback(KeyClickKind.STANDARD)
+                    if (onPasteClipboardSnippet != null) {
+                      onPasteClipboardSnippet(clipText)
+                    } else {
+                      controller.onClipboardSnippetSelected(clipText, currentSettings)
+                    }
+                  },
+                  onDismissQuickPaste = {
+                    performTapFeedback(KeyClickKind.MODIFIER)
+                    onDismissQuickPaste?.invoke()
+                  },
+                  onContextualEmojiClick = { emoji ->
+                    performTapFeedback(KeyClickKind.STANDARD)
+                    controller.onContextualEmojiSelected(emoji, currentSettings)
+                    onRecordRecentEmoji?.invoke(emoji)
+                  },
+                  onSuggestionClick = { word ->
+                    performTapFeedback(KeyClickKind.STANDARD)
+                    controller.onSuggestionTapped(word, currentSettings)
+                  },
+                )
+                ClipboardKeyboardPanel(
+                  snippets = clipboardSnippets,
+                  clipboardEnabled = settings.clipboardEnabled,
+                  onToggleClipboardEnabled = { enabled ->
+                    performTapFeedback(KeyClickKind.MODIFIER)
+                    onToggleClipboardEnabled?.invoke(enabled)
+                  },
+                  theme = theme,
+                  panelHeight = utilityPanelHeight,
+                  transparency = transparency,
+                  onPasteSnippet = { snippetText ->
+                    performTapFeedback(KeyClickKind.STANDARD)
+                    if (onPasteClipboardSnippet != null) {
+                      onPasteClipboardSnippet(snippetText)
+                    } else {
+                      controller.onClipboardSnippetSelected(snippetText, currentSettings)
+                    }
+                    isStripToolsExpanded = false
+                    controller.setLayer(KeyboardLayer.QWERTY)
+                  },
+                  onTogglePin = { id ->
+                    performTapFeedback(KeyClickKind.MODIFIER)
+                    onTogglePinSnippet?.invoke(id)
+                  },
+                  onDeleteSnippet = { id ->
+                    performTapFeedback(KeyClickKind.MODIFIER)
+                    onDeleteClipboardSnippet?.invoke(id)
+                  },
+                  onClearUnpinned = {
+                    performTapFeedback(KeyClickKind.MODIFIER)
+                    onClearUnpinnedClipboard?.invoke()
+                  },
+                  onPruneExpired = {
+                    onSyncSystemClipboard?.invoke()
+                  },
+                  onBackToAbc = {
+                    performTapFeedback(KeyClickKind.MODIFIER)
+                    isStripToolsExpanded = false
+                    controller.setLayer(KeyboardLayer.QWERTY)
+                  },
+                )
+              }
+            }
+
+            KeyboardVisualSurface.MAIN_TYPING,
+            KeyboardVisualSurface.EMOJI_SEARCH -> {
+              val isEmojiSearch = surface == KeyboardVisualSurface.EMOJI_SEARCH
+              val activeLayer = if (isEmojiSearch) emojiSearchLayer else uiState.layer
+              val activeShift = if (isEmojiSearch) emojiSearchShift else uiState.shiftState
+
+              Column(modifier = Modifier.fillMaxWidth()) {
+                if (isEmojiSearch) {
+                  EmojiSearchHeaderStrip(
+                    theme = theme,
+                    transparency = transparency,
+                    searchQuery = emojiSearchQuery,
+                    recentEmojis = settings.recentEmojis,
+                    compactHeight = isLandscape,
+                    onQueryChange = { emojiSearchQuery = it },
+                    onEmojiClick = { emoji ->
+                      performTapFeedback(KeyClickKind.STANDARD)
+                      controller.onEmojiSelected(emoji)
+                      onRecordRecentEmoji?.invoke(emoji)
+                    },
+                    onCancelSearch = {
+                      isEmojiSearching = false
+                      emojiSearchQuery = ""
+                      emojiSearchLayer = KeyboardLayer.QWERTY
+                      emojiSearchShift = ShiftState.OFF
+                    },
+                    onKeyFeedback = {
+                      performTapFeedback(KeyClickKind.MODIFIER)
+                    },
+                  )
+                } else if (settings.showSuggestionStrip) {
+                  val effectiveQuickPaste =
+                    if (settings.clipboardEnabled && settings.showQuickPasteSuggestion) quickPasteText
+                    else null
+                  val pinnedQuickSnippet =
+                    if (settings.clipboardEnabled && settings.showQuickPasteSuggestion && !uiState.hasActiveWordPrefix) {
+                      clipboardSnippets.firstOrNull { it.isPinned && !it.isSensitive }?.text
+                    } else {
+                      null
+                    }
+                  SuggestionStrip(
+                    suggestions = uiState.suggestions,
+                    liveSwipeWord = uiState.liveSwipeCandidate,
+                    theme = theme,
+                    stripHeight = stripHeight,
+                    transparency = transparency,
+                    isToolsExpanded = isStripToolsExpanded,
+                    isClipboardActive = false,
+                    isOneHandedActive = isOneHanded,
+                    showVoiceKey = settings.showVoiceTypingKey,
+                    quickPasteText = effectiveQuickPaste,
+                    pinnedQuickSnippet = pinnedQuickSnippet,
+                    contextualEmojis =
+                      if (settings.showContextualEmojiSuggestions) uiState.contextualEmojis
+                      else emptyList(),
+                    onToggleTools = {
+                      performTapFeedback(KeyClickKind.MODIFIER, playSound = false)
+                      isStripToolsExpanded = !isStripToolsExpanded
+                    },
+                    onOpenClipboard = {
+                      performTapFeedback(KeyClickKind.MODIFIER, playSound = false)
+                      onSyncSystemClipboard?.invoke()
+                      controller.setLayer(KeyboardLayer.CLIPBOARD)
+                    },
+                    onToggleOneHanded = toggleOneHandedFromToolbar,
+                    onOpenVoice =
+                      if (onTriggerVoiceTyping != null) {
+                        {
+                          performTapFeedback(KeyClickKind.MODIFIER, playSound = false)
+                          isStripToolsExpanded = false
+                          onTriggerVoiceTyping()
+                        }
+                      } else {
+                        null
+                      },
+                    onOpenSettings = {
+                      performTapFeedback(KeyClickKind.MODIFIER, playSound = false)
+                      onOpenAppSettings?.invoke()
+                    },
+                    onQuickPasteClick = { clipText ->
+                      performTapFeedback(KeyClickKind.STANDARD)
+                      if (onPasteClipboardSnippet != null) {
+                        onPasteClipboardSnippet(clipText)
+                      } else {
+                        controller.onClipboardSnippetSelected(clipText, currentSettings)
+                      }
+                    },
+                    onDismissQuickPaste = {
+                      performTapFeedback(KeyClickKind.MODIFIER)
+                      onDismissQuickPaste?.invoke()
+                    },
+                    onContextualEmojiClick = { emoji ->
+                      performTapFeedback(KeyClickKind.STANDARD)
+                      controller.onContextualEmojiSelected(emoji, currentSettings)
+                      onRecordRecentEmoji?.invoke(emoji)
+                    },
+                    onSuggestionClick = { word ->
+                      performTapFeedback(KeyClickKind.STANDARD)
+                      controller.onSuggestionTapped(word, currentSettings)
+                    },
+                  )
+                } else {
+                  Spacer(modifier = Modifier.height(4.dp))
+                }
+
+                // Shared main keyboard grid + bottom row preserving identical keycap dimensions
+                // and spacing whether typing normally or searching emojis (only omitting the emoji
+                // key next to Spacebar during emoji search).
+                Column(
+                  modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = (padDp * 0.8f).dp, vertical = 3.dp),
+                  verticalArrangement = Arrangement.spacedBy(rowGap),
+                ) {
+                  val appendSearchChar: (String) -> Unit = { ch ->
+                    val formatted =
+                      if (activeLanguage.hasShiftCase && ch.length == 1 && ch[0].isLetter()) {
+                        when (emojiSearchShift) {
+                          ShiftState.OFF -> ch.lowercase()
+                          ShiftState.SINGLE, ShiftState.CAPS_LOCK -> ch.uppercase()
+                        }
+                      } else {
+                        ch
+                      }
+                    emojiSearchQuery += formatted
+                    if (
+                      activeLanguage.hasShiftCase &&
+                      emojiSearchShift == ShiftState.SINGLE &&
+                      formatted.firstOrNull()?.isLetter() == true
+                    ) {
+                      emojiSearchShift = ShiftState.OFF
+                    }
+                  }
+
+                  when (activeLayer) {
+                    KeyboardLayer.SYMBOLS_123, KeyboardLayer.SYMBOLS_EXT -> {
+                      SymbolsGridOnly(
+                        language = activeLanguage,
+                        isExtended = activeLayer == KeyboardLayer.SYMBOLS_EXT,
+                        controller = controller,
+                        settings = settings,
+                        theme = theme,
+                        keyHeight = keyHeight,
+                        rowGap = rowGap,
+                        keyGap = keyGap,
+                        transparency = transparency,
+                        charScale = charScale,
+                        cancelToken = cancelToken,
+                        onCharacterTapOverride =
+                          if (isEmojiSearch) { ch -> emojiSearchQuery += ch } else null,
+                        onSwitchLayerOverride =
+                          if (isEmojiSearch) { next -> emojiSearchLayer = next } else null,
+                        onBackspaceTapOverride =
+                          if (isEmojiSearch) {
+                            {
+                              if (emojiSearchQuery.isNotEmpty()) {
+                                emojiSearchQuery = emojiSearchQuery.dropLast(1)
+                              }
+                            }
+                          } else {
+                            null
+                          },
+                        onBackspaceRepeatStartOverride =
+                          if (isEmojiSearch) {
+                            {
+                              if (emojiSearchQuery.isNotEmpty()) {
+                                emojiSearchQuery = emojiSearchQuery.dropLast(1)
+                              }
+                            }
+                          } else {
+                            null
+                          },
+                        onBackspaceRepeatStepOverride =
+                          if (isEmojiSearch) {
+                            {
+                              if (emojiSearchQuery.isNotEmpty()) {
+                                emojiSearchQuery = emojiSearchQuery.dropLast(1)
+                              }
+                            }
+                          } else {
+                            null
+                          },
+                        onBackspaceRepeatEndOverride = if (isEmojiSearch) { {} } else null,
+                        onKeyFeedback = ::performTapFeedback,
+                      )
+                    }
+                    else -> {
+                      QwertyGridOnly(
+                        language = activeLanguage,
+                        controller = controller,
+                        uiStateShift = activeShift,
+                        settings = settings,
+                        theme = theme,
+                        keyHeight = keyHeight,
+                        rowGap = rowGap,
+                        keyGap = keyGap,
+                        numRowHeight = numRowHeight,
+                        transparency = transparency,
+                        charScale = charScale,
+                        cancelToken = cancelToken,
+                        gestureEnabledOverride = if (isEmojiSearch) false else null,
+                        onCharacterTapOverride = if (isEmojiSearch) appendSearchChar else null,
+                        onShiftTapOverride =
+                          if (isEmojiSearch) {
+                            {
+                              if (activeLanguage.hasShiftCase) {
+                                emojiSearchShift =
+                                  when (emojiSearchShift) {
+                                    ShiftState.OFF -> ShiftState.SINGLE
+                                    ShiftState.SINGLE -> ShiftState.CAPS_LOCK
+                                    ShiftState.CAPS_LOCK -> ShiftState.OFF
+                                  }
+                              }
+                            }
+                          } else {
+                            null
+                          },
+                        onBackspaceTapOverride =
+                          if (isEmojiSearch) {
+                            {
+                              if (emojiSearchQuery.isNotEmpty()) {
+                                emojiSearchQuery = emojiSearchQuery.dropLast(1)
+                              }
+                            }
+                          } else {
+                            null
+                          },
+                        onBackspaceRepeatStartOverride =
+                          if (isEmojiSearch) {
+                            {
+                              if (emojiSearchQuery.isNotEmpty()) {
+                                emojiSearchQuery = emojiSearchQuery.dropLast(1)
+                              }
+                            }
+                          } else {
+                            null
+                          },
+                        onBackspaceRepeatStepOverride =
+                          if (isEmojiSearch) {
+                            {
+                              if (emojiSearchQuery.isNotEmpty()) {
+                                emojiSearchQuery = emojiSearchQuery.dropLast(1)
+                              }
+                            }
+                          } else {
+                            null
+                          },
+                        onBackspaceRepeatEndOverride = if (isEmojiSearch) { {} } else null,
+                        onKeyFeedback = ::performTapFeedback,
+                      )
+                    }
+                  }
+
+                  val isSymbols =
+                    activeLayer == KeyboardLayer.SYMBOLS_123 || activeLayer == KeyboardLayer.SYMBOLS_EXT
+                  val leftSwitchLabel =
+                    if (isSymbols) {
+                      if (activeLanguage == KeyboardLanguage.ARABIC) "أ ب ج" else "ABC"
+                    } else {
+                      if (activeLanguage == KeyboardLanguage.ARABIC) "١٢٣" else "123"
+                    }
+                  val globeHiddenBySpaceSwipe =
+                    settings.hideGlobeWhenSpaceSwipe &&
+                      settings.spaceSwipeAction != SpaceSwipeAction.CURSOR_CONTROL
+                  val showGlobeButton =
+                    !globeHiddenBySpaceSwipe &&
+                      (settings.enabledLanguageCodes.size > 1 ||
+                        settings.globeKeyAction == GlobeKeyAction.SWITCH_KEYBOARD ||
+                        onGlobeLongPress != null ||
+                        onSwitchSystemKeyboard != null)
+
+                  BottomControlRow(
+                    language = activeLanguage,
+                    enabledLanguageCount = settings.enabledLanguageCodes.size,
+                    actionType = if (isEmojiSearch) ImeActionType.SEARCH else uiState.imeActionType,
+                    leftLabel = leftSwitchLabel,
+                    showEmoji = !isEmojiSearch,
+                    showGlobe = showGlobeButton,
+                    showPunctuation = isSymbols,
+                    spaceSwipeAction = settings.spaceSwipeAction,
+                    spaceCursorHoldDelayMs = settings.spaceCursorHoldDelayMs,
+                    minimalSpaceBar = settings.minimalSpaceBar,
+                    globeKeyAction = settings.globeKeyAction,
+                    keyHeight = keyHeight,
+                    keyGap = keyGap,
+                    transparency = transparency,
+                    charScale = charScale,
+                    cancelToken = cancelToken,
+                    onLeftSwitch = {
+                      performTapFeedback(KeyClickKind.MODIFIER)
+                      if (isEmojiSearch) {
+                        emojiSearchLayer =
+                          if (isSymbols) KeyboardLayer.QWERTY else KeyboardLayer.SYMBOLS_123
+                      } else {
+                        controller.setLayer(
+                          if (isSymbols) KeyboardLayer.QWERTY else KeyboardLayer.SYMBOLS_123
+                        )
+                      }
+                    },
+                    onPunctuationTap = { ch ->
+                      performTapFeedback(KeyClickKind.STANDARD)
+                      if (isEmojiSearch) {
+                        emojiSearchQuery += ch
+                      } else {
+                        controller.onCharacterTap(ch, settings)
+                      }
+                    },
+                    onEmojiClick = {
+                      performTapFeedback(KeyClickKind.MODIFIER)
+                      controller.setLayer(KeyboardLayer.EMOJI)
+                    },
+                    onGlobeClick = {
+                      performTapFeedback(KeyClickKind.MODIFIER)
+                      if (settings.globeKeyAction == GlobeKeyAction.SWITCH_KEYBOARD) {
+                        (onSwitchSystemKeyboard ?: onGlobeLongPress)?.invoke()
+                      } else {
+                        onCycleLanguage?.invoke(1)
+                      }
+                    },
+                    onGlobeLongPress = onGlobeLongPress ?: onSwitchSystemKeyboard,
+                    onSpaceTap = {
+                      performTapFeedback(KeyClickKind.MODIFIER)
+                      if (isEmojiSearch) {
+                        if (emojiSearchQuery.isNotEmpty() && !emojiSearchQuery.endsWith(" ")) {
+                          emojiSearchQuery += " "
+                        }
+                      } else {
+                        controller.onSpaceTap(settings)
+                      }
+                    },
+                    onSpaceCursorArmed = {
+                      if (!isEmojiSearch) {
+                        performTapFeedback(KeyClickKind.MODIFIER, playSound = false)
+                      }
+                    },
+                    onSpaceTrackpadStep = { delta ->
+                      if (!isEmojiSearch) {
+                        performTapFeedback(KeyClickKind.MODIFIER, playSound = false)
+                        controller.onSpaceTrackpadMove(delta)
+                      }
+                    },
+                    onSpaceSwipeLanguage = { delta ->
+                      performTapFeedback(KeyClickKind.MODIFIER)
+                      onCycleLanguage?.invoke(delta)
+                    },
+                    onSpaceSwipeKeyboard = {
+                      performTapFeedback(KeyClickKind.MODIFIER)
+                      (onSwitchSystemKeyboard ?: onGlobeLongPress)?.invoke()
+                    },
+                    onEnterTap = {
+                      performTapFeedback(KeyClickKind.MODIFIER)
+                      if (isEmojiSearch) {
+                        isEmojiSearching = false
+                        emojiSearchQuery = ""
+                        emojiSearchLayer = KeyboardLayer.QWERTY
+                        emojiSearchShift = ShiftState.OFF
+                      } else {
+                        controller.onEnterTap(settings)
+                      }
+                    },
+                    theme = theme,
+                  )
+                }
+              }
+            }
+          }
+          if (isFloating) {
+            FloatingKeyboardFooter(
+              theme = theme,
+              transparency = transparency,
+              isScaleBarExpanded = isOneHandedScaleBarOpen,
+              isDragging = isDraggingFloating,
+              onDragStart = { isDraggingFloating = true },
+              onDragDelta = { dxPx, dyPx ->
+                val nextX = (localFloatingXFraction + dxPx / maxXTravelPx).coerceIn(0f, 1f)
+                val dyDp = with(density) { (-dyPx).toDp().value }
+                val nextY = (localFloatingYDp + dyDp).coerceIn(0f, 120f)
+                localFloatingXFraction = nextX
+                localFloatingYDp = nextY
+              },
+              onDragEnd = {
+                isDraggingFloating = false
+                onSetFloatingPosition?.invoke(localFloatingXFraction, localFloatingYDp)
+              },
+              onDockToSide = {
+                performTapFeedback(KeyClickKind.MODIFIER, playSound = false)
+                val dockSide =
+                  if (localFloatingXFraction < 0.5f) OneHandedMode.LEFT
+                  else OneHandedMode.RIGHT
+                setOneHandedModeState(dockSide)
+              },
+              onExpandFull = {
+                performTapFeedback(KeyClickKind.MODIFIER, playSound = false)
+                setOneHandedModeState(OneHandedMode.OFF)
+              },
+              onToggleScaleBar = {
+                performTapFeedback(KeyClickKind.MODIFIER, playSound = false)
+                isOneHandedScaleBarOpen = !isOneHandedScaleBarOpen
+              },
+            )
+          }
+          }
+        }
         }
       }
     }
   }
-}
 }
 
 @Composable
@@ -781,6 +1399,13 @@ private fun QwertyGridOnly(
   transparency: Float,
   charScale: Float,
   cancelToken: Int,
+  gestureEnabledOverride: Boolean? = null,
+  onCharacterTapOverride: ((String) -> Unit)? = null,
+  onShiftTapOverride: (() -> Unit)? = null,
+  onBackspaceTapOverride: (() -> Unit)? = null,
+  onBackspaceRepeatStartOverride: (() -> Unit)? = null,
+  onBackspaceRepeatStepOverride: (() -> Unit)? = null,
+  onBackspaceRepeatEndOverride: (() -> Unit)? = null,
   onKeyFeedback: (KeyClickKind, Boolean, Boolean, Boolean) -> Unit,
 ) {
   val density = LocalDensity.current
@@ -805,6 +1430,14 @@ private fun QwertyGridOnly(
   val currentSettings by rememberUpdatedState(settings)
   val currentShift by rememberUpdatedState(uiStateShift)
   val currentLanguage by rememberUpdatedState(language)
+  val currentCharOverride by rememberUpdatedState(onCharacterTapOverride)
+  val currentShiftOverride by rememberUpdatedState(onShiftTapOverride)
+  val currentBackspaceOverride by rememberUpdatedState(onBackspaceTapOverride)
+  val currentBackspaceRepeatStartOverride by rememberUpdatedState(onBackspaceRepeatStartOverride)
+  val currentBackspaceRepeatStepOverride by rememberUpdatedState(onBackspaceRepeatStepOverride)
+  val currentBackspaceRepeatEndOverride by rememberUpdatedState(onBackspaceRepeatEndOverride)
+  val effectiveGestureEnabled = gestureEnabledOverride ?: settings.gestureTypingEnabled
+  val currentGestureEnabled by rememberUpdatedState(effectiveGestureEnabled)
 
   fun displayLabel(key: String): String =
     if (!currentLanguage.hasShiftCase || currentShift == ShiftState.OFF) key else key.uppercase()
@@ -879,7 +1512,7 @@ private fun QwertyGridOnly(
         bounds.updateRoot(coords)
         gridWidthPx = coords.size.width.toFloat()
       }
-      .pointerInput(settings.gestureTypingEnabled, language, cancelToken) {
+      .pointerInput(effectiveGestureEnabled, language, cancelToken) {
         val touchSlopPx = with(density) { 14.dp.toPx() }
         val accentCellPx = with(density) { 38.dp.toPx() }
 
@@ -923,12 +1556,14 @@ private fun QwertyGridOnly(
                   if (!isSwiping && isActive && controller.isInputActive) {
                     longPressTriggered = true
                     backspaceRepeatStarted = true
-                    controller.onBackspaceRepeatStart(currentSettings)
+                    val startOv = currentBackspaceRepeatStartOverride
+                    if (startOv != null) startOv() else controller.onBackspaceRepeatStart(currentSettings)
                     onKeyFeedback(KeyClickKind.MODIFIER, true, true, true)
                     delay(50L)
                     var tick = 1
                     while (isActive && controller.isInputActive) {
-                      controller.onBackspaceRepeatStep(deleteWholeWord = false)
+                      val stepOv = currentBackspaceRepeatStepOverride
+                      if (stepOv != null) stepOv() else controller.onBackspaceRepeatStep(deleteWholeWord = false)
                       onKeyFeedback(KeyClickKind.MODIFIER, true, true, tick % 2 == 0)
                       tick++
                       delay(if (tick <= 8) 50L else 42L)
@@ -953,7 +1588,7 @@ private fun QwertyGridOnly(
                 }
               }
 
-            if (isLetterKey && currentSettings.gestureTypingEnabled) {
+            if (isLetterKey && currentGestureEnabled) {
               trailPoints.add(TrailSample(startPos, System.currentTimeMillis()))
             }
 
@@ -987,7 +1622,8 @@ private fun QwertyGridOnly(
                     val picked = accentOptions?.getOrNull(accentSelectedIndex)
                     if (picked != null) {
                       onKeyFeedback(KeyClickKind.STANDARD, true, false, true)
-                      controller.onCharacterTap(picked, currentSettings)
+                      val charOv = currentCharOverride
+                      if (charOv != null) charOv(picked) else controller.onCharacterTap(picked, currentSettings)
                     }
                   }
                   longPressTriggered && startKey == KEY_BACKSPACE -> Unit
@@ -999,13 +1635,15 @@ private fun QwertyGridOnly(
                     when (releaseKey) {
                       KEY_SHIFT -> {
                         onKeyFeedback(KeyClickKind.MODIFIER, true, false, true)
-                        controller.onShiftTapped()
+                        val shiftOv = currentShiftOverride
+                        if (shiftOv != null) shiftOv() else controller.onShiftTapped()
                       }
                       KEY_BACKSPACE -> {
                         if (startKey != KEY_BACKSPACE) {
                           onKeyFeedback(KeyClickKind.MODIFIER, true, false, true)
                         }
-                        controller.onBackspaceTap(currentSettings)
+                        val bsOv = currentBackspaceOverride
+                        if (bsOv != null) bsOv() else controller.onBackspaceTap(currentSettings)
                       }
                       else -> {
                         val charToCommit =
@@ -1013,7 +1651,8 @@ private fun QwertyGridOnly(
                           else if (isLetterKey || isDigitKey) startKey
                           else null
                         if (charToCommit != null) {
-                          controller.onCharacterTap(charToCommit, currentSettings)
+                          val charOv = currentCharOverride
+                          if (charOv != null) charOv(charToCommit) else controller.onCharacterTap(charToCommit, currentSettings)
                         }
                       }
                     }
@@ -1041,7 +1680,7 @@ private fun QwertyGridOnly(
               val distFromStart = (currPos - startPos).getDistance()
               if (!isSwiping &&
                 isLetterKey &&
-                currentSettings.gestureTypingEnabled &&
+                currentGestureEnabled &&
                 !longPressTriggered &&
                 distFromStart > touchSlopPx
               ) {
@@ -1079,7 +1718,8 @@ private fun QwertyGridOnly(
           } finally {
             longPressJob?.cancel()
             if (backspaceRepeatStarted) {
-              controller.onBackspaceRepeatEnd(currentSettings)
+              val endOv = currentBackspaceRepeatEndOverride
+              if (endOv != null) endOv() else controller.onBackspaceRepeatEnd(currentSettings)
             }
             pressedKeyId = null
             hoveredLetterId = null
@@ -1225,10 +1865,7 @@ private fun QwertyGridOnly(
               AppleShiftIcon(
                 shiftState = uiStateShift,
                 tint = shiftTint,
-                modifier = Modifier.size(
-                  width = if (keyHeight < 38.dp) 19.dp else 22.dp,
-                  height = if (keyHeight < 38.dp) 16.5.dp else 19.dp,
-                ),
+                modifier = Modifier.size(if (keyHeight < 38.dp) 19.5.dp else 22.dp),
               )
             }
           }
@@ -1270,7 +1907,7 @@ private fun QwertyGridOnly(
           ) {
             AppleDeleteIcon(
               tint = Color(theme.specialKeyTextColor),
-              modifier = Modifier.size(if (keyHeight < 38.dp) 19.dp else 22.dp),
+              modifier = Modifier.size(if (keyHeight < 38.dp) 20.dp else 23.dp),
             )
           }
         }
@@ -1335,6 +1972,12 @@ private fun SymbolsGridOnly(
   transparency: Float,
   charScale: Float,
   cancelToken: Int,
+  onCharacterTapOverride: ((String) -> Unit)? = null,
+  onSwitchLayerOverride: ((KeyboardLayer) -> Unit)? = null,
+  onBackspaceTapOverride: (() -> Unit)? = null,
+  onBackspaceRepeatStartOverride: (() -> Unit)? = null,
+  onBackspaceRepeatStepOverride: (() -> Unit)? = null,
+  onBackspaceRepeatEndOverride: (() -> Unit)? = null,
   onKeyFeedback: (KeyClickKind, Boolean, Boolean, Boolean) -> Unit,
 ) {
   val density = LocalDensity.current
@@ -1370,6 +2013,12 @@ private fun SymbolsGridOnly(
 
   val currentSettings by rememberUpdatedState(settings)
   val currentIsExtended by rememberUpdatedState(isExtended)
+  val currentCharOverride by rememberUpdatedState(onCharacterTapOverride)
+  val currentSwitchLayerOverride by rememberUpdatedState(onSwitchLayerOverride)
+  val currentBackspaceOverride by rememberUpdatedState(onBackspaceTapOverride)
+  val currentBackspaceRepeatStartOverride by rememberUpdatedState(onBackspaceRepeatStartOverride)
+  val currentBackspaceRepeatStepOverride by rememberUpdatedState(onBackspaceRepeatStepOverride)
+  val currentBackspaceRepeatEndOverride by rememberUpdatedState(onBackspaceRepeatEndOverride)
   val maxDistPx = with(density) { 26.dp.toPx() }
   val accentCellPx = with(density) { 38.dp.toPx() }
 
@@ -1412,12 +2061,22 @@ private fun SymbolsGridOnly(
                   if (isActive && controller.isInputActive) {
                     longPressTriggered = true
                     backspaceRepeatStarted = true
-                    controller.onBackspaceRepeatStart(currentSettings)
+                    val bsRepeatStart = currentBackspaceRepeatStartOverride
+                    if (bsRepeatStart != null) {
+                      bsRepeatStart()
+                    } else {
+                      controller.onBackspaceRepeatStart(currentSettings)
+                    }
                     onKeyFeedback(KeyClickKind.MODIFIER, true, true, true)
                     delay(50L)
                     var tick = 1
                     while (isActive && controller.isInputActive) {
-                      controller.onBackspaceRepeatStep(deleteWholeWord = false)
+                      val bsRepeatStep = currentBackspaceRepeatStepOverride
+                      if (bsRepeatStep != null) {
+                        bsRepeatStep()
+                      } else {
+                        controller.onBackspaceRepeatStep(deleteWholeWord = false)
+                      }
                       onKeyFeedback(KeyClickKind.MODIFIER, true, true, tick % 2 == 0)
                       tick++
                       delay(if (tick <= 8) 50L else 42L)
@@ -1453,7 +2112,12 @@ private fun SymbolsGridOnly(
                     val picked = symAlternates?.getOrNull(symAltIndex)
                     if (picked != null) {
                       onKeyFeedback(KeyClickKind.STANDARD, true, false, true)
-                      controller.onCharacterTap(picked, currentSettings)
+                      val charOverride = currentCharOverride
+                      if (charOverride != null) {
+                        charOverride(picked)
+                      } else {
+                        controller.onCharacterTap(picked, currentSettings)
+                      }
                     }
                   }
                   !longPressTriggered -> {
@@ -1464,18 +2128,33 @@ private fun SymbolsGridOnly(
                     when (target) {
                       KEY_SYM_MODE -> {
                         onKeyFeedback(KeyClickKind.MODIFIER, true, false, true)
-                        controller.setLayer(
+                        val nextLayer =
                           if (currentIsExtended) KeyboardLayer.SYMBOLS_123 else KeyboardLayer.SYMBOLS_EXT
-                        )
+                        val switchOverride = currentSwitchLayerOverride
+                        if (switchOverride != null) {
+                          switchOverride(nextLayer)
+                        } else {
+                          controller.setLayer(nextLayer)
+                        }
                       }
                       KEY_BACKSPACE -> {
                         if (startKey != KEY_BACKSPACE) {
                           onKeyFeedback(KeyClickKind.MODIFIER, true, false, true)
                         }
-                        controller.onBackspaceTap(currentSettings)
+                        val bsOverride = currentBackspaceOverride
+                        if (bsOverride != null) {
+                          bsOverride()
+                        } else {
+                          controller.onBackspaceTap(currentSettings)
+                        }
                       }
                       else -> {
-                        controller.onCharacterTap(target, currentSettings)
+                        val charOverride = currentCharOverride
+                        if (charOverride != null) {
+                          charOverride(target)
+                        } else {
+                          controller.onCharacterTap(target, currentSettings)
+                        }
                       }
                     }
                   }
@@ -1500,7 +2179,12 @@ private fun SymbolsGridOnly(
           } finally {
             longJob?.cancel()
             if (backspaceRepeatStarted) {
-              controller.onBackspaceRepeatEnd(currentSettings)
+              val bsRepeatEnd = currentBackspaceRepeatEndOverride
+              if (bsRepeatEnd != null) {
+                bsRepeatEnd()
+              } else {
+                controller.onBackspaceRepeatEnd(currentSettings)
+              }
             }
             pressedKeyId = null
             popupKeyId = null
@@ -1604,7 +2288,7 @@ private fun SymbolsGridOnly(
           ) {
             AppleDeleteIcon(
               tint = Color(theme.specialKeyTextColor),
-              modifier = Modifier.size(if (keyHeight < 38.dp) 19.dp else 22.dp),
+              modifier = Modifier.size(if (keyHeight < 38.dp) 20.dp else 23.dp),
             )
           }
         }
@@ -1689,6 +2373,7 @@ private fun BottomControlRow(
   enabledLanguageCount: Int,
   actionType: ImeActionType,
   leftLabel: String,
+  showEmoji: Boolean = true,
   showGlobe: Boolean,
   showPunctuation: Boolean,
   spaceSwipeAction: SpaceSwipeAction,
@@ -1752,6 +2437,7 @@ private fun BottomControlRow(
         spaceSwipeAction,
         spaceCursorHoldDelayMs,
         globeKeyAction,
+        showEmoji,
         showGlobe,
         showPunctuation,
       ) {
@@ -1925,24 +2611,28 @@ private fun BottomControlRow(
       }
     }
 
-    TrackKeyBoundsEffect(CTRL_EMOJI, bounds)
-    AppleKeycap(
-      label = "",
-      isSpecial = true,
-      isPressed = pressedCtrl == CTRL_EMOJI,
-      theme = theme,
-      transparency = transparency,
-      modifier = Modifier
-        .weight(if (showPunctuation) 0.95f else 1.05f)
-        .fillMaxHeight()
-        .trackCtrl(CTRL_EMOJI)
-        .testTag("key_emoji"),
-    ) {
-      AppleIosEmojiIcon(
-        tint = Color(theme.specialKeyTextColor),
-        isDark = theme.isDark,
-        modifier = Modifier.size(if (keyHeight < 38.dp) 19.dp else 21.5.dp),
-      )
+    if (showEmoji) {
+      key(CTRL_EMOJI) {
+        TrackKeyBoundsEffect(CTRL_EMOJI, bounds)
+        AppleKeycap(
+          label = "",
+          isSpecial = true,
+          isPressed = pressedCtrl == CTRL_EMOJI,
+          theme = theme,
+          transparency = transparency,
+          modifier = Modifier
+            .weight(if (showPunctuation) 0.95f else 1.05f)
+            .fillMaxHeight()
+            .trackCtrl(CTRL_EMOJI)
+            .testTag("key_emoji"),
+        ) {
+          AppleIosEmojiIcon(
+            tint = Color(theme.specialKeyTextColor),
+            isDark = theme.isDark,
+            modifier = Modifier.size(if (keyHeight < 38.dp) 19.dp else 21.5.dp),
+          )
+        }
+      }
     }
 
     if (showGlobe && !showPunctuation) {
@@ -1962,6 +2652,7 @@ private fun BottomControlRow(
         ) {
           AppleIosGlobeIcon(
             tint = Color(theme.specialKeyTextColor),
+            isDark = theme.isDark,
             modifier = Modifier
               .semantics { contentDescription = "Switch language or keyboard" }
               .size(if (keyHeight < 38.dp) 19.dp else 21.5.dp),
@@ -1980,6 +2671,11 @@ private fun BottomControlRow(
         else -> language.nativeName
       }
 
+    val omittedEmojiWeight =
+      if (showEmoji) 0f
+      else if (showPunctuation) 0.95f
+      else 1.05f
+
     TrackKeyBoundsEffect(CTRL_SPACE, bounds)
     AppleKeycap(
       label = "",
@@ -1990,9 +2686,9 @@ private fun BottomControlRow(
       modifier = Modifier
         .weight(
           when {
-            showPunctuation -> 3.25f
-            showGlobe -> 4.0f
-            else -> 4.9f
+            showPunctuation -> 3.25f + omittedEmojiWeight
+            showGlobe -> 4.0f + omittedEmojiWeight
+            else -> 4.9f + omittedEmojiWeight
           }
         )
         .fillMaxHeight()

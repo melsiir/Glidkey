@@ -33,6 +33,13 @@ enum class KeyPopupAnimation(val label: String) {
   NONE("Instant"),
 }
 
+enum class OneHandedMode(val label: String) {
+  OFF("Full Width"),
+  LEFT("Left"),
+  RIGHT("Right"),
+  FLOATING("Floating"),
+}
+
 data class DynamicKeyboardPalette(
   val isDark: Boolean,
   val primary: Long,
@@ -115,6 +122,8 @@ data class KeyboardSettings(
   val customFontPath: String? = null,
   val customFontName: String? = null,
   val keyPaddingDp: Float = 5f,
+  val rowSpacingDp: Float = 8f,
+  val bottomMarginDp: Float = 6f,
   val keyboardHeightScale: Float = 1.0f,
   val useWallpaperBackground: Boolean = false,
   val wallpaperImagePath: String? = null,
@@ -124,6 +133,11 @@ data class KeyboardSettings(
   val clipboardEnabled: Boolean = true,
   val showQuickPasteSuggestion: Boolean = true,
   val showVoiceTypingKey: Boolean = true,
+  val showContextualEmojiSuggestions: Boolean = true,
+  val oneHandedMode: OneHandedMode = OneHandedMode.OFF,
+  val oneHandedWidthFraction: Float = 0.78f,
+  val floatingOffsetXFraction: Float = 0.5f,
+  val floatingOffsetYDp: Float = 16f,
 ) {
   fun resolveEffectiveDark(systemDark: Boolean): Boolean {
     return when (appearanceMode) {

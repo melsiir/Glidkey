@@ -21,6 +21,7 @@ import com.example.keyboard.theme.GlobeKeyAction
 import com.example.keyboard.theme.KeyPopupAnimation
 import com.example.keyboard.theme.KeyboardFontManager
 import com.example.keyboard.theme.KeyboardSettings
+import com.example.keyboard.theme.OneHandedMode
 import com.example.keyboard.theme.SpaceSwipeAction
 import com.example.keyboard.theme.ThemeAppearanceMode
 import com.example.keyboard.theme.TrailStyle
@@ -291,6 +292,14 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     viewModelScope.launch { repository.setKeyPaddingDp(paddingDp) }
   }
 
+  fun setRowSpacingDp(spacingDp: Float) {
+    viewModelScope.launch { repository.setRowSpacingDp(spacingDp) }
+  }
+
+  fun setBottomMarginDp(marginDp: Float) {
+    viewModelScope.launch { repository.setBottomMarginDp(marginDp) }
+  }
+
   fun setKeyboardHeightScale(scale: Float) {
     viewModelScope.launch { repository.setKeyboardHeightScale(scale) }
   }
@@ -399,5 +408,21 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
   fun setShowVoiceTypingKey(enabled: Boolean) {
     viewModelScope.launch { repository.setShowVoiceTypingKey(enabled) }
+  }
+
+  fun setShowContextualEmojiSuggestions(enabled: Boolean) {
+    viewModelScope.launch { repository.setShowContextualEmojiSuggestions(enabled) }
+  }
+
+  fun setOneHandedMode(mode: OneHandedMode) {
+    viewModelScope.launch { repository.setOneHandedMode(mode) }
+  }
+
+  fun setOneHandedWidthFraction(fraction: Float) {
+    viewModelScope.launch { repository.setOneHandedWidthFraction(fraction) }
+  }
+
+  fun setFloatingPosition(xFraction: Float, yDp: Float) {
+    viewModelScope.launch { repository.setFloatingPosition(xFraction, yDp) }
   }
 }

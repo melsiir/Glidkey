@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -40,7 +41,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DirectionsCar
 import androidx.compose.material.icons.outlined.Eco
 import androidx.compose.material.icons.outlined.Flag
@@ -51,7 +51,6 @@ import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.SentimentSatisfied
 import androidx.compose.material.icons.outlined.SportsSoccer
 import androidx.compose.material.icons.outlined.Tag
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
@@ -89,25 +88,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
-private val SEARCH_ROW_1 = listOf("q", "w", "e", "r", "t", "y", "u", "i", "o", "p")
-private val SEARCH_ROW_2 = listOf("a", "s", "d", "f", "g", "h", "j", "k", "l")
-private val SEARCH_ROW_3 = listOf("z", "x", "c", "v", "b", "n", "m")
-
-private fun iconForCategory(category: EmojiCategory): ImageVector {
-  return when (category) {
-    EmojiCategory.RECENT -> Icons.Outlined.Schedule
-    EmojiCategory.SMILEYS -> Icons.Outlined.SentimentSatisfied
-    EmojiCategory.PEOPLE -> Icons.Outlined.Person
-    EmojiCategory.NATURE -> Icons.Outlined.Eco
-    EmojiCategory.FOOD -> Icons.Outlined.Restaurant
-    EmojiCategory.TRAVEL -> Icons.Outlined.DirectionsCar
-    EmojiCategory.ACTIVITY -> Icons.Outlined.SportsSoccer
-    EmojiCategory.OBJECTS -> Icons.Outlined.Lightbulb
-    EmojiCategory.SYMBOLS -> Icons.Outlined.Tag
-    EmojiCategory.FLAGS -> Icons.Outlined.Flag
-  }
-}
-
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun EmojiKeyboardLayer(
@@ -117,9 +97,9 @@ fun EmojiKeyboardLayer(
   recentEmojis: List<String> = emptyList(),
   charScale: Float = 1f,
   keyGap: Dp = 5.dp,
-  rowGap: Dp = 6.dp,
   cancelToken: Int = 0,
   isInputActive: () -> Boolean = { true },
+  onOpenSearch: () -> Unit = {},
   onEmojiClick: (String) -> Unit,
   onBackToAbc: () -> Unit,
   onBackspaceDownFeedback: () -> Unit = {},
@@ -141,8 +121,6 @@ fun EmojiKeyboardLayer(
       if (recentEmojis.isNotEmpty()) EmojiCategory.RECENT else EmojiCategory.SMILEYS
     )
   }
-  var isSearching by remember { mutableStateOf(false) }
-  var searchQuery by remember { mutableStateOf("") }
   var skinToneVariants by remember { mutableStateOf<List<String>?>(null) }
 
   val gridState = rememberLazyGridState()
@@ -173,18 +151,7 @@ fun EmojiKeyboardLayer(
     }
   }
 
-  val searchResults by remember(searchQuery, catalog, recentEntries) {
-    derivedStateOf {
-      if (searchQuery.isBlank()) {
-        (recentEntries + catalog.byCategory[EmojiCategory.SMILEYS].orEmpty().take(30))
-          .distinctBy { it.emoji }
-      } else {
-        SystemEmojiCatalog.search(searchQuery, catalog)
-      }
-    }
-  }
-
-  // Strictly match main keyboard height so toggling Emoji or Emoji Search never resizes the keyboard
+  // Strictly match main keyboard height so switching to Emoji never resizes the tray unexpectedly
   val effectiveHeight = totalHeight
   val compactHeight = effectiveHeight < 216.dp
 
@@ -194,33 +161,6 @@ fun EmojiKeyboardLayer(
       .height(effectiveHeight)
       .padding(horizontal = 6.dp, vertical = 3.dp),
   ) {
-    if (isSearching) {
-      EmojiInlineSearchView(
-        theme = theme,
-        transparency = transparency,
-        charScale = charScale,
-        keyGap = keyGap,
-        rowGap = rowGap,
-        compactHeight = compactHeight,
-        searchQuery = searchQuery,
-        results = searchResults,
-        isCatalogLoaded = catalog.isLoaded,
-        onQueryChange = { searchQuery = it },
-        onEmojiClick = onEmojiClick,
-        onKeyFeedback = onSearchKeyFeedback,
-        onExitSearch = {
-          onSearchKeyFeedback()
-          isSearching = false
-          searchQuery = ""
-        },
-        onBackToAbc = {
-          onSearchKeyFeedback()
-          isSearching = false
-          searchQuery = ""
-          onBackToAbc()
-        },
-      )
-    } else {
       // Top Search Pill + Scrollable System Emoji Category Tabs
       Row(
         modifier = Modifier
@@ -236,7 +176,7 @@ fun EmojiKeyboardLayer(
             .clickable {
               onSearchKeyFeedback()
               skinToneVariants = null
-              isSearching = true
+              onOpenSearch()
             }
             .padding(horizontal = 11.dp, vertical = 6.dp)
             .testTag("emoji_search_button"),
@@ -246,11 +186,10 @@ fun EmojiKeyboardLayer(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp),
           ) {
-            Icon(
-              imageVector = Icons.Rounded.Search,
-              contentDescription = "Search emojis",
+            AppleIosSearchIcon(
               tint = Color(theme.keyTextColor).copy(alpha = 0.56f),
-              modifier = Modifier.size(16.dp),
+              contentDescription = "Search emojis",
+              modifier = Modifier.size(15.dp),
             )
             Text(
               text = "Search",
@@ -421,11 +360,11 @@ fun EmojiKeyboardLayer(
                   .clickable { skinToneVariants = null },
                 contentAlignment = Alignment.Center,
               ) {
-                Icon(
-                  imageVector = Icons.Outlined.Close,
-                  contentDescription = "Close skin tone selector",
+                AppleIosXmarkCircleIcon(
                   tint = Color(theme.popupTextColor).copy(alpha = 0.65f),
-                  modifier = Modifier.size(16.dp),
+                  filled = false,
+                  contentDescription = "Close skin tone selector",
+                  modifier = Modifier.size(18.dp),
                 )
               }
             }
@@ -508,29 +447,67 @@ fun EmojiKeyboardLayer(
             .testTag("emoji_backspace"),
         )
       }
-    }
   }
 }
 
+private fun iconForCategory(category: EmojiCategory): ImageVector {
+  return when (category) {
+    EmojiCategory.RECENT -> Icons.Outlined.Schedule
+    EmojiCategory.SMILEYS -> Icons.Outlined.SentimentSatisfied
+    EmojiCategory.PEOPLE -> Icons.Outlined.Person
+    EmojiCategory.NATURE -> Icons.Outlined.Eco
+    EmojiCategory.FOOD -> Icons.Outlined.Restaurant
+    EmojiCategory.TRAVEL -> Icons.Outlined.DirectionsCar
+    EmojiCategory.ACTIVITY -> Icons.Outlined.SportsSoccer
+    EmojiCategory.OBJECTS -> Icons.Outlined.Lightbulb
+    EmojiCategory.SYMBOLS -> Icons.Outlined.Tag
+    EmojiCategory.FLAGS -> Icons.Outlined.Flag
+  }
+}
+
+/**
+ * Compact iOS-style Emoji Search bar + single horizontal emoji results strip displayed above
+ * the standard main keyboard layout when searching for emojis.
+ */
 @Composable
-private fun EmojiInlineSearchView(
+fun EmojiSearchHeaderStrip(
   theme: KeyboardThemeSpec,
   transparency: Float,
-  charScale: Float,
-  keyGap: Dp,
-  rowGap: Dp,
-  compactHeight: Boolean,
   searchQuery: String,
-  results: List<EmojiEntry>,
-  isCatalogLoaded: Boolean,
+  recentEmojis: List<String>,
+  compactHeight: Boolean,
   onQueryChange: (String) -> Unit,
   onEmojiClick: (String) -> Unit,
+  onCancelSearch: () -> Unit,
   onKeyFeedback: () -> Unit,
-  onExitSearch: () -> Unit,
-  onBackToAbc: () -> Unit,
+  modifier: Modifier = Modifier,
 ) {
-  val currentQuery by rememberUpdatedState(searchQuery)
-  val scope = rememberCoroutineScope()
+  LaunchedEffect(Unit) {
+    SystemEmojiCatalog.ensureLoaded()
+  }
+
+  val catalog by SystemEmojiCatalog.snapshot.collectAsState()
+  val recentEntries = remember(recentEmojis, catalog.allEntries) {
+    val entryMap = catalog.allEntries.associateBy { it.emoji }
+    recentEmojis.map { emoji ->
+      entryMap[emoji] ?: EmojiEntry(
+        emoji = emoji,
+        searchText = "",
+        category = EmojiCategory.RECENT,
+        supportsSkinTone = false,
+      )
+    }
+  }
+  val results by remember(searchQuery, catalog, recentEntries) {
+    derivedStateOf {
+      if (searchQuery.isBlank()) {
+        (recentEntries + catalog.byCategory[EmojiCategory.SMILEYS].orEmpty().take(30))
+          .distinctBy { it.emoji }
+      } else {
+        SystemEmojiCatalog.search(searchQuery, catalog)
+      }
+    }
+  }
 
   val cursorAlpha by rememberInfiniteTransition(label = "emoji_search_cursor_blink").animateFloat(
     initialValue = 1f,
@@ -554,93 +531,120 @@ private fun EmojiInlineSearchView(
   val grayTint = Color(theme.keyTextColor).copy(alpha = 0.50f)
 
   Column(
-    modifier = Modifier.fillMaxSize(),
+    modifier = modifier
+      .fillMaxWidth()
+      .padding(horizontal = 6.dp, vertical = 3.dp),
     verticalArrangement = Arrangement.spacedBy(if (compactHeight) 3.dp else 4.dp),
   ) {
-    // 1. iOS-Style Gray Pill Search Bar (zero outline/border, natural blinking caret)
+    // 1. iOS-Style Gray Pill Search Bar + Borderless Cancel Action
     Row(
       modifier = Modifier
         .fillMaxWidth()
-        .height(if (compactHeight) 32.dp else 36.dp)
-        .padding(horizontal = 2.dp)
-        .clip(RoundedCornerShape(18.dp))
-        .background(grayFieldBg)
-        .padding(horizontal = 12.dp),
+        .height(if (compactHeight) 32.dp else 36.dp),
       verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-      Icon(
-        imageVector = Icons.Rounded.Search,
-        contentDescription = "Search Emoji",
-        tint = grayTint,
-        modifier = Modifier.size(18.dp),
-      )
-      Spacer(modifier = Modifier.width(8.dp))
       Row(
-        modifier = Modifier.weight(1f),
+        modifier = Modifier
+          .weight(1f)
+          .fillMaxHeight()
+          .clip(RoundedCornerShape(18.dp))
+          .background(grayFieldBg)
+          .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
       ) {
-        if (searchQuery.isEmpty()) {
-          Box(
-            modifier = Modifier
-              .width(2.dp)
-              .height(18.dp)
-              .clip(RoundedCornerShape(1.dp))
-              .background(Color(theme.accentColor).copy(alpha = cursorAlpha))
-          )
-          Spacer(modifier = Modifier.width(1.dp))
-        }
-        Text(
-          text = searchQuery.ifEmpty { "Search Emoji" },
-          fontFamily = LocalKeyboardFontFamily.current,
-          fontSize = 15.sp,
-          color =
-            if (searchQuery.isEmpty()) grayTint
-            else Color(theme.keyTextColor),
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis,
-          modifier = Modifier.testTag("emoji_search_query_text"),
+        AppleIosSearchIcon(
+          tint = grayTint,
+          contentDescription = "Search Emoji",
+          modifier = Modifier.size(16.5.dp),
         )
-        if (searchQuery.isNotEmpty()) {
-          Spacer(modifier = Modifier.width(1.dp))
-          Box(
-            modifier = Modifier
-              .width(2.dp)
-              .height(18.dp)
-              .clip(RoundedCornerShape(1.dp))
-              .background(Color(theme.accentColor).copy(alpha = cursorAlpha))
-          )
-        }
-      }
-      if (searchQuery.isNotEmpty()) {
-        Box(
-          modifier = Modifier
-            .size(28.dp)
-            .clickable(
-              interactionSource = remember { MutableInteractionSource() },
-              indication = null,
-              onClick = {
-                onKeyFeedback()
-                onQueryChange("")
-              },
-            )
-            .testTag("emoji_search_clear"),
-          contentAlignment = Alignment.Center,
+        Spacer(modifier = Modifier.width(8.dp))
+        Row(
+          modifier = Modifier.weight(1f),
+          verticalAlignment = Alignment.CenterVertically,
         ) {
-          Box(
-            modifier = Modifier
-              .size(18.dp)
-              .clip(CircleShape)
-              .background(Color(theme.keyTextColor).copy(alpha = 0.28f)),
-            contentAlignment = Alignment.Center,
-          ) {
-            Icon(
-              imageVector = Icons.Outlined.Close,
-              contentDescription = "Clear search",
-              tint = Color(theme.backgroundColor),
-              modifier = Modifier.size(11.dp),
+          if (searchQuery.isEmpty()) {
+            Box(
+              modifier = Modifier
+                .width(2.dp)
+                .height(17.dp)
+                .clip(RoundedCornerShape(1.dp))
+                .background(Color(theme.accentColor).copy(alpha = cursorAlpha))
+            )
+            Spacer(modifier = Modifier.width(1.dp))
+          }
+          Text(
+            text = searchQuery.ifEmpty { "Search Emoji" },
+            fontFamily = LocalKeyboardFontFamily.current,
+            fontSize = 15.sp,
+            color =
+              if (searchQuery.isEmpty()) grayTint
+              else Color(theme.keyTextColor),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.testTag("emoji_search_query_text"),
+          )
+          if (searchQuery.isNotEmpty()) {
+            Spacer(modifier = Modifier.width(1.dp))
+            Box(
+              modifier = Modifier
+                .width(2.dp)
+                .height(17.dp)
+                .clip(RoundedCornerShape(1.dp))
+                .background(Color(theme.accentColor).copy(alpha = cursorAlpha))
             )
           }
         }
+        if (searchQuery.isNotEmpty()) {
+          Box(
+            modifier = Modifier
+              .size(28.dp)
+              .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = {
+                  onKeyFeedback()
+                  onQueryChange("")
+                },
+              )
+              .testTag("emoji_search_clear"),
+            contentAlignment = Alignment.Center,
+          ) {
+            AppleIosXmarkCircleIcon(
+              tint = Color(theme.keyTextColor).copy(alpha = 0.36f),
+              filled = true,
+              contentDescription = "Clear search",
+              modifier = Modifier.size(18.dp),
+            )
+          }
+        }
+      }
+
+      Box(
+        modifier = Modifier
+          .defaultMinSize(minWidth = 48.dp)
+          .fillMaxHeight()
+          .clip(RoundedCornerShape(10.dp))
+          .clickable(
+            interactionSource = remember { MutableInteractionSource() },
+            indication = null,
+            onClick = {
+              onKeyFeedback()
+              onCancelSearch()
+            },
+          )
+          .padding(horizontal = 8.dp)
+          .testTag("emoji_search_cancel"),
+        contentAlignment = Alignment.Center,
+      ) {
+        Text(
+          text = "Cancel",
+          fontFamily = LocalKeyboardFontFamily.current,
+          fontSize = 14.5.sp,
+          fontWeight = FontWeight.Medium,
+          color = Color(theme.accentColor),
+          maxLines = 1,
+        )
       }
     }
 
@@ -648,13 +652,13 @@ private fun EmojiInlineSearchView(
     Box(
       modifier = Modifier
         .fillMaxWidth()
-        .height(if (compactHeight) 34.dp else 40.dp),
+        .height(if (compactHeight) 34.dp else 38.dp),
       contentAlignment = Alignment.CenterStart,
     ) {
       if (results.isEmpty()) {
         Text(
           text =
-            if (!isCatalogLoaded) "Indexing system emojis…"
+            if (!catalog.isLoaded) "Indexing system emojis…"
             else "No Results",
           fontFamily = LocalKeyboardFontFamily.current,
           fontSize = 13.5.sp,
@@ -668,7 +672,7 @@ private fun EmojiInlineSearchView(
             .testTag("emoji_search_results_row"),
           horizontalArrangement = Arrangement.spacedBy(6.dp),
           verticalAlignment = Alignment.CenterVertically,
-          contentPadding = PaddingValues(horizontal = 6.dp),
+          contentPadding = PaddingValues(horizontal = 4.dp),
         ) {
           items(
             items = results.take(80),
@@ -676,249 +680,18 @@ private fun EmojiInlineSearchView(
           ) { entry ->
             Box(
               modifier = Modifier
-                .size(if (compactHeight) 34.dp else 40.dp)
+                .size(if (compactHeight) 34.dp else 38.dp)
                 .clip(RoundedCornerShape(8.dp))
                 .clickable { onEmojiClick(entry.emoji) }
                 .testTag("emoji_search_result_${entry.emoji}"),
               contentAlignment = Alignment.Center,
             ) {
-              Text(text = entry.emoji, fontSize = if (compactHeight) 23.sp else 27.sp)
+              Text(text = entry.emoji, fontSize = if (compactHeight) 23.sp else 26.sp)
             }
           }
         }
       }
     }
-
-    // 3. Matching-Proportion QWERTY Keys preserving constant keyboard height
-    val keyFontSp =
-      (if (compactHeight) 16.5f else 19.5f) * charScale.coerceIn(0.82f, 1.2f)
-    val modScale = (1f + (charScale - 1f) * 0.45f).coerceIn(0.85f, 1.15f)
-    val functionFontSp = (if (compactHeight) 12.5f else 14f) * modScale
-    val searchRowGap = (rowGap.value * 0.72f).coerceIn(3f, 7f).dp
-
-    Column(
-      modifier = Modifier
-        .weight(1f)
-        .fillMaxWidth()
-        .padding(horizontal = 2.dp),
-      verticalArrangement = Arrangement.spacedBy(searchRowGap),
-    ) {
-      // Row 1: q..p
-      Row(
-        modifier = Modifier
-          .weight(1f)
-          .fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(keyGap),
-      ) {
-        SEARCH_ROW_1.forEach { ch ->
-          SearchMiniKey(
-            label = ch,
-            isSpecial = false,
-            theme = theme,
-            fontSizeSp = keyFontSp,
-            transparency = transparency,
-            onClick = {
-              onKeyFeedback()
-              onQueryChange(currentQuery + ch)
-            },
-            modifier = Modifier
-              .weight(1f)
-              .fillMaxHeight()
-              .testTag("emoji_search_key_$ch"),
-          )
-        }
-      }
-
-      // Row 2: a..l
-      Row(
-        modifier = Modifier
-          .weight(1f)
-          .fillMaxWidth()
-          .padding(horizontal = 14.dp),
-        horizontalArrangement = Arrangement.spacedBy(keyGap),
-      ) {
-        SEARCH_ROW_2.forEach { ch ->
-          SearchMiniKey(
-            label = ch,
-            isSpecial = false,
-            theme = theme,
-            fontSizeSp = keyFontSp,
-            transparency = transparency,
-            onClick = {
-              onKeyFeedback()
-              onQueryChange(currentQuery + ch)
-            },
-            modifier = Modifier
-              .weight(1f)
-              .fillMaxHeight()
-              .testTag("emoji_search_key_$ch"),
-          )
-        }
-      }
-
-      // Row 3: Left Shift-width Back/Spacer + z..m + Rounded Delete Key
-      Row(
-        modifier = Modifier
-          .weight(1f)
-          .fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(keyGap),
-      ) {
-        Spacer(modifier = Modifier.weight(1.38f))
-        SEARCH_ROW_3.forEach { ch ->
-          SearchMiniKey(
-            label = ch,
-            isSpecial = false,
-            theme = theme,
-            fontSizeSp = keyFontSp,
-            transparency = transparency,
-            onClick = {
-              onKeyFeedback()
-              onQueryChange(currentQuery + ch)
-            },
-            modifier = Modifier
-              .weight(1f)
-              .fillMaxHeight()
-              .testTag("emoji_search_key_$ch"),
-          )
-        }
-        var delPressed by remember { mutableStateOf(false) }
-        Box(
-          modifier = Modifier
-            .weight(1.38f)
-            .fillMaxHeight()
-            .pointerInput(Unit) {
-              awaitEachGesture {
-                val down = awaitFirstDown(requireUnconsumed = false)
-                down.consume()
-                delPressed = true
-                onKeyFeedback()
-                var repeated = false
-                val job = scope.launch {
-                  delay(250L)
-                  repeated = true
-                  while (isActive && currentQuery.isNotEmpty()) {
-                    onQueryChange(currentQuery.dropLast(1))
-                    delay(40L)
-                  }
-                }
-                try {
-                  while (true) {
-                    val ev = awaitPointerEvent(PointerEventPass.Main)
-                    val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
-                    if (!ch.pressed) {
-                      ch.consume()
-                      break
-                    }
-                  }
-                } finally {
-                  job.cancel()
-                  delPressed = false
-                  if (!repeated && currentQuery.isNotEmpty()) {
-                    onQueryChange(currentQuery.dropLast(1))
-                  }
-                }
-              }
-            }
-            .testTag("emoji_search_backspace"),
-        ) {
-          AppleKeycap(
-            label = "",
-            isSpecial = true,
-            isPressed = delPressed,
-            theme = theme,
-            transparency = transparency,
-            modifier = Modifier.fillMaxSize(),
-          ) {
-            AppleDeleteIcon(
-              tint = Color(theme.specialKeyTextColor),
-              modifier = Modifier.size(if (compactHeight) 18.dp else 20.dp),
-            )
-          }
-        }
-      }
-
-      // Row 4: ABC / space / Done
-      Row(
-        modifier = Modifier
-          .weight(1f)
-          .fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(keyGap),
-      ) {
-        SearchMiniKey(
-          label = "ABC",
-          isSpecial = true,
-          theme = theme,
-          fontSizeSp = functionFontSp,
-          transparency = transparency,
-          onClick = onBackToAbc,
-          modifier = Modifier
-            .weight(1.45f)
-            .fillMaxHeight()
-            .testTag("emoji_search_back"),
-        )
-        SearchMiniKey(
-          label = "space",
-          isSpecial = false,
-          theme = theme,
-          fontSizeSp = 13f * modScale,
-          transparency = transparency,
-          onClick = {
-            onKeyFeedback()
-            if (currentQuery.isNotEmpty() && !currentQuery.endsWith(" ")) {
-              onQueryChange("$currentQuery ")
-            }
-          },
-          modifier = Modifier
-            .weight(4.8f)
-            .fillMaxHeight(),
-        )
-        SearchMiniKey(
-          label = "Done",
-          isSpecial = true,
-          theme = theme,
-          fontSizeSp = functionFontSp,
-          transparency = transparency,
-          onClick = onExitSearch,
-          modifier = Modifier
-            .weight(1.45f)
-            .fillMaxHeight()
-            .testTag("emoji_search_done"),
-        )
-      }
-    }
-  }
-}
-
-@Composable
-private fun SearchMiniKey(
-  label: String,
-  isSpecial: Boolean,
-  theme: KeyboardThemeSpec,
-  fontSizeSp: Float,
-  transparency: Float,
-  isHighlighted: Boolean = false,
-  onClick: () -> Unit,
-  modifier: Modifier = Modifier,
-) {
-  val interaction = remember { MutableInteractionSource() }
-  val pressed by interaction.collectIsPressedAsState()
-  Box(
-    modifier = modifier.clickable(
-      interactionSource = interaction,
-      indication = null,
-      onClick = onClick,
-    ),
-  ) {
-    AppleKeycap(
-      label = label,
-      isSpecial = isSpecial,
-      isPressed = pressed,
-      isHighlighted = isHighlighted,
-      theme = theme,
-      fontSizeSp = fontSizeSp,
-      transparency = transparency,
-      modifier = Modifier.fillMaxSize(),
-    )
   }
 }
 
@@ -1010,7 +783,7 @@ fun SnappyHoldBackspaceKeycap(
     ) {
       AppleDeleteIcon(
         tint = Color(theme.specialKeyTextColor),
-        modifier = Modifier.size(iconSize),
+        modifier = Modifier.size(if (iconSize < 19.dp) 18.dp else 21.5.dp),
       )
     }
   }

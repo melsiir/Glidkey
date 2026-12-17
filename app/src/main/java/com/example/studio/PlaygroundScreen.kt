@@ -79,6 +79,7 @@ import androidx.compose.ui.unit.sp
 import com.example.keyboard.engine.ImeActionType
 import com.example.keyboard.engine.KeyboardLanguage
 import com.example.keyboard.engine.KeyboardLayer
+import com.example.keyboard.theme.OneHandedMode
 import com.example.keyboard.theme.rememberResolvedKeyboardTheme
 import com.example.keyboard.ui.AppleStyleKeyboard
 import com.example.ui.theme.AppleEmerald
@@ -117,8 +118,11 @@ fun PlaygroundScreen(
     label = "cursor_alpha",
   )
 
+  val isFloatingKeyboard = settings.oneHandedMode == OneHandedMode.FLOATING
+
+  Box(modifier = modifier.fillMaxSize()) {
   Column(
-    modifier = modifier.fillMaxSize(),
+    modifier = Modifier.fillMaxSize(),
     horizontalAlignment = Alignment.CenterHorizontally,
   ) {
     Column(
@@ -414,44 +418,88 @@ fun PlaygroundScreen(
       Spacer(modifier = Modifier.height(8.dp))
     }
 
+    if (!isFloatingKeyboard) {
+      Box(
+        modifier = Modifier
+          .fillMaxWidth()
+          .widthIn(max = 640.dp),
+      ) {
+        if (settings.keyboardTransparency > 0.01f) {
+          Canvas(
+            modifier = Modifier
+              .matchParentSize()
+              .then(if (settings.frostedBlurEnabled) Modifier.blur(22.dp) else Modifier),
+          ) {
+            drawRect(
+              brush = Brush.linearGradient(
+                colors = listOf(
+                  Color(activeTheme.accentColor).copy(alpha = 0.24f),
+                  Color(0xFF5E5CE6).copy(alpha = 0.22f),
+                  Color(0xFF34D399).copy(alpha = 0.20f),
+                )
+              )
+            )
+            drawCircle(
+              color = Color(activeTheme.accentColor).copy(alpha = 0.65f),
+              radius = size.height * 0.34f,
+              center = Offset(size.width * 0.18f, size.height * 0.32f),
+            )
+            drawCircle(
+              color = Color(0xFFFF6B6B).copy(alpha = 0.55f),
+              radius = size.height * 0.28f,
+              center = Offset(size.width * 0.54f, size.height * 0.62f),
+            )
+            drawRoundRect(
+              color = Color(0xFF34D399).copy(alpha = 0.55f),
+              topLeft = Offset(size.width * 0.72f, size.height * 0.14f),
+              size = Size(size.width * 0.22f, size.height * 0.68f),
+              cornerRadius = CornerRadius(18.dp.toPx(), 18.dp.toPx()),
+            )
+          }
+        }
+        AppleStyleKeyboard(
+          controller = viewModel.keyboardController,
+          settings = settings,
+          isSystemDark = systemDark,
+          clipboardSnippets = clipboardSnippets,
+          quickPasteText = quickPasteText,
+          onCycleLanguage = { delta -> viewModel.cycleActiveLanguage(delta) },
+          onGlobeLongPress = {
+            val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+            imm?.showInputMethodPicker()
+          },
+          onSwitchSystemKeyboard = {
+            val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+            imm?.showInputMethodPicker()
+          },
+          onRecordRecentEmoji = { emoji -> viewModel.recordRecentEmoji(emoji) },
+          onPasteClipboardSnippet = { clip -> viewModel.pasteClipboardSnippet(clip) },
+          onDismissQuickPaste = { viewModel.dismissQuickPaste() },
+          onTogglePinSnippet = { id -> viewModel.togglePinSnippet(id) },
+          onDeleteClipboardSnippet = { id -> viewModel.deleteClipboardSnippet(id) },
+          onClearUnpinnedClipboard = { viewModel.clearUnpinnedClipboard() },
+          onSyncSystemClipboard = { viewModel.syncSystemClipboard() },
+          onToggleClipboardEnabled = { enabled -> viewModel.setClipboardEnabled(enabled) },
+          onOpenAppSettings = {},
+          onTriggerVoiceTyping = {
+            val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+            imm?.showInputMethodPicker()
+          },
+          onSetOneHandedMode = { mode -> viewModel.setOneHandedMode(mode) },
+          onSetOneHandedWidthFraction = { fraction -> viewModel.setOneHandedWidthFraction(fraction) },
+          onSetFloatingPosition = { x, y -> viewModel.setFloatingPosition(x, y) },
+        )
+      }
+    }
+  }
+
+  if (isFloatingKeyboard) {
     Box(
       modifier = Modifier
+        .align(Alignment.BottomCenter)
         .fillMaxWidth()
         .widthIn(max = 640.dp),
     ) {
-      if (settings.keyboardTransparency > 0.01f) {
-        Canvas(
-          modifier = Modifier
-            .matchParentSize()
-            .then(if (settings.frostedBlurEnabled) Modifier.blur(22.dp) else Modifier),
-        ) {
-          drawRect(
-            brush = Brush.linearGradient(
-              colors = listOf(
-                Color(activeTheme.accentColor).copy(alpha = 0.24f),
-                Color(0xFF5E5CE6).copy(alpha = 0.22f),
-                Color(0xFF34D399).copy(alpha = 0.20f),
-              )
-            )
-          )
-          drawCircle(
-            color = Color(activeTheme.accentColor).copy(alpha = 0.65f),
-            radius = size.height * 0.34f,
-            center = Offset(size.width * 0.18f, size.height * 0.32f),
-          )
-          drawCircle(
-            color = Color(0xFFFF6B6B).copy(alpha = 0.55f),
-            radius = size.height * 0.28f,
-            center = Offset(size.width * 0.54f, size.height * 0.62f),
-          )
-          drawRoundRect(
-            color = Color(0xFF34D399).copy(alpha = 0.55f),
-            topLeft = Offset(size.width * 0.72f, size.height * 0.14f),
-            size = Size(size.width * 0.22f, size.height * 0.68f),
-            cornerRadius = CornerRadius(18.dp.toPx(), 18.dp.toPx()),
-          )
-        }
-      }
       AppleStyleKeyboard(
         controller = viewModel.keyboardController,
         settings = settings,
@@ -480,8 +528,12 @@ fun PlaygroundScreen(
           val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
           imm?.showInputMethodPicker()
         },
+        onSetOneHandedMode = { mode -> viewModel.setOneHandedMode(mode) },
+        onSetOneHandedWidthFraction = { fraction -> viewModel.setOneHandedWidthFraction(fraction) },
+        onSetFloatingPosition = { x, y -> viewModel.setFloatingPosition(x, y) },
       )
     }
+  }
   }
 }
 

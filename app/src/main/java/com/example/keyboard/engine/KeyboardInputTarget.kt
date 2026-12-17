@@ -408,6 +408,7 @@ data class KeyboardUiState(
   val isNumericField: Boolean = false,
   val suggestions: List<String> = listOf("I", "The", "Hello"),
   val liveSwipeCandidate: String? = null,
+  val contextualEmojis: List<String> = emptyList(),
   val lastGestureWordLength: Int = 0,
   val lastCommittedWasGesture: Boolean = false,
   val hasActiveWordPrefix: Boolean = false,
@@ -730,6 +731,25 @@ class GlideKeyController(
     }
   }
 
+  /**
+   * Inserts a contextual emoji suggestion cleanly next to the typed word: adds a leading space
+   * only when immediately preceded by a letter or digit so consecutive emojis stack cleanly.
+   */
+  fun onContextualEmojiSelected(emoji: String, settings: KeyboardSettings) {
+    val before = inputTarget.getTextBeforeCursor(4)
+    val needsLeadingSpace = before.isNotEmpty() && before.last().isLetterOrDigit()
+    inputTarget.commitText(if (needsLeadingSpace) " $emoji" else emoji)
+    _uiState.update {
+      it.copy(
+        lastCommittedWasGesture = false,
+        lastGestureWordLength = 0,
+        liveSwipeCandidate = null,
+        hasActiveWordPrefix = false,
+      )
+    }
+    refreshTapPredictions(settings)
+  }
+
   fun onClipboardSnippetSelected(text: String, settings: KeyboardSettings) {
     if (text.isEmpty()) return
     inputTarget.commitText(text)
@@ -759,10 +779,22 @@ class GlideKeyController(
     val candidates =
       decoderFor(lang).decodeGesture(path, layout, maxResults = 3, capitalizeFirst = shouldCap)
     if (candidates.isNotEmpty()) {
+      val topWord = candidates.first()
+      val emojiList =
+        if (settings.showContextualEmojiSuggestions) {
+          ContextualEmojiSuggester.suggest(
+            activeToken = topWord,
+            topWordSuggestion = topWord,
+            recentEmojis = settings.recentEmojis,
+          )
+        } else {
+          emptyList()
+        }
       _uiState.update {
         it.copy(
-          liveSwipeCandidate = candidates.first(),
+          liveSwipeCandidate = topWord,
           suggestions = candidates,
+          contextualEmojis = emojiList,
         )
       }
     }
@@ -794,10 +826,22 @@ class GlideKeyController(
       if (lang.hasShiftCase && _uiState.value.shiftState == ShiftState.SINGLE) ShiftState.OFF
       else _uiState.value.shiftState
 
+    val contextualEmojis =
+      if (settings.showContextualEmojiSuggestions) {
+        ContextualEmojiSuggester.suggest(
+          activeToken = "",
+          previousWord = best,
+          recentEmojis = settings.recentEmojis,
+        )
+      } else {
+        emptyList()
+      }
+
     _uiState.update {
       it.copy(
         shiftState = nextShift,
         suggestions = candidates,
+        contextualEmojis = contextualEmojis,
         liveSwipeCandidate = null,
         lastGestureWordLength = best.length,
         lastCommittedWasGesture = true,
@@ -854,9 +898,21 @@ class GlideKeyController(
         maxResults = 3,
         language = lang,
       )
+    val contextualEmojis =
+      if (settings.showContextualEmojiSuggestions) {
+        ContextualEmojiSuggester.suggest(
+          activeToken = token,
+          previousWord = prevWord,
+          topWordSuggestion = preds.firstOrNull(),
+          recentEmojis = settings.recentEmojis,
+        )
+      } else {
+        emptyList()
+      }
     _uiState.update {
       it.copy(
         suggestions = preds,
+        contextualEmojis = contextualEmojis,
         hasActiveWordPrefix = token.isNotEmpty(),
       )
     }

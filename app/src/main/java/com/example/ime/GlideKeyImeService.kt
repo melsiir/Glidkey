@@ -58,6 +58,7 @@ import com.example.keyboard.engine.ImeInputTarget
 import com.example.keyboard.engine.KeyboardLanguage
 import com.example.keyboard.engine.WordDictionary
 import com.example.keyboard.theme.KeyboardSettings
+import com.example.keyboard.theme.OneHandedMode
 import com.example.keyboard.theme.KeyboardThemePresets
 import com.example.keyboard.theme.rememberResolvedKeyboardTheme
 import com.example.keyboard.ui.AppleStyleKeyboard
@@ -96,6 +97,8 @@ class GlideKeyImeService :
   private var latestSystemBlurEnabled: Boolean = false
   private var lastAppliedBlurRadius: Int = -1
   private var lastAppliedSemRadius: Int = -1
+  @Volatile
+  private var floatingBoundsRect: android.graphics.Rect? = null
 
   override fun onCreate() {
     setTheme(R.style.Theme_GlideKeyIme)
@@ -141,6 +144,20 @@ class GlideKeyImeService :
   override fun onEvaluateFullscreenMode(): Boolean {
     // Keep landscape compact so users can see the app/game they are typing into.
     return false
+  }
+
+  override fun onComputeInsets(outInsets: Insets) {
+    super.onComputeInsets(outInsets)
+    if (latestSettings.oneHandedMode == OneHandedMode.FLOATING) {
+      val decorHeight = window?.window?.decorView?.height ?: 0
+      val bounds = floatingBoundsRect
+      if (decorHeight > 0 && bounds != null && !bounds.isEmpty) {
+        outInsets.contentTopInsets = decorHeight
+        outInsets.visibleTopInsets = decorHeight
+        outInsets.touchableInsets = Insets.TOUCHABLE_INSETS_REGION
+        outInsets.touchableRegion.set(bounds)
+      }
+    }
   }
 
   override fun onCreateInputView(): View {
@@ -232,7 +249,8 @@ class GlideKeyImeService :
           applyImeWindowAppearance(
             isDarkTheme = effectiveDark,
             transparency = settings.keyboardTransparency,
-            frostedBlurRequested = settings.frostedBlurEnabled,
+            frostedBlurRequested =
+              settings.frostedBlurEnabled && settings.oneHandedMode != OneHandedMode.FLOATING,
             systemBlurAllowed = systemBlurEnabled,
           )
         }
@@ -295,6 +313,31 @@ class GlideKeyImeService :
                 service = this@GlideKeyImeService,
                 activeLanguageCode = latestSettings.activeLanguageCode,
               )
+            },
+            onSetOneHandedMode = { mode ->
+              latestSettings = latestSettings.copy(oneHandedMode = mode)
+              if (mode != OneHandedMode.FLOATING) {
+                floatingBoundsRect = null
+                window?.window?.decorView?.invalidate()
+              }
+              serviceScope.launch { repository.setOneHandedMode(mode) }
+            },
+            onSetOneHandedWidthFraction = { fraction ->
+              latestSettings = latestSettings.copy(oneHandedWidthFraction = fraction)
+              serviceScope.launch { repository.setOneHandedWidthFraction(fraction) }
+            },
+            onSetFloatingPosition = { xFraction, yDp ->
+              latestSettings = latestSettings.copy(
+                floatingOffsetXFraction = xFraction,
+                floatingOffsetYDp = yDp,
+              )
+              serviceScope.launch { repository.setFloatingPosition(xFraction, yDp) }
+            },
+            onFloatingBoundsChanged = { newRect ->
+              if (floatingBoundsRect != newRect) {
+                floatingBoundsRect = newRect
+                window?.window?.decorView?.invalidate()
+              }
             },
             bottomInsetsModifier = bottomAndSideInsets,
           )
@@ -408,7 +451,8 @@ class GlideKeyImeService :
     applyImeWindowAppearance(
       isDarkTheme = latestEffectiveDark,
       transparency = latestSettings.keyboardTransparency,
-      frostedBlurRequested = latestSettings.frostedBlurEnabled,
+      frostedBlurRequested =
+        latestSettings.frostedBlurEnabled && latestSettings.oneHandedMode != OneHandedMode.FLOATING,
       systemBlurAllowed = blurAllowed,
     )
   }

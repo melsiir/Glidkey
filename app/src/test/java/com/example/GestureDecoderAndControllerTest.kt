@@ -1,6 +1,7 @@
 package com.example
 
 import com.example.keyboard.audio.KeyClickWavSynth
+import com.example.keyboard.engine.ContextualEmojiSuggester
 import com.example.keyboard.engine.GestureWordDecoder
 import com.example.keyboard.engine.GlideKeyController
 import com.example.keyboard.engine.ImeActionType
@@ -13,6 +14,7 @@ import com.example.keyboard.engine.WordDictionary
 import com.example.keyboard.theme.KeyboardFontOption
 import com.example.keyboard.theme.KeyboardSettings
 import com.example.keyboard.theme.KeyboardThemePresets
+import com.example.keyboard.theme.OneHandedMode
 import com.example.keyboard.theme.SpaceSwipeAction
 import com.example.keyboard.theme.ThemeAppearanceMode
 import com.example.keyboard.ui.GboardSymbolsLayout
@@ -585,6 +587,157 @@ class GestureDecoderAndControllerTest {
     controller.onClipboardSnippetSelected("hello!", settings)
     assertEquals("T hello!", target.state.value.text)
     assertFalse(controller.uiState.value.hasActiveWordPrefix)
+  }
+
+  @Test
+  fun keyboardMarginAndSuggestionBarVoiceDefaultsAreConsistent() {
+    val defaults = KeyboardSettings()
+    assertTrue(defaults.showVoiceTypingKey)
+    assertEquals(5f, defaults.keyPaddingDp, 0.01f)
+    assertEquals(8f, defaults.rowSpacingDp, 0.01f)
+    assertEquals(0f, defaults.sideMarginDp, 0.01f)
+    assertEquals(6f, defaults.bottomMarginDp, 0.01f)
+    assertEquals(OneHandedMode.OFF, defaults.oneHandedMode)
+    assertEquals(0.78f, defaults.oneHandedWidthFraction, 0.005f)
+
+    val customized =
+      defaults.copy(
+        showVoiceTypingKey = false,
+        keyPaddingDp = 7f,
+        rowSpacingDp = 10f,
+        sideMarginDp = 12f,
+        bottomMarginDp = 14f,
+        oneHandedMode = OneHandedMode.LEFT,
+        oneHandedWidthFraction = 0.72f,
+      )
+    assertFalse(customized.showVoiceTypingKey)
+    assertEquals(7f, customized.keyPaddingDp, 0.01f)
+    assertEquals(10f, customized.rowSpacingDp, 0.01f)
+    assertEquals(12f, customized.sideMarginDp, 0.01f)
+    assertEquals(14f, customized.bottomMarginDp, 0.01f)
+    assertEquals(OneHandedMode.LEFT, customized.oneHandedMode)
+    assertEquals(0.72f, customized.oneHandedWidthFraction, 0.005f)
+  }
+
+  @Test
+  fun contextualEmojiSuggesterMatchesWordsPrefixesArabicAndRecentBoost() {
+    val happyEmojis =
+      ContextualEmojiSuggester.suggest(
+        activeToken = "happy",
+        previousWord = "",
+        topWordSuggestion = null,
+        recentEmojis = listOf("😄"),
+      )
+    assertTrue("Expected happy emojis to include 😊 and 😄", happyEmojis.containsAll(listOf("😄", "😊")))
+    assertEquals("Recent emoji 😄 should be prioritized", "😄", happyEmojis.first())
+
+    val prefixMatch =
+      ContextualEmojiSuggester.suggest(
+        activeToken = "birt",
+        previousWord = "",
+        topWordSuggestion = "birthday",
+      )
+    assertTrue("Expected birthday prefix to suggest 🎂", prefixMatch.contains("🎂"))
+
+    val arabicMatch =
+      ContextualEmojiSuggester.suggest(
+        activeToken = "صباح",
+        previousWord = "",
+        topWordSuggestion = null,
+      )
+    assertTrue("Expected Arabic morning word to suggest ☀️", arabicMatch.contains("☀️"))
+
+    val afterSpace =
+      ContextualEmojiSuggester.suggest(
+        activeToken = "",
+        previousWord = "fire",
+        topWordSuggestion = null,
+      )
+    assertEquals(listOf("🔥"), afterSpace)
+
+    val stopword =
+      ContextualEmojiSuggester.suggest(
+        activeToken = "the",
+        previousWord = "",
+        topWordSuggestion = null,
+      )
+    assertTrue("Stopwords should not clutter prediction bar with emojis", stopword.isEmpty())
+  }
+
+  @Test
+  fun controllerContextualEmojisUpdateAndInsertCleanly() {
+    val dict = loadDictionary("english_words.txt")
+    val target = SandboxInputTarget()
+    val controller = GlideKeyController(dict, target)
+    val settings = KeyboardSettings(showContextualEmojiSuggestions = true)
+
+    "happy".forEach { ch ->
+      controller.onCharacterTap(ch.toString(), settings)
+    }
+    assertTrue(controller.uiState.value.contextualEmojis.contains("😊"))
+
+    controller.onContextualEmojiSelected("😊", settings)
+    assertEquals("Happy 😊", target.state.value.text)
+
+    // Selecting a second emoji immediately after an emoji stacks directly without an extra space
+    controller.onContextualEmojiSelected("🎉", settings)
+    assertEquals("Happy 😊🎉", target.state.value.text)
+
+    // Disabled contextual emoji setting suppresses suggestions
+    val disabledSettings = settings.copy(showContextualEmojiSuggestions = false)
+    controller.onCharacterTap(" ", disabledSettings)
+    "love".forEach { ch ->
+      controller.onCharacterTap(ch.toString(), disabledSettings)
+    }
+    assertTrue(controller.uiState.value.contextualEmojis.isEmpty())
+  }
+
+  @Test
+  fun floatingOneHandedSettingsDefaultsAndCustomization() {
+    val defaults = KeyboardSettings()
+    assertTrue(defaults.showContextualEmojiSuggestions)
+    assertEquals(0.5f, defaults.floatingOffsetXFraction, 0.005f)
+    assertEquals(16f, defaults.floatingOffsetYDp, 0.01f)
+
+    val floating =
+      defaults.copy(
+        oneHandedMode = OneHandedMode.FLOATING,
+        oneHandedWidthFraction = 0.74f,
+        floatingOffsetXFraction = 0.25f,
+        floatingOffsetYDp = 64f,
+        showContextualEmojiSuggestions = false,
+      )
+    assertEquals(OneHandedMode.FLOATING, floating.oneHandedMode)
+    assertEquals(0.74f, floating.oneHandedWidthFraction, 0.005f)
+    assertEquals(0.25f, floating.floatingOffsetXFraction, 0.005f)
+    assertEquals(64f, floating.floatingOffsetYDp, 0.01f)
+    assertFalse(floating.showContextualEmojiSuggestions)
+  }
+
+  @Test
+  fun functionKeyIconsDrawablesAreDistinctAndResolved() {
+    val drawableIds =
+      listOf(
+        R.drawable.ic_sf_chevron_forward,
+        R.drawable.ic_sf_delete_backward,
+        R.drawable.ic_sf_gearshape,
+        R.drawable.ic_sf_gearshape_fill,
+        R.drawable.ic_sf_globe,
+        R.drawable.ic_sf_globe_fill,
+        R.drawable.ic_sf_magnifyingglass,
+        R.drawable.ic_sf_microphone,
+        R.drawable.ic_sf_microphone_fill,
+        R.drawable.ic_sf_shift,
+        R.drawable.ic_sf_shift_fill,
+        R.drawable.ic_sf_clipboard,
+        R.drawable.ic_sf_clipboard_fill,
+        R.drawable.ic_sf_xmark_circle,
+        R.drawable.ic_sf_xmark_circle_fill,
+        R.drawable.ic_keyboard_emoji_light,
+        R.drawable.ic_keyboard_emoji_dark,
+      )
+    assertEquals(17, drawableIds.distinct().size)
+    assertTrue(drawableIds.all { it != 0 })
   }
 }
 

@@ -32,13 +32,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PushPin
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.ContentPaste
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -69,7 +65,6 @@ import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.TransformOrigin
@@ -84,6 +79,7 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.PlatformTextStyle
@@ -96,6 +92,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.keyboard.engine.ImeActionType
 import com.example.keyboard.engine.ShiftState
 import com.example.keyboard.theme.KeyPopupAnimation
@@ -220,57 +217,46 @@ private fun DrawScope.aspectFitRect(targetAspect: Float): Rect {
 fun AppleShiftIcon(
   shiftState: ShiftState,
   tint: Color,
-  modifier: Modifier = Modifier.size(width = 22.dp, height = 19.dp),
+  modifier: Modifier = Modifier.size(22.dp),
 ) {
-  Canvas(modifier = modifier) {
-    val box = aspectFitRect(47f / 40f)
-    val l = box.left
-    val t = box.top
-    val bw = box.width
-    val bh = box.height
-    val isCaps = shiftState == ShiftState.CAPS_LOCK
-    val strokePx = bh * 0.112f
-
-    val topY = t + if (isCaps) bh * 0.04f else bh * 0.08f
-    val shoulderY = t + if (isCaps) bh * 0.49f else bh * 0.56f
-    val bottomY = t + if (isCaps) bh * 0.74f else bh * 0.91f
-
-    val arrowPath = Path().apply {
-      moveTo(l + bw * 0.50f, topY)
-      lineTo(l + bw * 0.94f, shoulderY)
-      lineTo(l + bw * 0.68f, shoulderY)
-      lineTo(l + bw * 0.68f, bottomY)
-      lineTo(l + bw * 0.32f, bottomY)
-      lineTo(l + bw * 0.32f, shoulderY)
-      lineTo(l + bw * 0.06f, shoulderY)
-      close()
+  when (shiftState) {
+    ShiftState.OFF -> {
+      Icon(
+        painter = painterResource(R.drawable.ic_sf_shift),
+        contentDescription = null,
+        tint = tint,
+        modifier = modifier,
+      )
     }
-
-    val cornerEffect = PathEffect.cornerPathEffect(bh * 0.11f)
-    val outlineStroke = Stroke(
-      width = strokePx,
-      cap = StrokeCap.Round,
-      join = StrokeJoin.Round,
-      pathEffect = cornerEffect,
-    )
-
-    when (shiftState) {
-      ShiftState.OFF -> {
-        drawPath(path = arrowPath, color = tint, style = outlineStroke)
-      }
-      ShiftState.SINGLE -> {
-        drawPath(path = arrowPath, color = tint, style = Fill)
-        drawPath(path = arrowPath, color = tint, style = outlineStroke)
-      }
-      ShiftState.CAPS_LOCK -> {
-        drawPath(path = arrowPath, color = tint, style = Fill)
-        drawPath(path = arrowPath, color = tint, style = outlineStroke)
-        val barH = bh * 0.115f
-        drawRoundRect(
-          color = tint,
-          topLeft = Offset(l + bw * 0.30f, t + bh * 0.855f),
-          size = Size(bw * 0.40f, barH),
-          cornerRadius = CornerRadius(barH * 0.5f, barH * 0.5f),
+    ShiftState.SINGLE -> {
+      Icon(
+        painter = painterResource(R.drawable.ic_sf_shift_fill),
+        contentDescription = null,
+        tint = tint,
+        modifier = modifier,
+      )
+    }
+    ShiftState.CAPS_LOCK -> {
+      Box(
+        modifier = modifier,
+        contentAlignment = Alignment.Center,
+      ) {
+        Icon(
+          painter = painterResource(R.drawable.ic_sf_shift_fill),
+          contentDescription = null,
+          tint = tint,
+          modifier = Modifier
+            .fillMaxSize(0.86f)
+            .offset(y = (-1.5).dp),
+        )
+        Box(
+          modifier = Modifier
+            .align(Alignment.BottomCenter)
+            .padding(bottom = 0.5.dp)
+            .fillMaxWidth(0.42f)
+            .height(2.dp)
+            .clip(RoundedCornerShape(1.dp))
+            .background(tint),
         )
       }
     }
@@ -280,82 +266,27 @@ fun AppleShiftIcon(
 @Composable
 fun AppleDeleteIcon(
   tint: Color,
-  modifier: Modifier = Modifier.size(width = 23.dp, height = 19.5.dp),
+  modifier: Modifier = Modifier.size(23.dp),
 ) {
-  Canvas(modifier = modifier) {
-    val box = aspectFitRect(41f / 35f)
-    val l = box.left
-    val t = box.top
-    val bw = box.width
-    val bh = box.height
-
-    val strokePx = bh * 0.105f
-    val cornerEffect = PathEffect.cornerPathEffect(bh * 0.145f)
-
-    val topY = t + bh * 0.10f
-    val botY = t + bh * 0.90f
-    val midY = t + bh * 0.50f
-    val tipX = l + bw * 0.06f
-    val shoulderX = l + bw * 0.34f
-    val rightX = l + bw * 0.94f
-
-    val badgePath = Path().apply {
-      moveTo(shoulderX, topY)
-      lineTo(rightX, topY)
-      lineTo(rightX, botY)
-      lineTo(shoulderX, botY)
-      lineTo(tipX, midY)
-      close()
-    }
-    drawPath(
-      path = badgePath,
-      color = tint,
-      style = Stroke(
-        width = strokePx,
-        cap = StrokeCap.Round,
-        join = StrokeJoin.Round,
-        pathEffect = cornerEffect,
-      ),
-    )
-
-    val cx = (shoulderX + rightX) * 0.5f - bw * 0.01f
-    val crossR = bh * 0.165f
-    drawLine(
-      color = tint,
-      start = Offset(cx - crossR, midY - crossR),
-      end = Offset(cx + crossR, midY + crossR),
-      strokeWidth = strokePx,
-      cap = StrokeCap.Round,
-    )
-    drawLine(
-      color = tint,
-      start = Offset(cx + crossR, midY - crossR),
-      end = Offset(cx - crossR, midY + crossR),
-      strokeWidth = strokePx,
-      cap = StrokeCap.Round,
-    )
-  }
+  Icon(
+    painter = painterResource(R.drawable.ic_sf_delete_backward),
+    contentDescription = null,
+    tint = tint,
+    modifier = modifier,
+  )
 }
 
 @Composable
 fun AppleStripChevronIcon(
   tint: Color,
-  modifier: Modifier = Modifier.size(width = 9.dp, height = 14.dp),
+  modifier: Modifier = Modifier.size(18.dp),
 ) {
-  Canvas(modifier = modifier) {
-    val w = size.width
-    val h = size.height
-    val path = Path().apply {
-      moveTo(w * 0.22f, h * 0.14f)
-      lineTo(w * 0.78f, h * 0.50f)
-      lineTo(w * 0.22f, h * 0.86f)
-    }
-    drawPath(
-      path = path,
-      color = tint,
-      style = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
-    )
-  }
+  Icon(
+    painter = painterResource(R.drawable.ic_sf_chevron_forward),
+    contentDescription = null,
+    tint = tint,
+    modifier = modifier,
+  )
 }
 
 @Composable
@@ -416,152 +347,36 @@ fun AppleReturnIcon(
 fun AppleIosEmojiIcon(
   tint: Color,
   isDark: Boolean = false,
-  modifier: Modifier = Modifier.size(21.dp),
+  modifier: Modifier = Modifier.size(21.5.dp),
 ) {
-  Canvas(modifier = modifier) {
-    val box = aspectFitRect(1f)
-    val s = box.width
-    val cx = box.center.x
-    val cy = box.center.y
-
-    val eyeW = s * 0.095f
-    val eyeH = s * 0.16f
-    val eyeSpacingX = s * 0.165f
-    val eyeY = cy - s * 0.135f
-
-    val mouthHalfW = s * 0.255f
-    val mouthTopY = cy + s * 0.055f
-    val mouthCtrlY = cy + s * 0.37f
-
-    val mouthPath = Path().apply {
-      moveTo(cx - mouthHalfW, mouthTopY)
-      quadraticTo(cx, mouthTopY + s * 0.045f, cx + mouthHalfW, mouthTopY)
-      cubicTo(
-        cx + mouthHalfW * 0.86f,
-        mouthCtrlY,
-        cx - mouthHalfW * 0.86f,
-        mouthCtrlY,
-        cx - mouthHalfW,
-        mouthTopY,
-      )
-      close()
-    }
-
-    if (isDark) {
-      val r = s * 0.46f
-      val solidFacePath = Path().apply {
-        fillType = PathFillType.EvenOdd
-        addOval(Rect(cx - r, cy - r, cx + r, cy + r))
-        addOval(
-          Rect(
-            cx - eyeSpacingX - eyeW * 0.54f,
-            eyeY - eyeH * 0.54f,
-            cx - eyeSpacingX + eyeW * 0.54f,
-            eyeY + eyeH * 0.54f,
-          )
-        )
-        addOval(
-          Rect(
-            cx + eyeSpacingX - eyeW * 0.54f,
-            eyeY - eyeH * 0.54f,
-            cx + eyeSpacingX + eyeW * 0.54f,
-            eyeY + eyeH * 0.54f,
-          )
-        )
-        addPath(mouthPath)
-      }
-      drawPath(path = solidFacePath, color = tint, style = Fill)
-    } else {
-      val r = s * 0.44f
-      val strokePx = s * 0.088f
-      drawCircle(
-        color = tint,
-        radius = r,
-        center = Offset(cx, cy),
-        style = Stroke(width = strokePx),
-      )
-      drawOval(
-        color = tint,
-        topLeft = Offset(cx - eyeSpacingX - eyeW * 0.5f, eyeY - eyeH * 0.5f),
-        size = Size(eyeW, eyeH),
-      )
-      drawOval(
-        color = tint,
-        topLeft = Offset(cx + eyeSpacingX - eyeW * 0.5f, eyeY - eyeH * 0.5f),
-        size = Size(eyeW, eyeH),
-      )
-      drawPath(
-        path = mouthPath,
-        color = tint,
-        style = Stroke(
-          width = s * 0.072f,
-          cap = StrokeCap.Round,
-          join = StrokeJoin.Round,
-        ),
-      )
-    }
+  // Uploaded WebP glyphs fill 100% of their 54x54 bounds; 83% inner ratio aligns visually with ic_sf_globe.
+  Box(
+    modifier = modifier,
+    contentAlignment = Alignment.Center,
+  ) {
+    Icon(
+      painter = painterResource(
+        if (isDark) R.drawable.ic_keyboard_emoji_dark else R.drawable.ic_keyboard_emoji_light
+      ),
+      contentDescription = null,
+      tint = tint,
+      modifier = Modifier.fillMaxSize(0.83f),
+    )
   }
 }
 
 @Composable
 fun AppleIosGlobeIcon(
   tint: Color,
-  modifier: Modifier = Modifier.size(21.dp),
+  isDark: Boolean = false,
+  modifier: Modifier = Modifier.size(21.5.dp),
 ) {
-  Canvas(modifier = modifier) {
-    val box = aspectFitRect(56f / 57f)
-    val s = minOf(box.width, box.height)
-    val cx = box.center.x
-    val cy = box.center.y
-    val r = s * 0.44f
-    val strokePx = s * 0.076f
-    val innerStrokePx = strokePx * 0.92f
-
-    val circlePath = Path().apply {
-      addOval(Rect(cx - r, cy - r, cx + r, cy + r))
-    }
-
-    clipPath(circlePath) {
-      // Equator and central meridian
-      drawLine(
-        color = tint,
-        start = Offset(cx - r, cy),
-        end = Offset(cx + r, cy),
-        strokeWidth = innerStrokePx,
-      )
-      drawLine(
-        color = tint,
-        start = Offset(cx, cy - r),
-        end = Offset(cx, cy + r),
-        strokeWidth = innerStrokePx,
-      )
-      // Elliptical vertical longitude lines
-      drawOval(
-        color = tint,
-        topLeft = Offset(cx - r * 0.48f, cy - r),
-        size = Size(r * 0.96f, 2f * r),
-        style = Stroke(width = innerStrokePx),
-      )
-      // Gently curved top & bottom latitude lines
-      val topLat = Path().apply {
-        moveTo(cx - r * 0.95f, cy - r * 0.56f)
-        quadraticTo(cx, cy - r * 0.28f, cx + r * 0.95f, cy - r * 0.56f)
-      }
-      val botLat = Path().apply {
-        moveTo(cx - r * 0.95f, cy + r * 0.56f)
-        quadraticTo(cx, cy + r * 0.28f, cx + r * 0.95f, cy + r * 0.56f)
-      }
-      drawPath(path = topLat, color = tint, style = Stroke(width = innerStrokePx))
-      drawPath(path = botLat, color = tint, style = Stroke(width = innerStrokePx))
-    }
-
-    drawCircle(
-      color = tint,
-      radius = r,
-      center = Offset(cx, cy),
-      style = Stroke(width = strokePx),
-    )
-  }
+  Icon(
+    painter = painterResource(if (isDark) R.drawable.ic_sf_globe_fill else R.drawable.ic_sf_globe),
+    contentDescription = null,
+    tint = tint,
+    modifier = modifier,
+  )
 }
 
 @Composable
@@ -570,150 +385,14 @@ fun AppleIosClipboardIcon(
   isDark: Boolean = false,
   modifier: Modifier = Modifier.size(20.dp),
 ) {
-  Canvas(modifier = modifier) {
-    val box = aspectFitRect(38f / 46f)
-    val l = box.left
-    val t = box.top
-    val bw = box.width
-    val bh = box.height
-
-    val strokePx = bh * 0.095f
-    val stroke = Stroke(width = strokePx, cap = StrokeCap.Round, join = StrokeJoin.Round)
-
-    val boardLeft = l + bw * 0.10f
-    val boardRight = l + bw * 0.90f
-    val boardTop = t + bh * 0.15f
-    val boardBottom = t + bh * 0.93f
-    val boardR = bh * 0.12f
-
-    val clipW = bw * 0.44f
-    val clipLeft = l + (bw - clipW) * 0.5f
-    val clipRight = clipLeft + clipW
-    val clipTop = t + bh * 0.05f
-    val clipBottom = t + bh * 0.22f
-    val clipR = bh * 0.07f
-
-    if (isDark) {
-      val solidPath = Path().apply {
-        fillType = PathFillType.EvenOdd
-        // Board body
-        addRoundRect(
-          RoundRect(
-            boardLeft,
-            boardTop,
-            boardRight,
-            boardBottom,
-            CornerRadius(boardR, boardR),
-          )
-        )
-        // Top clamp clip
-        addRoundRect(
-          RoundRect(
-            clipLeft,
-            clipTop,
-            clipRight,
-            clipBottom,
-            CornerRadius(clipR, clipR),
-          )
-        )
-        // Clip inner cutout notch
-        val notchW = clipW * 0.42f
-        val notchH = (clipBottom - clipTop) * 0.38f
-        val notchLeft = l + (bw - notchW) * 0.5f
-        val notchTop = clipTop + (clipBottom - clipTop) * 0.30f
-        addRoundRect(
-          RoundRect(
-            notchLeft,
-            notchTop,
-            notchLeft + notchW,
-            notchTop + notchH,
-            CornerRadius(notchH * 0.5f, notchH * 0.5f),
-          )
-        )
-        // Two horizontal cutout document lines
-        val lineH = bh * 0.072f
-        val lineR = lineH * 0.5f
-        addRoundRect(
-          RoundRect(
-            l + bw * 0.26f,
-            t + bh * 0.44f,
-            l + bw * 0.74f,
-            t + bh * 0.44f + lineH,
-            CornerRadius(lineR, lineR),
-          )
-        )
-        addRoundRect(
-          RoundRect(
-            l + bw * 0.26f,
-            t + bh * 0.62f,
-            l + bw * 0.60f,
-            t + bh * 0.62f + lineH,
-            CornerRadius(lineR, lineR),
-          )
-        )
-      }
-      drawPath(path = solidPath, color = tint, style = Fill)
-    } else {
-      val boardPath = Path().apply {
-        moveTo(clipRight, boardTop)
-        lineTo(boardRight - boardR, boardTop)
-        arcTo(
-          rect = Rect(boardRight - 2f * boardR, boardTop, boardRight, boardTop + 2f * boardR),
-          startAngleDegrees = 270f,
-          sweepAngleDegrees = 90f,
-          forceMoveTo = false,
-        )
-        lineTo(boardRight, boardBottom - boardR)
-        arcTo(
-          rect = Rect(boardRight - 2f * boardR, boardBottom - 2f * boardR, boardRight, boardBottom),
-          startAngleDegrees = 0f,
-          sweepAngleDegrees = 90f,
-          forceMoveTo = false,
-        )
-        lineTo(boardLeft + boardR, boardBottom)
-        arcTo(
-          rect = Rect(boardLeft, boardBottom - 2f * boardR, boardLeft + 2f * boardR, boardBottom),
-          startAngleDegrees = 90f,
-          sweepAngleDegrees = 90f,
-          forceMoveTo = false,
-        )
-        lineTo(boardLeft, boardTop + boardR)
-        arcTo(
-          rect = Rect(boardLeft, boardTop, boardLeft + 2f * boardR, boardTop + 2f * boardR),
-          startAngleDegrees = 180f,
-          sweepAngleDegrees = 90f,
-          forceMoveTo = false,
-        )
-        lineTo(clipLeft, boardTop)
-      }
-      drawPath(path = boardPath, color = tint, style = stroke)
-
-      drawRoundRect(
-        color = tint,
-        topLeft = Offset(clipLeft, clipTop),
-        size = Size(clipW, clipBottom - clipTop),
-        cornerRadius = CornerRadius(clipR, clipR),
-        style = stroke,
-      )
-
-      val lineInset = l + bw * 0.28f
-      val lineRight = l + bw * 0.72f
-      drawLine(
-        color = tint.copy(alpha = 0.85f),
-        start = Offset(lineInset, t + bh * 0.47f),
-        end = Offset(lineRight, t + bh * 0.47f),
-        strokeWidth = strokePx * 0.95f,
-        cap = StrokeCap.Round,
-      )
-      drawLine(
-        color = tint.copy(alpha = 0.85f),
-        start = Offset(lineInset, t + bh * 0.65f),
-        end = Offset(lineRight - bw * 0.14f, t + bh * 0.65f),
-        strokeWidth = strokePx * 0.95f,
-        cap = StrokeCap.Round,
-      )
-    }
-  }
+  Icon(
+    painter = painterResource(
+      if (isDark) R.drawable.ic_sf_clipboard_fill else R.drawable.ic_sf_clipboard
+    ),
+    contentDescription = null,
+    tint = tint,
+    modifier = modifier,
+  )
 }
 
 @Composable
@@ -722,79 +401,68 @@ fun AppleIosGearIcon(
   isDark: Boolean = false,
   modifier: Modifier = Modifier.size(20.dp),
 ) {
+  Icon(
+    painter = painterResource(
+      if (isDark) R.drawable.ic_sf_gearshape_fill else R.drawable.ic_sf_gearshape
+    ),
+    contentDescription = null,
+    tint = tint,
+    modifier = modifier,
+  )
+}
+
+@Composable
+fun AppleIosOneHandedIcon(
+  tint: Color,
+  isDark: Boolean = false,
+  isLeftAligned: Boolean = false,
+  modifier: Modifier = Modifier.size(20.dp),
+) {
   Canvas(modifier = modifier) {
-    val box = aspectFitRect(1f)
-    val s = box.width
-    val cx = box.center.x
-    val cy = box.center.y
+    val box = aspectFitRect(48f / 38f)
+    val l = box.left
+    val t = box.top
+    val bw = box.width
+    val bh = box.height
 
-    val strokePx = s * 0.092f
-    val outerR = s * 0.46f
-    val innerR = s * 0.35f
-    val holeR = s * 0.165f
+    val strokePx = bh * 0.10f
+    val outerR = bh * 0.18f
 
-    val numTeeth = 6
-    val gearPath = Path()
-    val stepAngle = 360.0 / numTeeth
-    val toothWidthAngle = stepAngle * 0.40
+    // Outer keyboard bezel
+    drawRoundRect(
+      color = tint,
+      topLeft = Offset(l + bw * 0.04f, t + bh * 0.08f),
+      size = Size(bw * 0.92f, bh * 0.84f),
+      cornerRadius = CornerRadius(outerR, outerR),
+      style = Stroke(width = strokePx),
+    )
 
-    for (i in 0 until numTeeth) {
-      val baseAngle = i * stepAngle
-      val a0 = Math.toRadians(baseAngle - toothWidthAngle * 0.5)
-      val a1 = Math.toRadians(baseAngle + toothWidthAngle * 0.5)
-      val a2 = Math.toRadians(baseAngle + stepAngle * 0.5 - toothWidthAngle * 0.5)
+    // Docked compact key block on left or right side
+    val dockLeft = if (isLeftAligned) l + bw * 0.12f else l + bw * 0.36f
+    val dockW = bw * 0.52f
+    val dockR = bh * 0.10f
+    drawRoundRect(
+      color = tint.copy(alpha = if (isDark) 0.95f else 0.90f),
+      topLeft = Offset(dockLeft, t + bh * 0.22f),
+      size = Size(dockW, bh * 0.56f),
+      cornerRadius = CornerRadius(dockR, dockR),
+      style = if (isDark) Fill else Stroke(width = strokePx * 0.9f),
+    )
 
-      val p0 = Offset(cx + (outerR * Math.cos(a0)).toFloat(), cy + (outerR * Math.sin(a0)).toFloat())
-      val p1 = Offset(cx + (outerR * Math.cos(a1)).toFloat(), cy + (outerR * Math.sin(a1)).toFloat())
-      val p2 = Offset(cx + (innerR * Math.cos(a2)).toFloat(), cy + (innerR * Math.sin(a2)).toFloat())
-
-      if (i == 0) {
-        gearPath.moveTo(p0.x, p0.y)
-      } else {
-        gearPath.lineTo(p0.x, p0.y)
-      }
-      gearPath.lineTo(p1.x, p1.y)
-      gearPath.lineTo(p2.x, p2.y)
+    // Directional thumb-shift chevron in the empty margin
+    val arrowCenterX = if (isLeftAligned) l + bw * 0.78f else l + bw * 0.22f
+    val arrowDir = if (isLeftAligned) 1f else -1f
+    val midY = t + bh * 0.50f
+    val chevronPath = Path().apply {
+      moveTo(arrowCenterX - arrowDir * bw * 0.05f, midY - bh * 0.13f)
+      lineTo(arrowCenterX + arrowDir * bw * 0.06f, midY)
+      lineTo(arrowCenterX - arrowDir * bw * 0.05f, midY + bh * 0.13f)
     }
-    gearPath.close()
-
-    val cornerEffect = PathEffect.cornerPathEffect(s * 0.08f)
-
-    if (isDark) {
-      val solidGearPath = Path().apply {
-        fillType = PathFillType.EvenOdd
-        addPath(gearPath)
-        addOval(Rect(cx - holeR, cy - holeR, cx + holeR, cy + holeR))
-      }
-      drawPath(path = solidGearPath, color = tint, style = Fill)
-      drawPath(
-        path = gearPath,
-        color = tint,
-        style = Stroke(
-          width = strokePx * 0.6f,
-          cap = StrokeCap.Round,
-          join = StrokeJoin.Round,
-          pathEffect = cornerEffect,
-        ),
-      )
-    } else {
-      drawPath(
-        path = gearPath,
-        color = tint,
-        style = Stroke(
-          width = strokePx,
-          cap = StrokeCap.Round,
-          join = StrokeJoin.Round,
-          pathEffect = cornerEffect,
-        ),
-      )
-      drawCircle(
-        color = tint,
-        radius = holeR,
-        center = Offset(cx, cy),
-        style = Stroke(width = strokePx),
-      )
-    }
+    drawPath(
+      path = chevronPath,
+      color = tint,
+      style = Stroke(width = strokePx * 0.9f, cap = StrokeCap.Round, join = StrokeJoin.Round),
+    )
   }
 }
 
@@ -804,82 +472,45 @@ fun AppleIosMicIcon(
   isDark: Boolean = false,
   modifier: Modifier = Modifier.size(21.dp),
 ) {
-  Canvas(modifier = modifier) {
-    val box = aspectFitRect(50f / 73f)
-    val l = box.left
-    val t = box.top
-    val bw = box.width
-    val bh = box.height
+  Icon(
+    painter = painterResource(
+      if (isDark) R.drawable.ic_sf_microphone_fill else R.drawable.ic_sf_microphone
+    ),
+    contentDescription = null,
+    tint = tint,
+    modifier = modifier,
+  )
+}
 
-    val strokeWidth = bw * 0.135f
-    val stroke = Stroke(width = strokeWidth, cap = StrokeCap.Round, join = StrokeJoin.Round)
+@Composable
+fun AppleIosSearchIcon(
+  tint: Color,
+  contentDescription: String? = null,
+  modifier: Modifier = Modifier.size(20.dp),
+) {
+  Icon(
+    painter = painterResource(R.drawable.ic_sf_magnifyingglass),
+    contentDescription = contentDescription,
+    tint = tint,
+    modifier = modifier,
+  )
+}
 
-    val capWidth = bw * 0.42f
-    val capHeight = bh * 0.54f
-    val capLeft = l + (bw - capWidth) * 0.5f
-    val capTop = t + bh * 0.06f
-
-    if (isDark) {
-      val fillPad = strokeWidth * 0.35f
-      val solidW = capWidth + fillPad * 2f
-      val solidH = capHeight + fillPad * 2f
-      val solidR = solidW * 0.5f
-      drawRoundRect(
-        color = tint,
-        topLeft = Offset(capLeft - fillPad, capTop - fillPad),
-        size = Size(solidW, solidH),
-        cornerRadius = CornerRadius(solidR, solidR),
-        style = Fill,
-      )
-    } else {
-      val capRadius = capWidth * 0.5f
-      drawRoundRect(
-        color = tint,
-        topLeft = Offset(capLeft, capTop),
-        size = Size(capWidth, capHeight),
-        cornerRadius = CornerRadius(capRadius, capRadius),
-        style = stroke,
-      )
-    }
-
-    val cradleLeft = l + bw * 0.10f
-    val cradleRight = l + bw * 0.90f
-    val cradleR = (cradleRight - cradleLeft) * 0.5f
-    val cradleBottom = t + bh * 0.77f
-    val arcCenterY = cradleBottom - cradleR
-    val arcTop = cradleBottom - 2f * cradleR
-    val cradleArmTop = t + bh * 0.38f
-
-    val cradlePath = Path().apply {
-      moveTo(cradleLeft, cradleArmTop)
-      lineTo(cradleLeft, arcCenterY)
-      arcTo(
-        rect = Rect(cradleLeft, arcTop, cradleRight, cradleBottom),
-        startAngleDegrees = 180f,
-        sweepAngleDegrees = -180f,
-        forceMoveTo = false,
-      )
-      lineTo(cradleRight, cradleArmTop)
-    }
-    drawPath(path = cradlePath, color = tint, style = stroke)
-
-    val cx = l + bw * 0.5f
-    val baseY = t + bh * 0.93f
-    drawLine(
-      color = tint,
-      start = Offset(cx, cradleBottom),
-      end = Offset(cx, baseY),
-      strokeWidth = strokeWidth,
-      cap = StrokeCap.Round,
-    )
-    drawLine(
-      color = tint,
-      start = Offset(l + bw * 0.18f, baseY),
-      end = Offset(l + bw * 0.82f, baseY),
-      strokeWidth = strokeWidth,
-      cap = StrokeCap.Round,
-    )
-  }
+@Composable
+fun AppleIosXmarkCircleIcon(
+  tint: Color,
+  filled: Boolean = false,
+  contentDescription: String? = null,
+  modifier: Modifier = Modifier.size(18.dp),
+) {
+  Icon(
+    painter = painterResource(
+      if (filled) R.drawable.ic_sf_xmark_circle_fill else R.drawable.ic_sf_xmark_circle
+    ),
+    contentDescription = contentDescription,
+    tint = tint,
+    modifier = modifier,
+  )
 }
 
 @Composable
@@ -890,11 +521,10 @@ fun DynamicEnterKeyContent(
 ) {
   when (actionType) {
     ImeActionType.SEARCH -> {
-      Icon(
-        imageVector = Icons.Rounded.Search,
-        contentDescription = "Search",
+      AppleIosSearchIcon(
         tint = tint,
-        modifier = Modifier.size(21.dp),
+        contentDescription = "Search",
+        modifier = Modifier.size(20.dp),
       )
     }
     ImeActionType.GO -> {
@@ -1195,15 +825,19 @@ fun SuggestionStrip(
   transparency: Float = 0f,
   isToolsExpanded: Boolean = false,
   isClipboardActive: Boolean = false,
+  isOneHandedActive: Boolean = false,
   showVoiceKey: Boolean = false,
   quickPasteText: String? = null,
   pinnedQuickSnippet: String? = null,
+  contextualEmojis: List<String> = emptyList(),
   onToggleTools: () -> Unit = {},
   onOpenClipboard: () -> Unit = {},
+  onToggleOneHanded: (() -> Unit)? = null,
   onOpenVoice: (() -> Unit)? = null,
   onOpenSettings: () -> Unit = {},
   onQuickPasteClick: (String) -> Unit = {},
   onDismissQuickPaste: () -> Unit = {},
+  onContextualEmojiClick: ((String) -> Unit)? = null,
   onSuggestionClick: (String) -> Unit,
   modifier: Modifier = Modifier,
 ) {
@@ -1255,7 +889,7 @@ fun SuggestionStrip(
       AppleStripChevronIcon(
         tint = functionKeyIconColor,
         modifier = Modifier
-          .size(width = 9.dp, height = 14.dp)
+          .size(17.dp)
           .graphicsLayer { rotationZ = chevronRotation },
       )
     }
@@ -1272,7 +906,7 @@ fun SuggestionStrip(
         .fillMaxHeight(),
     ) { toolsShown ->
       if (toolsShown) {
-        // Expanded minimal iOS icon toolbar: Clipboard, Voice Typing, and Settings gear
+        // Expanded minimal iOS icon toolbar: Clipboard, Voice Typing, One-Handed, and Settings
         Row(
           modifier = Modifier.fillMaxSize(),
           verticalAlignment = Alignment.CenterVertically,
@@ -1290,7 +924,7 @@ fun SuggestionStrip(
           ) {
             AppleIosClipboardIcon(
               tint = if (isClipboardActive) Color(theme.accentColor) else functionKeyIconColor,
-              isDark = theme.isDark,
+              isDark = theme.isDark || isClipboardActive,
             )
           }
           if (onOpenVoice != null) {
@@ -1306,6 +940,26 @@ fun SuggestionStrip(
             ) {
               AppleIosMicIcon(
                 tint = functionKeyIconColor,
+                isDark = theme.isDark,
+              )
+            }
+          }
+          if (onToggleOneHanded != null) {
+            IosStripIconTool(
+              contentDescription =
+                if (isOneHandedActive) "Exit One-Handed Mode" else "One-Handed Mode",
+              active = isOneHandedActive,
+              tint = functionKeyIconColor,
+              onClick = onToggleOneHanded,
+              modifier = Modifier
+                .width(42.dp)
+                .fillMaxHeight()
+                .testTag("strip_one_handed_button"),
+            ) {
+              AppleIosOneHandedIcon(
+                tint =
+                  if (isOneHandedActive) Color(theme.accentColor)
+                  else functionKeyIconColor,
                 isDark = theme.isDark,
               )
             }
@@ -1327,18 +981,22 @@ fun SuggestionStrip(
           }
         }
       } else {
-        // Normal Suggestions (with optional borderless, icon-free Quick-Paste suggestion)
+        // Normal Suggestions (with optional Quick-Paste and contextual emoji pills)
+        val visibleEmojis =
+          if (onContextualEmojiClick != null) {
+            contextualEmojis.take(if (activeQuickClip != null) 1 else 2)
+          } else {
+            emptyList()
+          }
         Row(
           modifier = Modifier.fillMaxSize(),
           verticalAlignment = Alignment.CenterVertically,
         ) {
           if (activeQuickClip != null) {
             val (clipText, isPinned) = activeQuickClip
-            val keyCircleAlpha = (1f - transparency * 0.35f).coerceIn(0.62f, 1f)
-            val keyCircleColor = Color(theme.keyColor).copy(alpha = keyCircleAlpha)
             Row(
               modifier = Modifier
-                .widthIn(max = 185.dp)
+                .widthIn(max = 175.dp)
                 .fillMaxHeight(),
               verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -1372,10 +1030,10 @@ fun SuggestionStrip(
                 )
               }
               if (!isPinned) {
-                // Key-styled small circular X dismiss container
                 Box(
                   modifier = Modifier
-                    .size(26.dp)
+                    .minimumInteractiveComponentSize()
+                    .size(28.dp)
                     .clickable(
                       interactionSource = remember { MutableInteractionSource() },
                       indication = null,
@@ -1384,27 +1042,12 @@ fun SuggestionStrip(
                     .testTag("strip_quick_paste_dismiss"),
                   contentAlignment = Alignment.Center,
                 ) {
-                  Box(
-                    modifier = Modifier
-                      .size(20.dp)
-                      .shadow(
-                        elevation = if (theme.showKeyShadow) 1.5.dp else 0.dp,
-                        shape = CircleShape,
-                        clip = false,
-                        ambientColor = Color(theme.keyShadowColor),
-                        spotColor = Color(theme.keyShadowColor),
-                      )
-                      .clip(CircleShape)
-                      .background(keyCircleColor),
-                    contentAlignment = Alignment.Center,
-                  ) {
-                    Icon(
-                      imageVector = Icons.Outlined.Close,
-                      contentDescription = "Dismiss copied suggestion",
-                      tint = Color(theme.keyTextColor).copy(alpha = 0.78f),
-                      modifier = Modifier.size(12.dp),
-                    )
-                  }
+                  AppleIosXmarkCircleIcon(
+                    tint = Color(theme.keyTextColor).copy(alpha = if (theme.isDark) 0.56f else 0.45f),
+                    filled = theme.isDark,
+                    contentDescription = "Dismiss copied suggestion",
+                    modifier = Modifier.size(19.dp),
+                  )
                 }
               }
             }
@@ -1451,44 +1094,97 @@ fun SuggestionStrip(
               }
             }
           } else {
-            slots.forEachIndexed { index, word ->
-              val isCenter = index == 1
+            val shownSlots = if (visibleEmojis.size >= 2) slots.take(2) else slots
+            val lastSlotIdx = shownSlots.lastIndex
+            shownSlots.forEachIndexed { index, word ->
+              val isCenter = (shownSlots.size == 3 && index == 1) || (shownSlots.size == 2 && index == 1)
+              val displayWord =
+                if (shownSlots.size == 2) {
+                  if (index == 0) slots[1] else slots[0]
+                } else {
+                  word
+                }
+              val isPrimary = if (shownSlots.size == 2) index == 0 else index == 1
+              val slotTag =
+                if (shownSlots.size == 2) {
+                  if (index == 0) "suggestion_slot_1" else "suggestion_slot_0"
+                } else {
+                  "suggestion_slot_$index"
+                }
               Box(
                 modifier = Modifier
                   .weight(1f)
                   .fillMaxHeight()
                   .clip(RoundedCornerShape(7.dp))
                   .background(
-                    if (isCenter && liveSwipeWord != null) {
+                    if (isPrimary && liveSwipeWord != null) {
                       Color(theme.accentColor).copy(alpha = 0.16f)
                     } else {
                       Color.Transparent
                     }
                   )
-                  .clickable(enabled = word.isNotBlank()) { onSuggestionClick(word) }
-                  .testTag("suggestion_slot_$index"),
+                  .clickable(enabled = displayWord.isNotBlank()) { onSuggestionClick(displayWord) }
+                  .testTag(slotTag),
                 contentAlignment = Alignment.Center,
               ) {
                 Text(
-                  text = word,
+                  text = displayWord,
                   color =
-                    if (isCenter && liveSwipeWord != null) Color(theme.suggestionHighlightColor)
-                    else Color(theme.suggestionTextColor).copy(alpha = if (isCenter) 0.96f else 0.86f),
+                    if (isPrimary && liveSwipeWord != null) Color(theme.suggestionHighlightColor)
+                    else Color(theme.suggestionTextColor).copy(alpha = if (isCenter || isPrimary) 0.96f else 0.86f),
                   fontFamily = LocalKeyboardFontFamily.current,
-                  fontWeight = if (isCenter) FontWeight.SemiBold else FontWeight.Normal,
+                  fontWeight = if (isPrimary) FontWeight.SemiBold else FontWeight.Normal,
                   fontSize = 15.sp,
                   maxLines = 1,
                   overflow = TextOverflow.Ellipsis,
                   textAlign = TextAlign.Center,
                 )
               }
-              if (index < 2) {
+              if (index < lastSlotIdx) {
                 Box(
                   modifier = Modifier
                     .width(1.dp)
                     .height(16.dp)
                     .background(Color(theme.suggestionTextColor).copy(alpha = 0.15f))
                 )
+              }
+            }
+          }
+
+          if (visibleEmojis.isNotEmpty() && onContextualEmojiClick != null) {
+            Box(
+              modifier = Modifier
+                .width(1.dp)
+                .height(16.dp)
+                .background(Color(theme.suggestionTextColor).copy(alpha = 0.15f))
+            )
+            Row(
+              modifier = Modifier.padding(start = 4.dp, end = 2.dp),
+              horizontalArrangement = Arrangement.spacedBy(3.dp),
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              visibleEmojis.forEachIndexed { idx, emoji ->
+                val pillAlpha =
+                  if (idx == 0) (0.78f - transparency * 0.25f).coerceIn(0.38f, 0.88f)
+                  else (0.50f - transparency * 0.18f).coerceIn(0.24f, 0.65f)
+                Box(
+                  modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .size(width = 34.dp, height = 30.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(Color(theme.keyColor).copy(alpha = pillAlpha))
+                    .semantics { contentDescription = "Insert emoji $emoji" }
+                    .clickable { onContextualEmojiClick(emoji) }
+                    .testTag("strip_contextual_emoji_$idx"),
+                  contentAlignment = Alignment.Center,
+                ) {
+                  Text(
+                    text = emoji,
+                    fontSize = 18.sp,
+                    maxLines = 1,
+                    softWrap = false,
+                  )
+                }
               }
             }
           }

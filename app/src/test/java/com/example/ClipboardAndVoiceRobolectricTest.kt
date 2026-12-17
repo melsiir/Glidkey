@@ -3,6 +3,7 @@ package com.example
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -10,10 +11,15 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import com.example.keyboard.data.ClipboardHistoryLogic
 import com.example.keyboard.data.ClipboardSnippet
+import com.example.keyboard.engine.GlideKeyController
+import com.example.keyboard.engine.KeyboardLayer
+import com.example.keyboard.engine.SandboxInputTarget
+import com.example.keyboard.engine.WordDictionary
 import com.example.keyboard.theme.KeyboardSettings
 import com.example.keyboard.theme.KeyboardThemePresets
+import com.example.keyboard.theme.OneHandedMode
+import com.example.keyboard.ui.AppleStyleKeyboard
 import com.example.keyboard.ui.ClipboardKeyboardPanel
-import com.example.keyboard.ui.EmojiKeyboardLayer
 import com.example.keyboard.ui.SuggestionStrip
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -81,7 +87,7 @@ class ClipboardAndVoiceRobolectricTest {
     composeRule.onNodeWithTag("strip_clipboard_button").assertDoesNotExist()
     composeRule.onNodeWithTag("strip_settings_button").assertDoesNotExist()
 
-    // Tap left '>' button -> hides suggestions and reveals icon-only Clipboard, Voice, and Settings icons
+    // Tap left '>' button -> hides suggestions and reveals icon-only Clipboard, Voice, One-Handed, and Settings icons
     composeRule.onNodeWithTag("strip_tools_toggle").performClick()
     assertTrue(expanded)
     composeRule.onNodeWithTag("strip_clipboard_button").assertIsDisplayed()
@@ -105,6 +111,32 @@ class ClipboardAndVoiceRobolectricTest {
     composeRule.onNodeWithTag("strip_voice_button").assertIsDisplayed()
     composeRule.onNodeWithTag("strip_clipboard_button").assertDoesNotExist()
     composeRule.onNodeWithTag("strip_settings_button").assertDoesNotExist()
+  }
+
+  @Test
+  fun suggestionStripHidesSpeechRecognitionIconWhenDisabled() {
+    composeRule.setContent {
+      val stateExpanded = remember { mutableStateOf(false) }
+      SuggestionStrip(
+        suggestions = listOf("Hi", "Hey"),
+        liveSwipeWord = null,
+        theme = KeyboardThemePresets.iosLight,
+        isToolsExpanded = stateExpanded.value,
+        showVoiceKey = false,
+        onToggleTools = { stateExpanded.value = !stateExpanded.value },
+        onOpenClipboard = {},
+        onOpenVoice = {},
+        onOpenSettings = {},
+        onSuggestionClick = {},
+      )
+    }
+
+    composeRule.onNodeWithTag("suggestion_slot_0").assertIsDisplayed()
+    composeRule.onNodeWithTag("strip_voice_button").assertDoesNotExist()
+
+    composeRule.onNodeWithTag("strip_tools_toggle").performClick()
+    composeRule.onNodeWithTag("strip_clipboard_button").assertIsDisplayed()
+    composeRule.onNodeWithTag("strip_tools_voice_button").assertDoesNotExist()
   }
 
   @Test
@@ -198,32 +230,165 @@ class ClipboardAndVoiceRobolectricTest {
   }
 
   @Test
-  fun keyboardSettingsDefaultsEnableClipboard() {
+  fun keyboardSettingsDefaultsEnableClipboardAndMargins() {
     val defaults = KeyboardSettings()
     assertTrue(defaults.clipboardEnabled)
     assertTrue(defaults.showQuickPasteSuggestion)
+    assertTrue(defaults.showVoiceTypingKey)
+    assertEquals(5f, defaults.keyPaddingDp, 0.01f)
+    assertEquals(8f, defaults.rowSpacingDp, 0.01f)
+    assertEquals(0f, defaults.sideMarginDp, 0.01f)
+    assertEquals(6f, defaults.bottomMarginDp, 0.01f)
   }
 
   @Test
-  fun emojiSearchAbcButtonReturnsToOriginalKeyboard() {
-    var backToAbcCalled = false
+  fun emojiSearchUsesMainKeyboardLayoutWithoutEmojiKey() {
+    val controller =
+      GlideKeyController(
+        dictionary = WordDictionary(emptyList()),
+        inputTarget = SandboxInputTarget(),
+      )
+    controller.setLayer(KeyboardLayer.EMOJI)
+
     composeRule.setContent {
-      EmojiKeyboardLayer(
-        theme = KeyboardThemePresets.iosLight,
-        totalHeight = 220.dp,
-        transparency = 0f,
-        onEmojiClick = {},
-        onBackToAbc = { backToAbcCalled = true },
-        onBackspaceTap = {},
+      AppleStyleKeyboard(
+        controller = controller,
+        settings = KeyboardSettings(),
+        isSystemDark = false,
       )
     }
 
-    // Open inline search
+    // Initially on the Emoji grid
+    composeRule.onNodeWithTag("emoji_search_button").assertIsDisplayed()
     composeRule.onNodeWithTag("emoji_search_button").performClick()
-    composeRule.onNodeWithTag("emoji_search_back").assertIsDisplayed()
 
-    // Tap "ABC" on emoji search page -> directly calls onBackToAbc to switch back to original keyboard
-    composeRule.onNodeWithTag("emoji_search_back").performClick()
-    assertTrue(backToAbcCalled)
+    // Emoji Search reuses the main keyboard layout with identical keycaps while omitting key_emoji
+    composeRule.onNodeWithTag("emoji_search_query_text").assertIsDisplayed()
+    composeRule.onNodeWithTag("emoji_search_query_text").assertTextContains("Search Emoji")
+    composeRule.onNodeWithTag("key_q").assertIsDisplayed()
+    composeRule.onNodeWithTag("key_space").assertIsDisplayed()
+    composeRule.onNodeWithTag("key_return").assertIsDisplayed()
+    composeRule.onNodeWithTag("key_layer_switch").assertIsDisplayed()
+    composeRule.onNodeWithTag("key_emoji").assertDoesNotExist()
+
+    // Cancelling returns to Emoji grid; tapping ABC restores main keyboard with key_emoji
+    composeRule.onNodeWithTag("emoji_search_cancel").performClick()
+    composeRule.onNodeWithTag("emoji_back_abc").assertIsDisplayed()
+    composeRule.onNodeWithTag("emoji_back_abc").performClick()
+    composeRule.onNodeWithTag("key_emoji").assertIsDisplayed()
+  }
+
+  @Test
+  fun oneHandedToolbarIconTogglesAlignmentAndScalingControls() {
+    val controller =
+      GlideKeyController(
+        dictionary = WordDictionary(emptyList()),
+        inputTarget = SandboxInputTarget(),
+      )
+    val observedModes = mutableListOf<OneHandedMode>()
+    val observedWidths = mutableListOf<Float>()
+
+    composeRule.setContent {
+      AppleStyleKeyboard(
+        controller = controller,
+        settings = KeyboardSettings(),
+        isSystemDark = false,
+        onSetOneHandedMode = { observedModes += it },
+        onSetOneHandedWidthFraction = { observedWidths += it },
+      )
+    }
+
+    // Expand toolbar and tap one-handed icon next to other tools
+    composeRule.onNodeWithTag("strip_tools_toggle").performClick()
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("strip_one_handed_button").assertIsDisplayed()
+    composeRule.onNodeWithTag("strip_one_handed_button").performClick()
+    composeRule.waitForIdle()
+
+    assertEquals(OneHandedMode.RIGHT, observedModes.lastOrNull())
+    composeRule.onNodeWithTag("one_handed_side_gutter").assertIsDisplayed()
+    composeRule.onNodeWithTag("one_handed_flip_side").assertIsDisplayed()
+    composeRule.onNodeWithTag("one_handed_expand_full").assertIsDisplayed()
+    composeRule.onNodeWithTag("one_handed_scale_toggle").assertIsDisplayed()
+
+    // Quick flip RIGHT -> LEFT
+    composeRule.onNodeWithTag("one_handed_flip_side").performClick()
+    composeRule.waitForIdle()
+    assertEquals(OneHandedMode.LEFT, observedModes.lastOrNull())
+
+    // Open inline width scale bar and scale width up from 78% -> 82%
+    composeRule.onNodeWithTag("one_handed_scale_toggle").performClick()
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("one_handed_scale_strip").assertIsDisplayed()
+    composeRule.onNodeWithTag("one_handed_scale_label").assertTextContains("78%")
+    composeRule.onNodeWithTag("one_handed_scale_up").performClick()
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("one_handed_scale_label").assertTextContains("82%")
+    assertEquals(0.82f, observedWidths.lastOrNull() ?: 0f, 0.01f)
+
+    // Exit back to full width
+    composeRule.onNodeWithTag("one_handed_expand_full").performClick()
+    composeRule.waitForIdle()
+    assertEquals(OneHandedMode.OFF, observedModes.lastOrNull())
+    composeRule.onNodeWithTag("one_handed_side_gutter").assertDoesNotExist()
+  }
+
+  @Test
+  fun suggestionStripDisplaysContextualEmojiChipsAndFiresCallback() {
+    var clickedEmoji: String? = null
+    composeRule.setContent {
+      SuggestionStrip(
+        suggestions = listOf("happy", "happily", "happiness"),
+        liveSwipeWord = null,
+        theme = KeyboardThemePresets.iosLight,
+        contextualEmojis = listOf("😊", "😄"),
+        onContextualEmojiClick = { clickedEmoji = it },
+        onSuggestionClick = {},
+      )
+    }
+
+    composeRule.onNodeWithTag("strip_contextual_emoji_0").assertIsDisplayed()
+    composeRule.onNodeWithTag("strip_contextual_emoji_1").assertIsDisplayed()
+    composeRule.onNodeWithTag("strip_contextual_emoji_0").performClick()
+    assertEquals("😊", clickedEmoji)
+  }
+
+  @Test
+  fun oneHandedFloatingModeShowsDraggableHandleAndDockControls() {
+    val controller =
+      GlideKeyController(
+        dictionary = WordDictionary(emptyList()),
+        inputTarget = SandboxInputTarget(),
+      )
+    val observedModes = mutableListOf<OneHandedMode>()
+
+    composeRule.setContent {
+      AppleStyleKeyboard(
+        controller = controller,
+        settings = KeyboardSettings(
+          oneHandedMode = OneHandedMode.RIGHT,
+          floatingOffsetXFraction = 0.2f,
+        ),
+        isSystemDark = false,
+        onSetOneHandedMode = { observedModes += it },
+      )
+    }
+
+    // Switch from RIGHT docked gutter into FLOATING draggable card
+    composeRule.onNodeWithTag("one_handed_float_mode").assertIsDisplayed()
+    composeRule.onNodeWithTag("one_handed_float_mode").performClick()
+    composeRule.waitForIdle()
+
+    assertEquals(OneHandedMode.FLOATING, observedModes.lastOrNull())
+    composeRule.onNodeWithTag("keyboard_floating_card").assertIsDisplayed()
+    composeRule.onNodeWithTag("one_handed_floating_drag_handle").assertIsDisplayed()
+    composeRule.onNodeWithTag("one_handed_floating_dock_side").assertIsDisplayed()
+    composeRule.onNodeWithTag("one_handed_expand_full").assertIsDisplayed()
+
+    // Dock back from floating left-half (0.2f) -> LEFT one-handed mode
+    composeRule.onNodeWithTag("one_handed_floating_dock_side").performClick()
+    composeRule.waitForIdle()
+    assertEquals(OneHandedMode.LEFT, observedModes.lastOrNull())
+    composeRule.onNodeWithTag("one_handed_side_gutter").assertIsDisplayed()
   }
 }

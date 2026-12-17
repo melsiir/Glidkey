@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import com.example.keyboard.engine.KeyboardLanguage
 import com.example.keyboard.theme.KeyboardFontOption
 import com.example.keyboard.theme.KeyboardSettings
+import com.example.keyboard.theme.OneHandedMode
 import com.example.keyboard.theme.rememberResolvedKeyboardTheme
 import com.example.ui.theme.AppleBlue
 import com.example.ui.theme.AppleEmerald
@@ -238,7 +239,7 @@ private fun SettingsRootHub(
               icon = Icons.Outlined.Gesture,
               iconBg = AppleEmerald,
               title = "Smart Typing & Gestures",
-              subtitle = "Swipe-to-type, number row & predictions",
+              subtitle = "Swipe-to-type, suggestion bar & voice icon",
               valueSummary = if (settings.gestureTypingEnabled) "Swipe On" else "Tap Only",
               onClick = { onNavigate(SettingsDestination.TYPING_GESTURES) },
               modifier = Modifier.testTag("settings_nav_typing_gestures"),
@@ -279,9 +280,14 @@ private fun SettingsRootHub(
             IosSettingsNavRow(
               icon = Icons.Outlined.Tune,
               iconBg = AppleTeal,
-              title = "Size & Key Spacing",
-              subtitle = "Height scale, key padding & edge margin",
-              valueSummary = "${(settings.keyboardHeightScale * 100f).roundToInt()}%",
+              title = "Size, Margins & Reach",
+              subtitle = "Height, key margins & one-handed reach",
+              valueSummary =
+                if (settings.oneHandedMode == OneHandedMode.OFF) {
+                  "${(settings.keyboardHeightScale * 100f).roundToInt()}%"
+                } else {
+                  "${settings.oneHandedMode.label} · ${(settings.oneHandedWidthFraction * 100f).roundToInt()}%"
+                },
               onClick = { onNavigate(SettingsDestination.LAYOUT_ERGONOMICS) },
               modifier = Modifier.testTag("settings_nav_layout_ergonomics"),
             )
