@@ -18,7 +18,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -76,6 +75,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -490,6 +490,8 @@ fun AppleStyleKeyboard(
   onSetOneHandedWidthFraction: ((Float) -> Unit)? = null,
   onSetFloatingPosition: ((Float, Float) -> Unit)? = null,
   onFloatingBoundsChanged: ((android.graphics.Rect?) -> Unit)? = null,
+  popupHeadroomDp: Dp = 0.dp,
+  onTrayTopInRootChanged: ((Int) -> Unit)? = null,
   bottomInsetsModifier: Modifier = Modifier,
   modifier: Modifier = Modifier,
 ) {
@@ -707,11 +709,36 @@ fun AppleStyleKeyboard(
     }
   }
 
+  LaunchedEffect(isFloating, popupHeadroomDp) {
+    if (isFloating || popupHeadroomDp <= 0.dp) {
+      onTrayTopInRootChanged?.invoke(0)
+    }
+  }
+
   CompositionLocalProvider(
     LocalLayoutDirection provides LayoutDirection.Ltr,
     LocalKeyboardFontFamily provides keyboardFontFamily,
   ) {
-    Box(modifier = modifier.fillMaxWidth()) {
+    val outerHeadroomModifier =
+      if (!isFloating && popupHeadroomDp > 0.dp) {
+        Modifier.padding(top = popupHeadroomDp)
+      } else {
+        Modifier
+      }
+    Box(modifier = modifier.fillMaxWidth().then(outerHeadroomModifier)) {
+      Box(
+        modifier = Modifier
+          .fillMaxWidth()
+          .then(
+            if (!isFloating) {
+              Modifier.onGloballyPositioned { coords ->
+                onTrayTopInRootChanged?.invoke(coords.boundsInRoot().top.roundToInt())
+              }
+            } else {
+              Modifier
+            }
+          )
+      ) {
       if (!isFloating) {
         Box(
           modifier = Modifier
@@ -759,7 +786,7 @@ fun AppleStyleKeyboard(
           Box(
             modifier = Modifier
               .matchParentSize()
-              .zIndex(2f)
+              .zIndex(1f)
               .drawBehind {
                 val r = topCurveRadiusDp.toPx().coerceAtMost(size.width * 0.45f)
                 val strokeW = 0.75.dp.toPx()
@@ -789,7 +816,7 @@ fun AppleStyleKeyboard(
             .padding(
               start = sideMargin,
               end = sideMargin,
-              top = maxFloatingTravelDp,
+              top = maxFloatingTravelDp + popupHeadroomDp,
               bottom = bottomMargin,
             )
         } else {
@@ -804,7 +831,7 @@ fun AppleStyleKeyboard(
             )
         }
 
-      BoxWithConstraints(modifier = arenaModifier) {
+      BoxWithConstraints(modifier = arenaModifier.zIndex(5f)) {
         val targetWidthFraction =
           if (localOneHandedMode == OneHandedMode.OFF) 1f
           else localOneHandedWidth.coerceIn(0.68f, 0.88f)
@@ -1191,127 +1218,123 @@ fun AppleStyleKeyboard(
                   label = "ios_space_trackpad_fade",
                 )
 
+              var wasEmojiSearch by remember { mutableStateOf(false) }
+              val stripRevealProgress = remember { Animatable(1f) }
+              LaunchedEffect(isEmojiSearch) {
+                if (isEmojiSearch) {
+                  wasEmojiSearch = true
+                  stripRevealProgress.snapTo(1f)
+                } else if (wasEmojiSearch) {
+                  wasEmojiSearch = false
+                  stripRevealProgress.snapTo(0f)
+                  stripRevealProgress.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(durationMillis = 190, easing = FastOutSlowInEasing),
+                  )
+                }
+              }
+
               CompositionLocalProvider(
                 LocalKeycapContentAlpha provides keycapContentAlphaState,
                 LocalSpaceTrackpadActive provides isSpaceCursorMode,
               ) {
               Column(modifier = Modifier.fillMaxWidth()) {
-                AnimatedContent(
-                  targetState = isEmojiSearch,
-                  transitionSpec = {
-                    if (targetState) {
-                      (EnterTransition.None togetherWith ExitTransition.None) using null
+                if (isEmojiSearch) {
+                  EmojiSearchHeaderStrip(
+                    theme = theme,
+                    transparency = transparency,
+                    searchQuery = emojiSearchQuery,
+                    recentEmojis = settings.recentEmojis,
+                    compactHeight = isLandscape,
+                    onQueryChange = { emojiSearchQuery = it },
+                    onEmojiClick = { emoji ->
+                      performTapFeedback(KeyClickKind.STANDARD)
+                      controller.onEmojiSelected(emoji)
+                      onRecordRecentEmoji?.invoke(emoji)
+                    },
+                    onKeyFeedback = {
+                      performTapFeedback(KeyClickKind.MODIFIER)
+                    },
+                  )
+                } else if (settings.showSuggestionStrip) {
+                  val effectiveQuickPaste =
+                    if (settings.clipboardEnabled && settings.showQuickPasteSuggestion) quickPasteText
+                    else null
+                  val pinnedQuickSnippet =
+                    if (settings.clipboardEnabled && settings.showQuickPasteSuggestion && !uiState.hasActiveWordPrefix) {
+                      clipboardSnippets.firstOrNull { it.isPinned && !it.isSensitive }?.text
                     } else {
-                      val enter =
-                        fadeIn(tween(durationMillis = 200, delayMillis = 40, easing = FastOutSlowInEasing)) +
-                          slideInVertically(tween(durationMillis = 220, easing = FastOutSlowInEasing)) { -it / 4 }
-                      val exit =
-                        fadeOut(tween(durationMillis = 150, easing = FastOutSlowInEasing)) +
-                          slideOutVertically(tween(durationMillis = 170, easing = FastOutSlowInEasing)) { -it / 4 }
-                      (enter togetherWith exit) using
-                        SizeTransform(
-                          clip = false,
-                          sizeAnimationSpec = { _, _ ->
-                            tween(durationMillis = 220, easing = FastOutSlowInEasing)
-                          },
-                        )
+                      null
                     }
-                  },
-                  label = "ios_emoji_search_header_transition",
-                  modifier = Modifier.fillMaxWidth(),
-                ) { searchHeaderActive ->
-                  if (searchHeaderActive) {
-                    EmojiSearchHeaderStrip(
-                      theme = theme,
-                      transparency = transparency,
-                      searchQuery = emojiSearchQuery,
-                      recentEmojis = settings.recentEmojis,
-                      compactHeight = isLandscape,
-                      onQueryChange = { emojiSearchQuery = it },
-                      onEmojiClick = { emoji ->
-                        performTapFeedback(KeyClickKind.STANDARD)
-                        controller.onEmojiSelected(emoji)
-                        onRecordRecentEmoji?.invoke(emoji)
-                      },
-                      onKeyFeedback = {
-                        performTapFeedback(KeyClickKind.MODIFIER)
-                      },
-                    )
-                  } else if (settings.showSuggestionStrip) {
-                    val effectiveQuickPaste =
-                      if (settings.clipboardEnabled && settings.showQuickPasteSuggestion) quickPasteText
-                      else null
-                    val pinnedQuickSnippet =
-                      if (settings.clipboardEnabled && settings.showQuickPasteSuggestion && !uiState.hasActiveWordPrefix) {
-                        clipboardSnippets.firstOrNull { it.isPinned && !it.isSensitive }?.text
+                  SuggestionStrip(
+                    suggestions = uiState.suggestions,
+                    liveSwipeWord = uiState.liveSwipeCandidate,
+                    theme = theme,
+                    stripHeight = stripHeight,
+                    transparency = transparency,
+                    isToolsExpanded = isStripToolsExpanded,
+                    isClipboardActive = false,
+                    isOneHandedActive = isOneHanded,
+                    showVoiceKey = settings.showVoiceTypingKey,
+                    horizontalInset = stripHorizontalInset,
+                    quickPasteText = effectiveQuickPaste,
+                    pinnedQuickSnippet = pinnedQuickSnippet,
+                    contextualEmojis =
+                      if (settings.showContextualEmojiSuggestions) uiState.contextualEmojis
+                      else emptyList(),
+                    onToggleTools = {
+                      performTapFeedback(KeyClickKind.MODIFIER, playSound = false)
+                      isStripToolsExpanded = !isStripToolsExpanded
+                    },
+                    onOpenClipboard = {
+                      performTapFeedback(KeyClickKind.MODIFIER, playSound = false)
+                      onSyncSystemClipboard?.invoke()
+                      controller.setLayer(KeyboardLayer.CLIPBOARD)
+                    },
+                    onToggleOneHanded = toggleOneHandedFromToolbar,
+                    onOpenVoice =
+                      if (onTriggerVoiceTyping != null) {
+                        {
+                          performTapFeedback(KeyClickKind.MODIFIER, playSound = false)
+                          isStripToolsExpanded = false
+                          onTriggerVoiceTyping()
+                        }
                       } else {
                         null
+                      },
+                    onOpenSettings = {
+                      performTapFeedback(KeyClickKind.MODIFIER, playSound = false)
+                      onOpenAppSettings?.invoke()
+                    },
+                    onQuickPasteClick = { clipText ->
+                      performTapFeedback(KeyClickKind.STANDARD)
+                      if (onPasteClipboardSnippet != null) {
+                        onPasteClipboardSnippet(clipText)
+                      } else {
+                        controller.onClipboardSnippetSelected(clipText, currentSettings)
                       }
-                    SuggestionStrip(
-                      suggestions = uiState.suggestions,
-                      liveSwipeWord = uiState.liveSwipeCandidate,
-                      theme = theme,
-                      stripHeight = stripHeight,
-                      transparency = transparency,
-                      isToolsExpanded = isStripToolsExpanded,
-                      isClipboardActive = false,
-                      isOneHandedActive = isOneHanded,
-                      showVoiceKey = settings.showVoiceTypingKey,
-                      horizontalInset = stripHorizontalInset,
-                      quickPasteText = effectiveQuickPaste,
-                      pinnedQuickSnippet = pinnedQuickSnippet,
-                      contextualEmojis =
-                        if (settings.showContextualEmojiSuggestions) uiState.contextualEmojis
-                        else emptyList(),
-                      onToggleTools = {
-                        performTapFeedback(KeyClickKind.MODIFIER, playSound = false)
-                        isStripToolsExpanded = !isStripToolsExpanded
-                      },
-                      onOpenClipboard = {
-                        performTapFeedback(KeyClickKind.MODIFIER, playSound = false)
-                        onSyncSystemClipboard?.invoke()
-                        controller.setLayer(KeyboardLayer.CLIPBOARD)
-                      },
-                      onToggleOneHanded = toggleOneHandedFromToolbar,
-                      onOpenVoice =
-                        if (onTriggerVoiceTyping != null) {
-                          {
-                            performTapFeedback(KeyClickKind.MODIFIER, playSound = false)
-                            isStripToolsExpanded = false
-                            onTriggerVoiceTyping()
-                          }
-                        } else {
-                          null
-                        },
-                      onOpenSettings = {
-                        performTapFeedback(KeyClickKind.MODIFIER, playSound = false)
-                        onOpenAppSettings?.invoke()
-                      },
-                      onQuickPasteClick = { clipText ->
-                        performTapFeedback(KeyClickKind.STANDARD)
-                        if (onPasteClipboardSnippet != null) {
-                          onPasteClipboardSnippet(clipText)
-                        } else {
-                          controller.onClipboardSnippetSelected(clipText, currentSettings)
-                        }
-                      },
-                      onDismissQuickPaste = {
-                        performTapFeedback(KeyClickKind.MODIFIER)
-                        onDismissQuickPaste?.invoke()
-                      },
-                      onContextualEmojiClick = { emoji ->
-                        performTapFeedback(KeyClickKind.STANDARD)
-                        controller.onContextualEmojiSelected(emoji, currentSettings)
-                        onRecordRecentEmoji?.invoke(emoji)
-                      },
-                      onSuggestionClick = { word ->
-                        performTapFeedback(KeyClickKind.STANDARD)
-                        controller.onSuggestionTapped(word, currentSettings)
-                      },
-                    )
-                  } else {
-                    Spacer(modifier = Modifier.height(4.dp))
-                  }
+                    },
+                    onDismissQuickPaste = {
+                      performTapFeedback(KeyClickKind.MODIFIER)
+                      onDismissQuickPaste?.invoke()
+                    },
+                    onContextualEmojiClick = { emoji ->
+                      performTapFeedback(KeyClickKind.STANDARD)
+                      controller.onContextualEmojiSelected(emoji, currentSettings)
+                      onRecordRecentEmoji?.invoke(emoji)
+                    },
+                    onSuggestionClick = { word ->
+                      performTapFeedback(KeyClickKind.STANDARD)
+                      controller.onSuggestionTapped(word, currentSettings)
+                    },
+                    modifier = Modifier.graphicsLayer {
+                      val p = stripRevealProgress.value
+                      alpha = p
+                      translationY = (1f - p) * (-8.dp.toPx())
+                    },
+                  )
+                } else {
+                  Spacer(modifier = Modifier.height(4.dp))
                 }
 
                 // Shared main keyboard grid + bottom row preserving identical keycap dimensions
@@ -1616,13 +1639,16 @@ fun AppleStyleKeyboard(
               },
             )
           }
-          }
-        }
         }
       }
     }
   }
 }
+}
+}
+}
+
+
 
 @Composable
 private fun QwertyGridOnly(

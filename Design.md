@@ -50,10 +50,10 @@ GlideKey is an iOS 26-inspired custom Input Method Service (`InputMethodService`
 
 ## 2. Core Features & Capabilities
 
-1. **Input Method Service (`GlideKeyImeService` & `UnclippedKeyOverlayPopup`):**
+1. **Input Method Service (`GlideKeyImeService`):**
    - Direct integration with Android's `InputMethodService` and `InputConnection`.
    - Lifecycle-managed Compose window attachment with edge-to-edge system insets handling.
-   - Non-touchable floating `Popup` sub-window (`FLAG_NOT_TOUCHABLE` + `FLAG_LAYOUT_NO_LIMITS` via `UnclippedKeyOverlayPopup`) hosts `KeyPopupBubble` and `AccentSelectorBar` above top-row keys, curved tray corners, floating cards, and the IME window border without stretching or distorting frosted blur.
+   - Gboard-style in-window key preview and accent selector overlays (`KeyPopupBubble` and `AccentSelectorBar` rendered directly inside the keyboard Compose hierarchy with `zIndex`), paired with transparent IME top headroom (`popupHeadroomDp`), `onComputeInsets` (`contentTopInsets`, `visibleTopInsets`, and touch-transparent headroom via `TOUCHABLE_INSETS_VISIBLE` / `TOUCHABLE_INSETS_REGION`), and tray-aligned blur (`InsetDrawable` + dedicated `blurBackingView`) so top-row popups appear reliably above the keyboard in every app without clipping or distorting frosted blur.
 2. **Gesture & Swipe Typing:**
    - Multi-point touch tracking, path decimation, and cosine-similarity dictionary scoring (`GestureWordDecoder`).
    - Dynamic real-time gesture trail overlays (Classic Ribbon, Neon Glow, Spark Dots).
@@ -67,7 +67,7 @@ GlideKey is an iOS 26-inspired custom Input Method Service (`InputMethodService`
    - Full-height in-keyboard clipboard page replacing the suggestion/toolbar strip with a single iOS header bar (enlarged back chevron, `Clipboard` count label, `Clear` action, and privacy toggle switch).
    - Responsive multi-column grid display (`LazyVerticalGrid`) for pinned and recent snippets, with lock masking for sensitive entries and one-tap paste.
 6. **Emoji Keyboard (`EmojiKeyboardPanel` & `SystemEmojiCatalog`):**
-   - Full-width iOS search pill across the top of the Emoji page, expanding edge-to-edge into `EmojiSearchHeaderStrip` without a Cancel button and with a right-tucked clear (`×`) button; the Return key dynamically becomes `Done` (`ImeActionType.DONE`) and dismisses Emoji Search seamlessly back into the Suggestion strip + QWERTY keyboard without keygrid flicker.
+   - Full-width iOS search pill across the top of the Emoji page, expanding edge-to-edge into `EmojiSearchHeaderStrip` without a Cancel button and with a right-tucked clear (`×`) button; the Return key dynamically becomes `Done` (`ImeActionType.DONE`) and dismisses Emoji Search back into the Suggestion strip + QWERTY keyboard in a single frame (zero IME window resize vibration or overlapping frames) with a subtle GPU fade-and-settle inside `SuggestionStrip`.
    - Horizontally scrolling continuous multi-row emoji grid (`LazyHorizontalGrid`, iOS-style swipe right across categories) synchronized with the bottom category bar (`Recent`, `Smileys`, `People`, `Nature`, `Food`, `Travel`, `Activity`, `Objects`, `Symbols`, `Flags`) alongside containerless `ABC` and `Delete` keys.
    - Pre-indexed `SystemEmojiCatalog` (`byEmoji`, `searchWords`), pre-warmed catalog loading, hoisted category/grid scroll state, cached keycap shadow paths, and zero-overlap instant switching into Emoji Search.
 7. **Number & Symbols Layers (`GboardSymbolsLayout` & `NumberPadLayer`):**

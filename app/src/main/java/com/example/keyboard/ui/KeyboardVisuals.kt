@@ -93,6 +93,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import com.example.R
 import com.example.keyboard.engine.ImeActionType
 import com.example.keyboard.engine.ShiftState
@@ -778,42 +779,39 @@ fun KeyPopupBubble(
     .coerceIn(4f, (containerWidthPx - bubbleWidthPx - 4f).coerceAtLeast(4f))
   val targetY = keyRect.top - bubbleHeightPx + liftOffsetPx
 
-  UnclippedKeyOverlayPopup(
-    anchorLocalOffset = IntOffset(targetX.roundToInt(), targetY.roundToInt()),
-    shadowPadDp = 16.dp,
-  ) {
-    Box(
-      modifier = Modifier
-        .size(width = bubbleWidthDp, height = bubbleHeightDp)
-        .graphicsLayer {
-          scaleX = animScale.value
-          scaleY = animScale.value
-          transformOrigin = TransformOrigin(0.5f, 1f)
-        }
-        .shadow(
-          elevation = 10.dp,
-          shape = RoundedCornerShape(12.dp),
-          clip = false,
-          ambientColor = Color.Black.copy(alpha = if (theme.isDark) 0.45f else 0.16f),
-          spotColor = Color.Black.copy(alpha = if (theme.isDark) 0.55f else 0.22f),
-        )
-        .clip(RoundedCornerShape(12.dp))
-        .background(Color(theme.popupBgColor))
-        .testTag("key_popup_bubble"),
-      contentAlignment = Alignment.Center,
-    ) {
-      Text(
-        text = label,
-        color = Color(theme.popupTextColor),
-        fontFamily = LocalKeyboardFontFamily.current,
-        fontWeight = FontWeight.Normal,
-        fontSize = fontSizeSp.sp,
-        letterSpacing = (-0.5).sp,
-        style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)),
-        maxLines = 1,
-        softWrap = false,
+  Box(
+    modifier = Modifier
+      .zIndex(20f)
+      .offset { IntOffset(targetX.roundToInt(), targetY.roundToInt()) }
+      .size(width = bubbleWidthDp, height = bubbleHeightDp)
+      .graphicsLayer {
+        scaleX = animScale.value
+        scaleY = animScale.value
+        transformOrigin = TransformOrigin(0.5f, 1f)
+      }
+      .shadow(
+        elevation = 10.dp,
+        shape = RoundedCornerShape(12.dp),
+        clip = false,
+        ambientColor = Color.Black.copy(alpha = if (theme.isDark) 0.45f else 0.16f),
+        spotColor = Color.Black.copy(alpha = if (theme.isDark) 0.55f else 0.22f),
       )
-    }
+      .clip(RoundedCornerShape(12.dp))
+      .background(Color(theme.popupBgColor))
+      .testTag("key_popup_bubble"),
+    contentAlignment = Alignment.Center,
+  ) {
+    Text(
+      text = label,
+      color = Color(theme.popupTextColor),
+      fontFamily = LocalKeyboardFontFamily.current,
+      fontWeight = FontWeight.Normal,
+      fontSize = fontSizeSp.sp,
+      letterSpacing = (-0.5).sp,
+      style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)),
+      maxLines = 1,
+      softWrap = false,
+    )
   }
 }
 
@@ -836,39 +834,36 @@ fun AccentSelectorBar(
     .coerceIn(6f, (containerWidthPx - barWidthPx - 6f).coerceAtLeast(6f))
   val y = keyRect.top - barHeightPx - with(density) { 6.dp.toPx() }
 
-  UnclippedKeyOverlayPopup(
-    anchorLocalOffset = IntOffset(x.roundToInt(), y.roundToInt()),
-    shadowPadDp = 16.dp,
+  Row(
+    modifier = Modifier
+      .zIndex(20f)
+      .offset { IntOffset(x.roundToInt(), y.roundToInt()) }
+      .height(barHeightDp)
+      .shadow(10.dp, RoundedCornerShape(12.dp), clip = false)
+      .clip(RoundedCornerShape(12.dp))
+      .background(Color(theme.popupBgColor))
+      .padding(horizontal = 4.dp, vertical = 4.dp)
+      .testTag("accent_selector_bar"),
+    verticalAlignment = Alignment.CenterVertically,
   ) {
-    Row(
-      modifier = Modifier
-        .height(barHeightDp)
-        .shadow(10.dp, RoundedCornerShape(12.dp), clip = false)
-        .clip(RoundedCornerShape(12.dp))
-        .background(Color(theme.popupBgColor))
-        .padding(horizontal = 4.dp, vertical = 4.dp)
-        .testTag("accent_selector_bar"),
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
-      alternates.forEachIndexed { idx, ch ->
-        val active = idx == selectedIndex
-        Box(
-          modifier = Modifier
-            .width(cellWidthDp)
-            .fillMaxHeight()
-            .clip(RoundedCornerShape(8.dp))
-            .background(if (active) Color(theme.accentColor) else Color.Transparent),
-          contentAlignment = Alignment.Center,
-        ) {
-          Text(
-            text = ch,
-            color = if (active) Color.White else Color(theme.popupTextColor),
-            fontFamily = LocalKeyboardFontFamily.current,
-            fontWeight = FontWeight.Normal,
-            fontSize = (21f * charScale.coerceIn(0.8f, 1.2f)).sp,
-            style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)),
-          )
-        }
+    alternates.forEachIndexed { idx, ch ->
+      val active = idx == selectedIndex
+      Box(
+        modifier = Modifier
+          .width(cellWidthDp)
+          .fillMaxHeight()
+          .clip(RoundedCornerShape(8.dp))
+          .background(if (active) Color(theme.accentColor) else Color.Transparent),
+        contentAlignment = Alignment.Center,
+      ) {
+        Text(
+          text = ch,
+          color = if (active) Color.White else Color(theme.popupTextColor),
+          fontFamily = LocalKeyboardFontFamily.current,
+          fontWeight = FontWeight.Normal,
+          fontSize = (21f * charScale.coerceIn(0.8f, 1.2f)).sp,
+          style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)),
+        )
       }
     }
   }
