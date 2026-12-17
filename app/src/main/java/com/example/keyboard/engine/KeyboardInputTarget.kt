@@ -19,7 +19,6 @@ enum class KeyboardLayer {
   EMOJI,
   NUMBER_PAD,
   CLIPBOARD,
-  VOICE,
 }
 
 enum class ImeActionType {

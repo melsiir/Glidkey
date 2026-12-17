@@ -25,10 +25,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.EmojiEmotions
-import androidx.compose.material.icons.outlined.Language
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -61,6 +57,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -78,8 +76,6 @@ import com.example.keyboard.engine.KeyboardLanguage
 import com.example.keyboard.engine.KeyboardLayer
 import com.example.keyboard.engine.ShiftState
 import com.example.keyboard.engine.SystemEmojiCatalog
-import com.example.keyboard.engine.VoiceImeAvailability
-import com.example.keyboard.engine.VoiceTypingStatus
 import com.example.keyboard.theme.GlobeKeyAction
 import com.example.keyboard.theme.KeyboardSettings
 import com.example.keyboard.theme.KeyboardThemeSpec
@@ -259,17 +255,7 @@ fun AppleStyleKeyboard(
   onSyncSystemClipboard: (() -> Unit)? = null,
   onToggleClipboardEnabled: ((Boolean) -> Unit)? = null,
   onOpenAppSettings: (() -> Unit)? = null,
-  voiceTypingStatus: VoiceTypingStatus = VoiceTypingStatus(
-    availability = VoiceImeAvailability.NOT_INSTALLED,
-    activeCandidate = null,
-    allVoiceCandidates = emptyList(),
-  ),
-  isInAppPreview: Boolean = false,
   onTriggerVoiceTyping: (() -> Unit)? = null,
-  onOpenVoiceImeSettings: (() -> Unit)? = null,
-  onOpenGoogleSpeechStore: (() -> Unit)? = null,
-  onRefreshVoiceStatus: (() -> Unit)? = null,
-  onOpenLiveTestInput: (() -> Unit)? = null,
   bottomInsetsModifier: Modifier = Modifier,
   modifier: Modifier = Modifier,
 ) {
@@ -523,8 +509,7 @@ fun AppleStyleKeyboard(
         val utilityPanelHeight = keyHeight * 4 + rowGap * 3 + 6.dp + extraNumRowHeight
         val showStripHere =
           settings.showSuggestionStrip ||
-            uiState.layer == KeyboardLayer.CLIPBOARD ||
-            uiState.layer == KeyboardLayer.VOICE
+            uiState.layer == KeyboardLayer.CLIPBOARD
 
         val effectiveQuickPaste =
           if (settings.clipboardEnabled && settings.showQuickPasteSuggestion) quickPasteText
@@ -545,16 +530,14 @@ fun AppleStyleKeyboard(
             transparency = transparency,
             isToolsExpanded = isStripToolsExpanded,
             isClipboardActive = uiState.layer == KeyboardLayer.CLIPBOARD,
-            isVoiceActive = uiState.layer == KeyboardLayer.VOICE,
             showVoiceKey = settings.showVoiceTypingKey,
-            isVoiceReady = voiceTypingStatus.isReady,
             quickPasteText = effectiveQuickPaste,
             pinnedQuickSnippet = pinnedQuickSnippet,
             onToggleTools = {
-              performTapFeedback(KeyClickKind.MODIFIER)
+              performTapFeedback(KeyClickKind.MODIFIER, playSound = false)
               if (isStripToolsExpanded) {
                 isStripToolsExpanded = false
-                if (uiState.layer == KeyboardLayer.CLIPBOARD || uiState.layer == KeyboardLayer.VOICE) {
+                if (uiState.layer == KeyboardLayer.CLIPBOARD) {
                   controller.setLayer(KeyboardLayer.QWERTY)
                 }
               } else {
@@ -562,7 +545,7 @@ fun AppleStyleKeyboard(
               }
             },
             onOpenClipboard = {
-              performTapFeedback(KeyClickKind.MODIFIER)
+              performTapFeedback(KeyClickKind.MODIFIER, playSound = false)
               if (uiState.layer == KeyboardLayer.CLIPBOARD) {
                 controller.setLayer(KeyboardLayer.QWERTY)
               } else {
@@ -570,19 +553,18 @@ fun AppleStyleKeyboard(
                 controller.setLayer(KeyboardLayer.CLIPBOARD)
               }
             },
-            onOpenVoice = {
-              performTapFeedback(KeyClickKind.MODIFIER)
-              isStripToolsExpanded = false
-              if (uiState.layer == KeyboardLayer.VOICE) {
-                controller.setLayer(KeyboardLayer.QWERTY)
-              } else if (onTriggerVoiceTyping != null) {
-                onTriggerVoiceTyping()
+            onOpenVoice =
+              if (onTriggerVoiceTyping != null) {
+                {
+                  performTapFeedback(KeyClickKind.MODIFIER, playSound = false)
+                  isStripToolsExpanded = false
+                  onTriggerVoiceTyping()
+                }
               } else {
-                controller.setLayer(KeyboardLayer.VOICE)
-              }
-            },
+                null
+              },
             onOpenSettings = {
-              performTapFeedback(KeyClickKind.MODIFIER)
+              performTapFeedback(KeyClickKind.MODIFIER, playSound = false)
               onOpenAppSettings?.invoke()
             },
             onQuickPasteClick = { clipText ->
@@ -607,38 +589,6 @@ fun AppleStyleKeyboard(
         }
 
         when (uiState.layer) {
-          KeyboardLayer.VOICE -> {
-            VoiceTypingSetupPanel(
-              voiceStatus = voiceTypingStatus,
-              theme = theme,
-              panelHeight = utilityPanelHeight,
-              transparency = transparency,
-              isInAppPreview = isInAppPreview,
-              onOpenInputMethodSettings = {
-                performTapFeedback(KeyClickKind.MODIFIER)
-                onOpenVoiceImeSettings?.invoke()
-              },
-              onOpenGoogleSpeechStore = {
-                performTapFeedback(KeyClickKind.MODIFIER)
-                onOpenGoogleSpeechStore?.invoke()
-              },
-              onShowKeyboardPicker = {
-                performTapFeedback(KeyClickKind.MODIFIER)
-                (onSwitchSystemKeyboard ?: onGlobeLongPress)?.invoke()
-              },
-              onRetrySwitch = {
-                performTapFeedback(KeyClickKind.MODIFIER)
-                onRefreshVoiceStatus?.invoke()
-                onTriggerVoiceTyping?.invoke()
-              },
-              onOpenLiveTestInput = onOpenLiveTestInput,
-              onBackToAbc = {
-                performTapFeedback(KeyClickKind.MODIFIER)
-                isStripToolsExpanded = false
-                controller.setLayer(KeyboardLayer.QWERTY)
-              },
-            )
-          }
           KeyboardLayer.CLIPBOARD -> {
             ClipboardKeyboardPanel(
               snippets = clipboardSnippets,
@@ -1272,7 +1222,14 @@ private fun QwertyGridOnly(
                 .trackKeyBounds(KEY_SHIFT)
                 .testTag("key_shift"),
             ) {
-              AppleShiftIcon(shiftState = uiStateShift, tint = shiftTint)
+              AppleShiftIcon(
+                shiftState = uiStateShift,
+                tint = shiftTint,
+                modifier = Modifier.size(
+                  width = if (keyHeight < 38.dp) 19.dp else 22.dp,
+                  height = if (keyHeight < 38.dp) 16.5.dp else 19.dp,
+                ),
+              )
             }
           }
         }
@@ -1313,7 +1270,7 @@ private fun QwertyGridOnly(
           ) {
             AppleDeleteIcon(
               tint = Color(theme.specialKeyTextColor),
-              modifier = Modifier.size(if (keyHeight < 38.dp) 18.dp else 21.dp),
+              modifier = Modifier.size(if (keyHeight < 38.dp) 19.dp else 22.dp),
             )
           }
         }
@@ -1647,7 +1604,7 @@ private fun SymbolsGridOnly(
           ) {
             AppleDeleteIcon(
               tint = Color(theme.specialKeyTextColor),
-              modifier = Modifier.size(if (keyHeight < 38.dp) 18.dp else 21.dp),
+              modifier = Modifier.size(if (keyHeight < 38.dp) 19.dp else 22.dp),
             )
           }
         }
@@ -1983,7 +1940,8 @@ private fun BottomControlRow(
     ) {
       AppleIosEmojiIcon(
         tint = Color(theme.specialKeyTextColor),
-        modifier = Modifier.size(if (keyHeight < 38.dp) 18.dp else 21.dp),
+        isDark = theme.isDark,
+        modifier = Modifier.size(if (keyHeight < 38.dp) 19.dp else 21.5.dp),
       )
     }
 
@@ -2002,11 +1960,11 @@ private fun BottomControlRow(
             .trackCtrl(CTRL_GLOBE)
             .testTag("key_globe"),
         ) {
-          Icon(
-            imageVector = Icons.Outlined.Language,
-            contentDescription = "Switch language or keyboard",
+          AppleIosGlobeIcon(
             tint = Color(theme.specialKeyTextColor),
-            modifier = Modifier.size(if (keyHeight < 38.dp) 17.dp else 20.dp),
+            modifier = Modifier
+              .semantics { contentDescription = "Switch language or keyboard" }
+              .size(if (keyHeight < 38.dp) 19.dp else 21.5.dp),
           )
         }
       }

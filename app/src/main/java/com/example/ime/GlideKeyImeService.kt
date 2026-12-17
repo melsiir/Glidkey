@@ -56,9 +56,6 @@ import com.example.keyboard.engine.GoogleVoiceTypingHelper
 import com.example.keyboard.engine.ImeActionType
 import com.example.keyboard.engine.ImeInputTarget
 import com.example.keyboard.engine.KeyboardLanguage
-import com.example.keyboard.engine.KeyboardLayer
-import com.example.keyboard.engine.VoiceImeAvailability
-import com.example.keyboard.engine.VoiceTypingStatus
 import com.example.keyboard.engine.WordDictionary
 import com.example.keyboard.theme.KeyboardSettings
 import com.example.keyboard.theme.KeyboardThemePresets
@@ -69,7 +66,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -100,14 +96,6 @@ class GlideKeyImeService :
   private var latestSystemBlurEnabled: Boolean = false
   private var lastAppliedBlurRadius: Int = -1
   private var lastAppliedSemRadius: Int = -1
-  private val voiceTypingStatusFlow =
-    MutableStateFlow(
-      VoiceTypingStatus(
-        availability = VoiceImeAvailability.NOT_INSTALLED,
-        activeCandidate = null,
-        allVoiceCandidates = emptyList(),
-      )
-    )
 
   override fun onCreate() {
     setTheme(R.style.Theme_GlideKeyIme)
@@ -139,10 +127,6 @@ class GlideKeyImeService :
       repository.settingsFlow.collect { loaded ->
         val firstLoad = !settingsLoaded
         val wasEnabled = latestSettings.clipboardEnabled
-        val langOrVoiceChanged =
-          firstLoad ||
-            latestSettings.activeLanguageCode != loaded.activeLanguageCode ||
-            latestSettings.preferredVoiceImeId != loaded.preferredVoiceImeId
         latestSettings = loaded
         settingsLoaded = true
         if (!loaded.clipboardEnabled) {
@@ -150,12 +134,8 @@ class GlideKeyImeService :
         } else if (firstLoad || !wasEnabled) {
           clipboardMonitor.syncFromSystemClipboard()
         }
-        if (langOrVoiceChanged) {
-          refreshVoiceTypingStatus(loaded)
-        }
       }
     }
-    refreshVoiceTypingStatus(latestSettings)
   }
 
   override fun onEvaluateFullscreenMode(): Boolean {
@@ -212,7 +192,6 @@ class GlideKeyImeService :
         val settings by repository.settingsFlow.collectAsState(initial = KeyboardSettings())
         val clipboardSnippets by clipboardRepository.snippetsFlow.collectAsState(initial = emptyList<ClipboardSnippet>())
         val quickPasteText by clipboardMonitor.latestQuickPaste.collectAsState()
-        val voiceTypingStatus by voiceTypingStatusFlow.collectAsState()
 
         latestSettings = settings
         val systemDark = isSystemInDarkTheme()
@@ -311,15 +290,12 @@ class GlideKeyImeService :
                 }
               startActivity(intent)
             },
-            voiceTypingStatus = voiceTypingStatus,
-            onTriggerVoiceTyping = { triggerGoogleVoiceTyping() },
-            onOpenVoiceImeSettings = {
-              GoogleVoiceTypingHelper.openInputMethodSettings(this@GlideKeyImeService)
+            onTriggerVoiceTyping = {
+              GoogleVoiceTypingHelper.switchToVoiceTyping(
+                service = this@GlideKeyImeService,
+                activeLanguageCode = latestSettings.activeLanguageCode,
+              )
             },
-            onOpenGoogleSpeechStore = {
-              GoogleVoiceTypingHelper.openGoogleSpeechPlayStore(this@GlideKeyImeService)
-            },
-            onRefreshVoiceStatus = { refreshVoiceTypingStatus() },
             bottomInsetsModifier = bottomAndSideInsets,
           )
         }
@@ -356,7 +332,6 @@ class GlideKeyImeService :
       settings = latestSettings,
     )
     clipboardMonitor.syncFromSystemClipboard()
-    refreshVoiceTypingStatus(latestSettings)
     applyCurrentImeWindowAppearance(force = true)
     window?.window?.decorView?.post { applyCurrentImeWindowAppearance(force = true) }
   }
@@ -385,7 +360,6 @@ class GlideKeyImeService :
   override fun onWindowShown() {
     super.onWindowShown()
     clipboardMonitor.syncFromSystemClipboard()
-    refreshVoiceTypingStatus(latestSettings)
     applyCurrentImeWindowAppearance(force = true)
     window?.window?.decorView?.post {
       applyCurrentImeWindowAppearance(force = true)
@@ -579,32 +553,6 @@ class GlideKeyImeService :
       ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER))
       ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER))
     }
-  }
-
-  private fun refreshVoiceTypingStatus(settings: KeyboardSettings = latestSettings): VoiceTypingStatus {
-    val status =
-      GoogleVoiceTypingHelper.inspect(
-        context = applicationContext,
-        activeLanguageCode = settings.activeLanguageCode,
-        preferredVoiceImeId = settings.preferredVoiceImeId,
-      )
-    voiceTypingStatusFlow.value = status
-    return status
-  }
-
-  private fun triggerGoogleVoiceTyping() {
-    val status = refreshVoiceTypingStatus()
-    val candidate = status.activeCandidate
-    if (status.isReady && candidate != null) {
-      val switched = GoogleVoiceTypingHelper.switchToVoiceTyping(this, candidate)
-      if (switched) {
-        if (controller.uiState.value.layer == KeyboardLayer.VOICE) {
-          controller.setLayer(KeyboardLayer.QWERTY)
-        }
-        return
-      }
-    }
-    controller.setLayer(KeyboardLayer.VOICE)
   }
 
   private fun switchKeyboard() {

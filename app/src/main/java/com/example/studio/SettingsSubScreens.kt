@@ -30,10 +30,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.PushPin
-import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.UploadFile
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -62,10 +59,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.keyboard.audio.KeyClickKind
 import com.example.keyboard.audio.KeyClickSoundPlayer
-import com.example.keyboard.engine.GoogleVoiceTypingHelper
 import com.example.keyboard.engine.KeyboardLanguage
-import com.example.keyboard.engine.VoiceImeAvailability
-import com.example.keyboard.engine.VoiceTypingStatus
 import com.example.keyboard.theme.GlobeKeyAction
 import com.example.keyboard.theme.KeyPopupAnimation
 import com.example.keyboard.theme.KeyboardFontManager
@@ -378,6 +372,14 @@ fun TypingGesturesSubScreen(
             checked = settings.doubleSpacePeriodEnabled,
             onCheckedChange = { viewModel.setDoubleSpacePeriod(it) },
             testTag = "toggle_double_space",
+          )
+          IosInsetDivider()
+          IosToggleRow(
+            title = "Voice Typing Mic Key",
+            subtitle = "Show microphone button on the suggestion bar",
+            checked = settings.showVoiceTypingKey,
+            onCheckedChange = { viewModel.setShowVoiceTypingKey(it) },
+            testTag = "toggle_show_voice_key",
           )
         }
       }
@@ -966,194 +968,6 @@ fun ClipboardSubScreen(
                   )
                 }
               }
-            }
-          }
-        }
-      }
-    }
-  }
-}
-
-@Composable
-fun VoiceTypingSubScreen(
-  settings: KeyboardSettings,
-  voiceStatus: VoiceTypingStatus,
-  viewModel: StudioViewModel,
-  onBack: () -> Unit,
-) {
-  val context = LocalContext.current
-
-  SettingsSubScreenScaffold(
-    title = "Google Voice Typing",
-    subtitle = "Switch directly into Google's voice keyboard for full offline & cloud accuracy",
-    onBack = onBack,
-  ) {
-    item {
-      Column {
-        IosSectionHeader("System Status")
-        IosGroupedCard {
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-          ) {
-            IosSquircleIcon(
-              icon = Icons.Outlined.Mic,
-              containerColor =
-                when (voiceStatus.availability) {
-                  VoiceImeAvailability.READY -> Color(0xFF34C759)
-                  VoiceImeAvailability.INSTALLED_DISABLED -> Color(0xFFFF9500)
-                  VoiceImeAvailability.NOT_INSTALLED -> MaterialTheme.colorScheme.error
-                },
-            )
-            Column(modifier = Modifier.weight(1f)) {
-              Text(
-                text =
-                  when (voiceStatus.availability) {
-                    VoiceImeAvailability.READY ->
-                      "${voiceStatus.activeCandidate?.displayLabel ?: "Google Voice Typing"} Ready"
-                    VoiceImeAvailability.INSTALLED_DISABLED ->
-                      "Google Voice Typing Disabled"
-                    VoiceImeAvailability.NOT_INSTALLED ->
-                      "Google Voice Typing Not Found"
-                  },
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-              )
-              Text(
-                text =
-                  when (voiceStatus.availability) {
-                    VoiceImeAvailability.READY ->
-                      "Tap the mic icon on GlideKey's top bar to open Google Voice Typing."
-                    VoiceImeAvailability.INSTALLED_DISABLED ->
-                      "Enable Google Voice Typing in Android's Keyboard List so GlideKey can open it."
-                    VoiceImeAvailability.NOT_INSTALLED ->
-                      "Install Speech Recognition & Synthesis from Google to dictate by voice."
-                  },
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-              )
-            }
-            IconButton(
-              onClick = { viewModel.refreshVoiceTypingStatus() },
-              modifier = Modifier.testTag("settings_voice_refresh_button"),
-            ) {
-              Icon(
-                imageVector = Icons.Outlined.Refresh,
-                contentDescription = "Refresh status",
-                tint = MaterialTheme.colorScheme.primary,
-              )
-            }
-          }
-
-          IosInsetDivider()
-
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-          ) {
-            when (voiceStatus.availability) {
-              VoiceImeAvailability.READY -> {
-                OutlinedButton(
-                  onClick = {
-                    GoogleVoiceTypingHelper.openVoiceTypingSettings(
-                      context = context,
-                      candidate = voiceStatus.activeCandidate,
-                    )
-                  },
-                  shape = CircleShape,
-                  modifier = Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("settings_voice_offline_languages_button"),
-                ) {
-                  Icon(
-                    imageVector = Icons.Outlined.Settings,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp),
-                  )
-                  Spacer(modifier = Modifier.width(6.dp))
-                  Text("Voice & Offline Models", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-              }
-              VoiceImeAvailability.INSTALLED_DISABLED -> {
-                Button(
-                  onClick = { GoogleVoiceTypingHelper.openInputMethodSettings(context) },
-                  shape = CircleShape,
-                  modifier = Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("settings_voice_enable_button"),
-                ) {
-                  Text("Enable in Keyboard Settings")
-                }
-              }
-              VoiceImeAvailability.NOT_INSTALLED -> {
-                Button(
-                  onClick = { GoogleVoiceTypingHelper.openGoogleSpeechPlayStore(context) },
-                  shape = CircleShape,
-                  modifier = Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("settings_voice_install_button"),
-                ) {
-                  Text("Get Speech Services")
-                }
-              }
-            }
-          }
-        }
-      }
-    }
-
-    item {
-      Column {
-        IosSectionHeader("Keyboard Toolbar")
-        IosGroupedCard {
-          IosToggleRow(
-            title = "Show Mic Key on Suggestion Bar",
-            subtitle = "Place a 1-tap microphone icon on the right side of the suggestion strip",
-            checked = settings.showVoiceTypingKey,
-            onCheckedChange = { viewModel.setShowVoiceTypingKey(it) },
-            testTag = "toggle_show_voice_key",
-          )
-        }
-        IosSectionFooter("Voice typing is also always available inside the > tools drawer on the left side of the suggestion bar.")
-      }
-    }
-
-    if (voiceStatus.allVoiceCandidates.isNotEmpty()) {
-      item {
-        Column {
-          IosSectionHeader("Preferred Voice Keyboard")
-          IosGroupedCard {
-            IosRadioOptionRow(
-              title = "Automatic (Prefer Google Voice Typing)",
-              subtitle = "Automatically selects Google Voice Typing when enabled",
-              selected = settings.preferredVoiceImeId.isNullOrBlank(),
-              onClick = { viewModel.setPreferredVoiceImeId(null) },
-              testTag = "voice_engine_auto",
-            )
-            voiceStatus.allVoiceCandidates.forEach { candidate ->
-              IosInsetDivider()
-              IosRadioOptionRow(
-                title = candidate.displayLabel,
-                subtitle =
-                  buildString {
-                    append(if (candidate.isEnabled) "Enabled" else "Disabled in Keyboard List")
-                    append(" • ")
-                    append(candidate.packageName)
-                  },
-                selected = settings.preferredVoiceImeId == candidate.imeId,
-                onClick = {
-                  if (candidate.isEnabled) {
-                    viewModel.setPreferredVoiceImeId(candidate.imeId)
-                  } else {
-                    GoogleVoiceTypingHelper.openInputMethodSettings(context)
-                  }
-                },
-                testTag = "voice_engine_${candidate.packageName}",
-              )
             }
           }
         }

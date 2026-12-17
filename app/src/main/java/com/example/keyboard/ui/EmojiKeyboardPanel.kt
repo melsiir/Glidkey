@@ -831,7 +831,7 @@ private fun EmojiInlineSearchView(
           ) {
             AppleDeleteIcon(
               tint = Color(theme.specialKeyTextColor),
-              modifier = Modifier.size(if (compactHeight) 17.dp else 19.dp),
+              modifier = Modifier.size(if (compactHeight) 18.dp else 20.dp),
             )
           }
         }

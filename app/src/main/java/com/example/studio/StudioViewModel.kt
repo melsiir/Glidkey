@@ -14,11 +14,8 @@ import com.example.keyboard.data.ClipboardSnippet
 import com.example.keyboard.data.KeyboardPreferencesRepository
 import com.example.keyboard.data.SystemClipboardMonitor
 import com.example.keyboard.engine.GlideKeyController
-import com.example.keyboard.engine.GoogleVoiceTypingHelper
 import com.example.keyboard.engine.ImeActionType
 import com.example.keyboard.engine.SandboxInputTarget
-import com.example.keyboard.engine.VoiceImeAvailability
-import com.example.keyboard.engine.VoiceTypingStatus
 import com.example.keyboard.engine.WordDictionary
 import com.example.keyboard.theme.GlobeKeyAction
 import com.example.keyboard.theme.KeyPopupAnimation
@@ -81,19 +78,8 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
   private val _imeStatus = MutableStateFlow(ImeStatus())
   val imeStatus: StateFlow<ImeStatus> = _imeStatus.asStateFlow()
 
-  private val _voiceTypingStatus =
-    MutableStateFlow(
-      VoiceTypingStatus(
-        availability = VoiceImeAvailability.NOT_INSTALLED,
-        activeCandidate = null,
-        allVoiceCandidates = emptyList(),
-      )
-    )
-  val voiceTypingStatus: StateFlow<VoiceTypingStatus> = _voiceTypingStatus.asStateFlow()
-
   init {
     refreshImeStatus()
-    refreshVoiceTypingStatus()
     clipboardMonitor.start()
     keyboardController.configureForEditor(
       isNumeric = false,
@@ -131,18 +117,6 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
       Settings.Secure.getString(ctx.contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)
     val selected = defaultIme == shortId || defaultIme == fullId
     _imeStatus.value = ImeStatus(isEnabled = enabled, isSelected = selected)
-    refreshVoiceTypingStatus()
-  }
-
-  fun refreshVoiceTypingStatus() {
-    val ctx = getApplication<Application>()
-    val current = settings.value
-    _voiceTypingStatus.value =
-      GoogleVoiceTypingHelper.inspect(
-        context = ctx,
-        activeLanguageCode = current.activeLanguageCode,
-        preferredVoiceImeId = current.preferredVoiceImeId,
-      )
   }
 
   fun selectTheme(themeId: String) {
@@ -166,14 +140,12 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     val nextCode = enabled[nextIdx]
     viewModelScope.launch {
       repository.setActiveLanguage(nextCode)
-      refreshVoiceTypingStatus()
     }
   }
 
   fun setActiveLanguage(code: String) {
     viewModelScope.launch {
       repository.setActiveLanguage(code)
-      refreshVoiceTypingStatus()
     }
   }
 
@@ -427,12 +399,5 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
   fun setShowVoiceTypingKey(enabled: Boolean) {
     viewModelScope.launch { repository.setShowVoiceTypingKey(enabled) }
-  }
-
-  fun setPreferredVoiceImeId(imeId: String?) {
-    viewModelScope.launch {
-      repository.setPreferredVoiceImeId(imeId)
-      refreshVoiceTypingStatus()
-    }
   }
 }

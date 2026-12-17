@@ -3,24 +3,14 @@ package com.example
 import android.os.Build
 import android.view.inputmethod.InputMethodInfo
 import android.view.inputmethod.InputMethodSubtype
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
-import androidx.compose.ui.unit.dp
 import com.example.keyboard.engine.GoogleVoiceTypingHelper
-import com.example.keyboard.engine.VoiceImeAvailability
-import com.example.keyboard.engine.VoiceImeCandidate
-import com.example.keyboard.engine.VoiceTypingStatus
+import com.example.keyboard.engine.VoiceImeTarget
 import com.example.keyboard.theme.KeyboardSettings
-import com.example.keyboard.theme.KeyboardThemePresets
-import com.example.keyboard.ui.VoiceTypingSetupPanel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -30,16 +20,12 @@ import org.robolectric.annotation.Config
 @Config(sdk = [36])
 class GoogleVoiceTypingRobolectricTest {
 
-  @get:Rule
-  val composeRule = createComposeRule()
-
   private fun buildInputMethodInfo(
     packageName: String,
     className: String,
     label: String = packageName,
-    settingsActivity: String? = null,
   ): InputMethodInfo {
-    return InputMethodInfo(packageName, className, label, settingsActivity)
+    return InputMethodInfo(packageName, className, label, null)
   }
 
   private fun buildSubtype(
@@ -56,7 +42,7 @@ class GoogleVoiceTypingRobolectricTest {
   }
 
   @Test
-  fun discoversEnabledGoogleVoiceTypingAndMatchesActiveLanguageSubtype() {
+  fun selectsGoogleVoiceTypingFirstAndMatchesActiveLanguageSubtype() {
     val enVoice = buildSubtype(1, "en_US", "voice")
     val arVoice = buildSubtype(2, "ar", "voice")
     val googleVoiceIme =
@@ -65,134 +51,132 @@ class GoogleVoiceTypingRobolectricTest {
         className = "com.google.android.apps.speech.tts.googletts.settings.asr.voiceime.VoiceInputMethodService",
         label = "Google Voice Typing",
       )
+    val systemVoiceIme =
+      buildInputMethodInfo(
+        packageName = "com.samsung.android.bixby.service",
+        className = "com.samsung.android.bixby.voiceinput.VoiceImeService",
+        label = "Samsung voice input",
+      )
     val regularKeyboard =
       buildInputMethodInfo(
         packageName = "com.example.otherkeyboard",
         className = "com.example.otherkeyboard.LatinIme",
-        label = "Other Keyboard",
       )
-    val regularSubtypes = listOf(buildSubtype(10, "en_US", "keyboard"))
-    val voiceSubtypes = listOf(enVoice, arVoice)
 
-    val statusEn =
-      GoogleVoiceTypingHelper.resolveVoiceTypingStatus(
-        enabledMethods = listOf(regularKeyboard, googleVoiceIme),
-        allMethods = listOf(regularKeyboard, googleVoiceIme),
+    val voiceSubtypes = listOf(enVoice, arVoice)
+    val systemSubtypes = listOf(buildSubtype(3, "en_US", "voice"))
+    val regularSubtypes = listOf(buildSubtype(10, "en_US", "keyboard"))
+
+    val targetEn =
+      GoogleVoiceTypingHelper.findBestVoiceIme(
+        enabledMethods = listOf(regularKeyboard, systemVoiceIme, googleVoiceIme),
         enabledSubtypesProvider = { info ->
-          if (info.id == googleVoiceIme.id) voiceSubtypes else regularSubtypes
+          when (info.id) {
+            googleVoiceIme.id -> voiceSubtypes
+            systemVoiceIme.id -> systemSubtypes
+            else -> regularSubtypes
+          }
         },
         rawSubtypesProvider = { info ->
-          if (info.id == googleVoiceIme.id) voiceSubtypes else regularSubtypes
+          when (info.id) {
+            googleVoiceIme.id -> voiceSubtypes
+            systemVoiceIme.id -> systemSubtypes
+            else -> regularSubtypes
+          }
         },
-        labelProvider = { "Google Voice Typing" },
         activeLanguageCode = "en",
         selfPackageName = "com.example",
       )
 
-    assertEquals(VoiceImeAvailability.READY, statusEn.availability)
-    assertEquals(GoogleVoiceTypingHelper.GOOGLE_TTS_PACKAGE, statusEn.activeCandidate?.packageName)
-    assertEquals("en_US", statusEn.activeCandidate?.subtype?.locale)
-    assertTrue(statusEn.activeCandidate?.isGoogleVoiceTyping == true)
+    assertNotNull(targetEn)
+    assertEquals(GoogleVoiceTypingHelper.GOOGLE_TTS_PACKAGE, targetEn?.packageName)
+    assertEquals("en_US", targetEn?.subtype?.locale)
+    assertTrue(targetEn?.isGoogleVoiceTyping == true)
 
-    val statusAr =
-      GoogleVoiceTypingHelper.resolveVoiceTypingStatus(
-        enabledMethods = listOf(regularKeyboard, googleVoiceIme),
-        allMethods = listOf(regularKeyboard, googleVoiceIme),
+    val targetAr =
+      GoogleVoiceTypingHelper.findBestVoiceIme(
+        enabledMethods = listOf(regularKeyboard, systemVoiceIme, googleVoiceIme),
         enabledSubtypesProvider = { info ->
           if (info.id == googleVoiceIme.id) voiceSubtypes else regularSubtypes
         },
         rawSubtypesProvider = { info ->
           if (info.id == googleVoiceIme.id) voiceSubtypes else regularSubtypes
         },
-        labelProvider = { "Google Voice Typing" },
         activeLanguageCode = "ar",
         selfPackageName = "com.example",
       )
 
-    assertEquals(VoiceImeAvailability.READY, statusAr.availability)
-    assertEquals("ar", statusAr.activeCandidate?.subtype?.locale)
+    assertEquals("ar", targetAr?.subtype?.locale)
   }
 
   @Test
-  fun detectsDisabledGoogleVoiceTypingWhenInstalledButNotEnabled() {
-    val googleVoiceIme =
+  fun fallsBackToSystemVoiceImeWhenGoogleVoiceTypingNotFound() {
+    val systemVoiceIme =
       buildInputMethodInfo(
-        packageName = GoogleVoiceTypingHelper.GOOGLE_TTS_PACKAGE,
-        className = "com.google.android.apps.speech.tts.googletts.settings.asr.voiceime.VoiceInputMethodService",
-        label = "Speech Recognition and Synthesis from Google",
+        packageName = "com.oem.voiceinput",
+        className = "com.oem.voiceinput.VoiceImeService",
       )
-
-    val status =
-      GoogleVoiceTypingHelper.resolveVoiceTypingStatus(
-        enabledMethods = emptyList(),
-        allMethods = listOf(googleVoiceIme),
-        enabledSubtypesProvider = { emptyList() },
-        rawSubtypesProvider = { listOf(buildSubtype(1, "en_US", "voice")) },
-        labelProvider = { "Speech Recognition and Synthesis from Google" },
-        activeLanguageCode = "en",
-        selfPackageName = "com.example",
-      )
-
-    assertEquals(VoiceImeAvailability.INSTALLED_DISABLED, status.availability)
-    assertNull(status.activeCandidate)
-    assertEquals(1, status.allVoiceCandidates.size)
-    assertFalse(status.allVoiceCandidates.first().isEnabled)
-  }
-
-  @Test
-  fun prefersPreferredVoiceImeWhenSpecifiedAndEnabled() {
-    val googleVoiceIme =
+    val regularKeyboard =
       buildInputMethodInfo(
-        packageName = GoogleVoiceTypingHelper.GOOGLE_TTS_PACKAGE,
-        className = "com.google.android.apps.speech.tts.googletts.settings.asr.voiceime.VoiceInputMethodService",
+        packageName = "com.example.otherkeyboard",
+        className = "com.example.otherkeyboard.LatinIme",
       )
-    val futoVoiceIme =
-      buildInputMethodInfo(
-        packageName = "org.futo.voiceinput",
-        className = "org.futo.voiceinput.VoiceImeService",
-      )
-    val googleSubtypes = listOf(buildSubtype(1, "en_US", "voice"))
-    val futoSubtypes = listOf(buildSubtype(2, "en_US", "voice"))
+    val systemSubtypes = listOf(buildSubtype(1, "en_US", "voice"))
+    val regularSubtypes = listOf(buildSubtype(2, "en_US", "keyboard"))
 
-    val status =
-      GoogleVoiceTypingHelper.resolveVoiceTypingStatus(
-        enabledMethods = listOf(futoVoiceIme, googleVoiceIme),
-        allMethods = listOf(futoVoiceIme, googleVoiceIme),
+    val target =
+      GoogleVoiceTypingHelper.findBestVoiceIme(
+        enabledMethods = listOf(regularKeyboard, systemVoiceIme),
         enabledSubtypesProvider = { info ->
-          if (info.id == futoVoiceIme.id) futoSubtypes else googleSubtypes
+          if (info.id == systemVoiceIme.id) systemSubtypes else regularSubtypes
         },
         rawSubtypesProvider = { info ->
-          if (info.id == futoVoiceIme.id) futoSubtypes else googleSubtypes
+          if (info.id == systemVoiceIme.id) systemSubtypes else regularSubtypes
         },
-        labelProvider = { it.packageName },
         activeLanguageCode = "en",
         selfPackageName = "com.example",
-        preferredVoiceImeId = futoVoiceIme.id,
       )
 
-    assertEquals(VoiceImeAvailability.READY, status.availability)
-    assertEquals(futoVoiceIme.id, status.activeCandidate?.imeId)
+    assertNotNull(target)
+    assertEquals("com.oem.voiceinput", target?.packageName)
+    assertFalse(target?.isGoogleVoiceTyping == true)
+  }
+
+  @Test
+  fun returnsNullWhenNoVoiceImeEnabledSoSystemPickerFallbackRuns() {
+    val regularKeyboard =
+      buildInputMethodInfo(
+        packageName = "com.example.otherkeyboard",
+        className = "com.example.otherkeyboard.LatinIme",
+      )
+    val target =
+      GoogleVoiceTypingHelper.findBestVoiceIme(
+        enabledMethods = listOf(regularKeyboard),
+        enabledSubtypesProvider = { listOf(buildSubtype(1, "en_US", "keyboard")) },
+        rawSubtypesProvider = { listOf(buildSubtype(1, "en_US", "keyboard")) },
+        activeLanguageCode = "en",
+        selfPackageName = "com.example",
+      )
+
+    assertNull(target)
   }
 
   @Test
   fun executeVoiceImeSwitchUsesSubtypeOnApi28PlusAndFallsBackToIdOnlyOnFailure() {
     val enVoice = buildSubtype(1, "en_US", "voice")
-    val enabledCandidate =
-      VoiceImeCandidate(
+    val target =
+      VoiceImeTarget(
         imeId = "com.google.android.tts/.VoiceInputMethodService",
         packageName = GoogleVoiceTypingHelper.GOOGLE_TTS_PACKAGE,
-        displayLabel = "Google Voice Typing",
         subtype = enVoice,
         isGoogleVoiceTyping = true,
-        isEnabled = true,
-        settingsActivity = null,
       )
 
     var usedSubtype = false
     var usedIdOnly = false
     val directOk =
       GoogleVoiceTypingHelper.executeVoiceImeSwitch(
-        candidate = enabledCandidate,
+        target = target,
         sdkInt = Build.VERSION_CODES.UPSIDE_DOWN_CAKE,
         switchWithSubtype = { _, sub ->
           assertEquals(enVoice, sub)
@@ -207,104 +191,21 @@ class GoogleVoiceTypingRobolectricTest {
     var fallbackCalled = false
     val fallbackOk =
       GoogleVoiceTypingHelper.executeVoiceImeSwitch(
-        candidate = enabledCandidate,
+        target = target,
         sdkInt = Build.VERSION_CODES.UPSIDE_DOWN_CAKE,
         switchWithSubtype = { _, _ -> throw SecurityException("subtype rejected") },
         switchByIdOnly = { id ->
-          assertEquals(enabledCandidate.imeId, id)
+          assertEquals(target.imeId, id)
           fallbackCalled = true
         },
       )
     assertTrue(fallbackOk)
     assertTrue(fallbackCalled)
-
-    val disabledResult =
-      GoogleVoiceTypingHelper.executeVoiceImeSwitch(
-        candidate = enabledCandidate.copy(isEnabled = false),
-        sdkInt = Build.VERSION_CODES.UPSIDE_DOWN_CAKE,
-        switchWithSubtype = { _, _ -> },
-        switchByIdOnly = {},
-      )
-    assertFalse(disabledResult)
   }
 
   @Test
   fun keyboardSettingsDefaultsEnableVoiceTypingKey() {
     val defaults = KeyboardSettings()
     assertTrue(defaults.showVoiceTypingKey)
-    assertNull(defaults.preferredVoiceImeId)
-  }
-
-  @Test
-  fun voiceSetupPanelDisplaysEnableSettingsActionWhenDisabled() {
-    var openSettingsClicked = false
-    var backClicked = false
-
-    composeRule.setContent {
-      VoiceTypingSetupPanel(
-        voiceStatus =
-          VoiceTypingStatus(
-            availability = VoiceImeAvailability.INSTALLED_DISABLED,
-            activeCandidate = null,
-            allVoiceCandidates = emptyList(),
-          ),
-        theme = KeyboardThemePresets.iosLight,
-        panelHeight = 230.dp,
-        transparency = 0f,
-        isInAppPreview = false,
-        onOpenInputMethodSettings = { openSettingsClicked = true },
-        onOpenGoogleSpeechStore = {},
-        onShowKeyboardPicker = {},
-        onRetrySwitch = {},
-        onBackToAbc = { backClicked = true },
-      )
-    }
-
-    composeRule.waitForIdle()
-    composeRule.onNodeWithText("Enable Google Voice Typing").assertIsDisplayed()
-    composeRule.onNodeWithTag("voice_open_settings_button").performClick()
-    composeRule.onNodeWithTag("voice_back_abc").performClick()
-    assertTrue(openSettingsClicked)
-    assertTrue(backClicked)
-  }
-
-  @Test
-  fun voiceSetupPanelDisplaysLiveTestActionWhenReadyInPreview() {
-    var testLiveClicked = false
-
-    composeRule.setContent {
-      VoiceTypingSetupPanel(
-        voiceStatus =
-          VoiceTypingStatus(
-            availability = VoiceImeAvailability.READY,
-            activeCandidate =
-              VoiceImeCandidate(
-                imeId = "com.google.android.tts/.VoiceInputMethodService",
-                packageName = GoogleVoiceTypingHelper.GOOGLE_TTS_PACKAGE,
-                displayLabel = "Google Voice Typing",
-                subtype = null,
-                isGoogleVoiceTyping = true,
-                isEnabled = true,
-                settingsActivity = null,
-              ),
-            allVoiceCandidates = emptyList(),
-          ),
-        theme = KeyboardThemePresets.iosLight,
-        panelHeight = 230.dp,
-        transparency = 0f,
-        isInAppPreview = true,
-        onOpenInputMethodSettings = {},
-        onOpenGoogleSpeechStore = {},
-        onShowKeyboardPicker = {},
-        onRetrySwitch = {},
-        onOpenLiveTestInput = { testLiveClicked = true },
-        onBackToAbc = {},
-      )
-    }
-
-    composeRule.waitForIdle()
-    composeRule.onNodeWithText("Google Voice Typing Ready").assertIsDisplayed()
-    composeRule.onNodeWithTag("voice_test_live_input_button").performClick()
-    assertTrue(testLiveClicked)
   }
 }

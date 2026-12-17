@@ -124,7 +124,6 @@ data class KeyboardSettings(
   val clipboardEnabled: Boolean = true,
   val showQuickPasteSuggestion: Boolean = true,
   val showVoiceTypingKey: Boolean = true,
-  val preferredVoiceImeId: String? = null,
 ) {
   fun resolveEffectiveDark(systemDark: Boolean): Boolean {
     return when (appearanceMode) {

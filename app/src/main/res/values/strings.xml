@@ -2,6 +2,4 @@
     <string name="app_name">GlideKey</string>
     <string name="ime_name">GlideKey Keyboard</string>
     <string name="label_subtype_generic">%s</string>
-    <string name="voice_typing_title">Google Voice Typing</string>
-    <string name="voice_typing_cd">Dictate with Google Voice Typing</string>
 </resources>
