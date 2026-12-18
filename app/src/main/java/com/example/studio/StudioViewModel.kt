@@ -422,12 +422,24 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     viewModelScope.launch { repository.setKeyboardTopCurveEnabled(enabled) }
   }
 
+  fun setArabicTashkeelKeyEnabled(enabled: Boolean) {
+    viewModelScope.launch { repository.setArabicTashkeelKeyEnabled(enabled) }
+  }
+
   fun setOneHandedMode(mode: OneHandedMode) {
     viewModelScope.launch { repository.setOneHandedMode(mode) }
   }
 
   fun setOneHandedWidthFraction(fraction: Float) {
     viewModelScope.launch { repository.setOneHandedWidthFraction(fraction) }
+  }
+
+  fun setOneHandedHeightScale(scale: Float) {
+    viewModelScope.launch { repository.setOneHandedHeightScale(scale) }
+  }
+
+  fun setOneHandedVerticalOffsetDp(offsetDp: Float) {
+    viewModelScope.launch { repository.setOneHandedVerticalOffsetDp(offsetDp) }
   }
 
   fun setFloatingPosition(xFraction: Float, yDp: Float) {

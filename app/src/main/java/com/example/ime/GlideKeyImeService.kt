@@ -338,6 +338,14 @@ class GlideKeyImeService :
               latestSettings = latestSettings.copy(oneHandedWidthFraction = fraction)
               serviceScope.launch { repository.setOneHandedWidthFraction(fraction) }
             },
+            onSetOneHandedHeightScale = { scale ->
+              latestSettings = latestSettings.copy(oneHandedHeightScale = scale)
+              serviceScope.launch { repository.setOneHandedHeightScale(scale) }
+            },
+            onSetOneHandedVerticalOffsetDp = { offsetDp ->
+              latestSettings = latestSettings.copy(oneHandedVerticalOffsetDp = offsetDp)
+              serviceScope.launch { repository.setOneHandedVerticalOffsetDp(offsetDp) }
+            },
             onSetFloatingPosition = { xFraction, yDp ->
               latestSettings = latestSettings.copy(
                 floatingOffsetXFraction = xFraction,

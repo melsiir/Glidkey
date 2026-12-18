@@ -2,6 +2,7 @@ package com.example.keyboard.ui
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -135,7 +136,10 @@ import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import androidx.savedstate.findViewTreeSavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import kotlin.math.PI
 import kotlin.math.ceil
+import kotlin.math.cos
+import kotlin.math.sin
 
 val LocalKeyboardFontFamily = staticCompositionLocalOf<FontFamily> { InterFamily }
 val LocalKeycapContentAlpha = staticCompositionLocalOf<State<Float>> { mutableFloatStateOf(1f) }
@@ -304,12 +308,24 @@ private fun Modifier.drawBehindCachedKeyShadow(
   showKeyShadow: Boolean,
   cornerRadiusDp: Float,
   shadowColor: Color,
+  isDark: Boolean,
+  transparency: Float,
 ): Modifier {
   if (!showKeyShadow) return this
   return this.drawWithCache {
     val radiusPx = cornerRadiusDp.dp.toPx()
-    val shadowDropPx = 1.5.dp.toPx()
+    val shadowDropPx = 1.dp.toPx()
     val keyHeightPx = (size.height - shadowDropPx).coerceAtLeast(1f)
+    val outerSpread = 0.75.dp.toPx()
+    val outerDrop = 2.0.dp.toPx()
+    val innerSpread = 0.35.dp.toPx()
+    val innerDrop = 1.4.dp.toPx()
+
+    val transFactor = (1f - transparency * 0.60f).coerceIn(0.20f, 1f)
+    val lipAlpha = ((if (isDark) 0.44f else 0.24f) * transFactor).coerceIn(0.08f, 0.55f)
+    val ambientOuterAlpha = ((if (isDark) 0.16f else 0.07f) * transFactor).coerceIn(0.02f, 0.22f)
+    val ambientInnerAlpha = ((if (isDark) 0.24f else 0.11f) * transFactor).coerceIn(0.04f, 0.30f)
+
     val keyPath = Path().apply {
       addRoundRect(
         RoundRect(
@@ -322,11 +338,23 @@ private fun Modifier.drawBehindCachedKeyShadow(
       )
     }
     onDrawBehind {
-      // Clip out the keycap body so the shadow ONLY draws along the bottom 1.5dp lip
-      // and never darkens or muddies translucent keycaps.
+      // Clip out the keycap body so shadows never muddy translucent keycaps,
+      // then render a soft ambient spread + delicate 1dp bottom lip like modern iOS keys.
       clipPath(keyPath, clipOp = ClipOp.Difference) {
         drawRoundRect(
-          color = shadowColor,
+          color = shadowColor.copy(alpha = ambientOuterAlpha),
+          topLeft = Offset(-outerSpread, outerDrop),
+          size = Size(size.width + outerSpread * 2f, keyHeightPx),
+          cornerRadius = CornerRadius(radiusPx + outerSpread, radiusPx + outerSpread),
+        )
+        drawRoundRect(
+          color = shadowColor.copy(alpha = ambientInnerAlpha),
+          topLeft = Offset(-innerSpread, innerDrop),
+          size = Size(size.width + innerSpread * 2f, keyHeightPx),
+          cornerRadius = CornerRadius(radiusPx + innerSpread, radiusPx + innerSpread),
+        )
+        drawRoundRect(
+          color = shadowColor.copy(alpha = lipAlpha),
           topLeft = Offset(0f, shadowDropPx),
           size = Size(size.width, keyHeightPx),
           cornerRadius = CornerRadius(radiusPx, radiusPx),
@@ -536,6 +564,59 @@ fun AppleIosOneHandedIcon(
       color = tint,
       style = Stroke(width = strokePx * 0.9f, cap = StrokeCap.Round, join = StrokeJoin.Round),
     )
+  }
+}
+
+@Composable
+fun AppleIosTashkeelIcon(
+  tint: Color,
+  modifier: Modifier = Modifier.size(22.dp),
+) {
+  Canvas(modifier = modifier) {
+    val box = aspectFitRect(22f / 26f)
+    val cx = box.center.x
+    val top = box.top
+    val bw = box.width
+    val bh = box.height
+
+    val strokePx = (bh * 0.045f).coerceAtLeast(1.2f)
+    val dx = bw * 0.105f
+    val slantDrop = bh * 0.042f
+
+    // Compact parallel slanted Tanween Fath strokes (top-right down to bottom-left)
+    val upperCenterY = top + bh * 0.18f
+    drawLine(
+      color = tint,
+      start = Offset(cx + dx, upperCenterY - slantDrop * 0.5f),
+      end = Offset(cx - dx, upperCenterY + slantDrop * 0.5f),
+      strokeWidth = strokePx,
+      cap = StrokeCap.Round,
+    )
+
+    val lowerCenterY = top + bh * 0.285f
+    drawLine(
+      color = tint,
+      start = Offset(cx + dx, lowerCenterY - slantDrop * 0.5f),
+      end = Offset(cx - dx, lowerCenterY + slantDrop * 0.5f),
+      strokeWidth = strokePx,
+      cap = StrokeCap.Round,
+    )
+
+    // Delicate compact dotted circle (◌) beneath Tanween Fath matching iOS proportions
+    val circleCenterY = top + bh * 0.61f
+    val circleRadius = bh * 0.195f
+    val dotRadius = (bh * 0.020f).coerceAtLeast(0.8f)
+    val dotCount = 12
+    for (i in 0 until dotCount) {
+      val angleRad = (i * (2.0 * PI / dotCount)) - (PI / 2.0)
+      val dotX = cx + (circleRadius * cos(angleRad)).toFloat()
+      val dotY = circleCenterY + (circleRadius * sin(angleRad)).toFloat()
+      drawCircle(
+        color = tint,
+        radius = dotRadius,
+        center = Offset(dotX, dotY),
+      )
+    }
   }
 }
 
@@ -755,6 +836,64 @@ fun GestureTrailOverlay(
   }
 }
 
+internal data class AccentSelectorMetrics(
+  val cellWidthPx: Float,
+  val barWidthPx: Float,
+  val barLeftPx: Float,
+)
+
+internal fun computeAccentSelectorMetrics(
+  optionCount: Int,
+  keyCenterX: Float,
+  containerWidthPx: Float,
+  desiredCellPx: Float,
+  barPaddingPx: Float,
+): AccentSelectorMetrics {
+  val safeCount = optionCount.coerceAtLeast(1)
+  val maxAvailableBarPx = (containerWidthPx - 12f).coerceAtLeast(desiredCellPx)
+  val idealBarPx = safeCount * desiredCellPx + barPaddingPx * 2f
+  val barWidthPx = idealBarPx.coerceAtMost(maxAvailableBarPx)
+  val cellWidthPx = ((barWidthPx - barPaddingPx * 2f) / safeCount).coerceAtLeast(1f)
+  val barLeftPx =
+    (keyCenterX - barWidthPx / 2f)
+      .coerceIn(6f, (containerWidthPx - barWidthPx - 6f).coerceAtLeast(6f))
+  return AccentSelectorMetrics(
+    cellWidthPx = cellWidthPx,
+    barWidthPx = barWidthPx,
+    barLeftPx = barLeftPx,
+  )
+}
+
+internal fun computeAccentSelectorPivotX(
+  keyCenterX: Float,
+  barLeftPx: Float,
+  barWidthPx: Float,
+): Float {
+  if (barWidthPx <= 1f) return 0.5f
+  return ((keyCenterX - barLeftPx) / barWidthPx).coerceIn(0.06f, 0.94f)
+}
+
+internal fun resolveAccentSelectionIndex(
+  pointerX: Float,
+  optionCount: Int,
+  keyCenterX: Float,
+  containerWidthPx: Float,
+  desiredCellPx: Float,
+  barPaddingPx: Float,
+): Int {
+  val metrics =
+    computeAccentSelectorMetrics(
+      optionCount = optionCount,
+      keyCenterX = keyCenterX,
+      containerWidthPx = containerWidthPx,
+      desiredCellPx = desiredCellPx,
+      barPaddingPx = barPaddingPx,
+    )
+  return ((pointerX - (metrics.barLeftPx + barPaddingPx)) / metrics.cellWidthPx)
+    .toInt()
+    .coerceIn(0, (optionCount - 1).coerceAtLeast(0))
+}
+
 @Composable
 fun KeyboardOverlayPopupHost(
   popupLabel: String?,
@@ -768,6 +907,7 @@ fun KeyboardOverlayPopupHost(
   theme: KeyboardThemeSpec,
   containerWidthPx: Float,
   gridCoordinates: LayoutCoordinates?,
+  popupIcon: (@Composable () -> Unit)? = null,
 ) {
   val hostView = LocalView.current
   val density = LocalDensity.current
@@ -785,18 +925,33 @@ fun KeyboardOverlayPopupHost(
   var contentHeightDp = 64.dp
   var localX = 0f
   var localY = 0f
+  var accentCellWidthDp = 38.dp
+  var accentPivotX = 0.5f
 
   if (accentAlternates != null && accentKeyRect != null) {
-    val cellWidthDp = 38.dp
+    val desiredCellPx = with(density) { 38.dp.toPx() }
+    val barPaddingPx = with(density) { 4.dp.toPx() }
+    val metrics =
+      computeAccentSelectorMetrics(
+        optionCount = accentAlternates.size,
+        keyCenterX = accentKeyRect.center.x,
+        containerWidthPx = containerWidthPx.coerceAtLeast(desiredCellPx + 12f),
+        desiredCellPx = desiredCellPx,
+        barPaddingPx = barPaddingPx,
+      )
     val barHeightDp = 48.dp
-    val barWidthDp = cellWidthDp * accentAlternates.size + 8.dp
-    val barWidthPx = with(density) { barWidthDp.toPx() }
     val barHeightPx = with(density) { barHeightDp.toPx() }
-    contentWidthDp = barWidthDp
+    accentCellWidthDp = with(density) { metrics.cellWidthPx.toDp() }
+    contentWidthDp = with(density) { metrics.barWidthPx.toDp() }
     contentHeightDp = barHeightDp
-    localX = (accentKeyRect.center.x - barWidthPx / 2f)
-      .coerceIn(6f, (containerWidthPx - barWidthPx - 6f).coerceAtLeast(6f))
+    localX = metrics.barLeftPx
     localY = accentKeyRect.top - barHeightPx - with(density) { 6.dp.toPx() }
+    accentPivotX =
+      computeAccentSelectorPivotX(
+        keyCenterX = accentKeyRect.center.x,
+        barLeftPx = metrics.barLeftPx,
+        barWidthPx = metrics.barWidthPx,
+      )
   } else if (popupLabel != null && popupKeyRect != null) {
     val keyWidthDp = with(density) { popupKeyRect.width.toDp() }
     val keyHeightDp = with(density) { popupKeyRect.height.toDp() }
@@ -821,11 +976,15 @@ fun KeyboardOverlayPopupHost(
   val latestShowAccent = rememberUpdatedState(showAccent)
   val latestShowPopup = rememberUpdatedState(showPopup)
   val latestPopupLabel = rememberUpdatedState(popupLabel)
+  val latestPopupIcon = rememberUpdatedState(popupIcon)
   val latestPopupKeyRect = rememberUpdatedState(popupKeyRect)
   val latestPopupAnimation = rememberUpdatedState(popupAnimation)
   val latestPopupFontSizeSp = rememberUpdatedState(popupFontSizeSp)
   val latestAccentAlternates = rememberUpdatedState(accentAlternates)
   val latestAccentSelectedIndex = rememberUpdatedState(accentSelectedIndex)
+  val latestAccentKeyRect = rememberUpdatedState(accentKeyRect)
+  val latestAccentCellWidthDp = rememberUpdatedState(accentCellWidthDp)
+  val latestAccentPivotX = rememberUpdatedState(accentPivotX)
   val latestAccentCharScale = rememberUpdatedState(accentCharScale)
   val latestTheme = rememberUpdatedState(theme)
   val latestFontFamily = rememberUpdatedState(fontFamily)
@@ -864,6 +1023,7 @@ fun KeyboardOverlayPopupHost(
                 .padding(shadowPaddingDp),
             ) {
               val alts = latestAccentAlternates.value
+              val aRect = latestAccentKeyRect.value
               val pLabel = latestPopupLabel.value
               val pRect = latestPopupKeyRect.value
               if (latestShowAccent.value && alts != null) {
@@ -871,6 +1031,9 @@ fun KeyboardOverlayPopupHost(
                   alternates = alts,
                   selectedIndex = latestAccentSelectedIndex.value,
                   barHeightDp = latestContentHeightDp.value,
+                  cellWidthDp = latestAccentCellWidthDp.value,
+                  pivotX = latestAccentPivotX.value,
+                  animKey = aRect ?: alts,
                   theme = latestTheme.value,
                   charScale = latestAccentCharScale.value,
                 )
@@ -883,6 +1046,7 @@ fun KeyboardOverlayPopupHost(
                   theme = latestTheme.value,
                   animation = latestPopupAnimation.value,
                   fontSizeSp = latestPopupFontSizeSp.value,
+                  icon = latestPopupIcon.value,
                 )
               }
             }
@@ -938,9 +1102,6 @@ fun KeyboardOverlayPopupHost(
         coords != null &&
         coords.isAttached
     if (canShow) {
-      // PopupWindow (isLaidOutInScreen = false) positions relative to hostView's window
-      // (SoftInputWindow in IME mode, Activity window in preview mode). Using getLocationInWindow
-      // avoids double-counting SoftInputWindow's Y offset on screen.
       hostView.getLocationInWindow(hostLoc)
       val gridInRoot = coords.positionInRoot()
       val winX = (hostLoc[0] + gridInRoot.x + localX - shadowPadPx).roundToInt()
@@ -983,6 +1144,9 @@ fun KeyboardOverlayPopupHost(
         alternates = accentAlternates,
         selectedIndex = accentSelectedIndex,
         barHeightDp = contentHeightDp,
+        cellWidthDp = accentCellWidthDp,
+        pivotX = accentPivotX,
+        animKey = accentKeyRect,
         theme = theme,
         charScale = accentCharScale,
         modifier = Modifier
@@ -998,6 +1162,7 @@ fun KeyboardOverlayPopupHost(
         theme = theme,
         animation = popupAnimation,
         fontSizeSp = popupFontSizeSp,
+        icon = popupIcon,
         modifier = Modifier
           .zIndex(20f)
           .offset { IntOffset(localX.roundToInt(), localY.roundToInt()) },
@@ -1040,6 +1205,7 @@ private fun KeyPopupBubbleCard(
   animation: KeyPopupAnimation,
   fontSizeSp: Float,
   modifier: Modifier = Modifier,
+  icon: (@Composable () -> Unit)? = null,
 ) {
   val animScale = remember(label, keyRect) { Animatable(if (animation == KeyPopupAnimation.NONE) 1f else 0.75f) }
 
@@ -1087,17 +1253,21 @@ private fun KeyPopupBubbleCard(
       .testTag("key_popup_bubble"),
     contentAlignment = Alignment.Center,
   ) {
-    Text(
-      text = label,
-      color = Color(theme.popupTextColor),
-      fontFamily = LocalKeyboardFontFamily.current,
-      fontWeight = FontWeight.Normal,
-      fontSize = fontSizeSp.sp,
-      letterSpacing = (-0.5).sp,
-      style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)),
-      maxLines = 1,
-      softWrap = false,
-    )
+    if (icon != null) {
+      icon()
+    } else {
+      Text(
+        text = label,
+        color = Color(theme.popupTextColor),
+        fontFamily = LocalKeyboardFontFamily.current,
+        fontWeight = FontWeight.Normal,
+        fontSize = fontSizeSp.sp,
+        letterSpacing = (-0.5).sp,
+        style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)),
+        maxLines = 1,
+        softWrap = false,
+      )
+    }
   }
 }
 
@@ -1106,15 +1276,38 @@ private fun AccentSelectorBarCard(
   alternates: List<String>,
   selectedIndex: Int,
   barHeightDp: Dp,
+  cellWidthDp: Dp,
+  pivotX: Float,
+  animKey: Any,
   theme: KeyboardThemeSpec,
   charScale: Float,
   modifier: Modifier = Modifier,
 ) {
-  val cellWidthDp = 38.dp
+  // Smooth vertical pop straight up from the held keycap's X position
+  val popProgress = remember(animKey) { Animatable(0f) }
+  LaunchedEffect(animKey) {
+    popProgress.snapTo(0f)
+    popProgress.animateTo(
+      targetValue = 1f,
+      animationSpec = tween(durationMillis = 125, easing = FastOutSlowInEasing),
+    )
+  }
+
+  val density = LocalDensity.current
+  val risePx = with(density) { 8.dp.toPx() }
+  val scaleFactor = 0.72f + 0.28f * popProgress.value
+
   CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
     Row(
       modifier = modifier
         .height(barHeightDp)
+        .graphicsLayer {
+          scaleX = scaleFactor
+          scaleY = scaleFactor
+          alpha = popProgress.value.coerceIn(0f, 1f)
+          translationY = (1f - popProgress.value) * risePx
+          transformOrigin = TransformOrigin(pivotX, 1f)
+        }
         .shadow(10.dp, RoundedCornerShape(12.dp), clip = false)
         .clip(RoundedCornerShape(12.dp))
         .background(Color(theme.popupBgColor))
@@ -1156,6 +1349,7 @@ fun KeyPopupBubble(
   containerWidthPx: Float,
   gridCoordinates: LayoutCoordinates? = null,
   fontSizeSp: Float = 30f,
+  icon: (@Composable () -> Unit)? = null,
 ) {
   val density = LocalDensity.current
   val keyWidthDp = with(density) { keyRect.width.toDp() }
@@ -1183,6 +1377,7 @@ fun KeyPopupBubble(
       theme = theme,
       containerWidthPx = containerWidthPx,
       gridCoordinates = gridCoordinates,
+      popupIcon = icon,
     )
   } else {
     KeyPopupBubbleCard(
@@ -1193,6 +1388,7 @@ fun KeyPopupBubble(
       theme = theme,
       animation = animation,
       fontSizeSp = fontSizeSp,
+      icon = icon,
       modifier = Modifier
         .zIndex(20f)
         .offset { IntOffset(targetX.roundToInt(), targetY.roundToInt()) },
@@ -1211,14 +1407,27 @@ fun AccentSelectorBar(
   charScale: Float = 1f,
 ) {
   val density = LocalDensity.current
-  val cellWidthDp = 38.dp
+  val desiredCellPx = with(density) { 38.dp.toPx() }
+  val barPaddingPx = with(density) { 4.dp.toPx() }
+  val metrics =
+    computeAccentSelectorMetrics(
+      optionCount = alternates.size,
+      keyCenterX = keyRect.center.x,
+      containerWidthPx = containerWidthPx.coerceAtLeast(desiredCellPx + 12f),
+      desiredCellPx = desiredCellPx,
+      barPaddingPx = barPaddingPx,
+    )
   val barHeightDp = 48.dp
-  val barWidthDp = cellWidthDp * alternates.size + 8.dp
-  val barWidthPx = with(density) { barWidthDp.toPx() }
   val barHeightPx = with(density) { barHeightDp.toPx() }
+  val cellWidthDp = with(density) { metrics.cellWidthPx.toDp() }
+  val pivotX =
+    computeAccentSelectorPivotX(
+      keyCenterX = keyRect.center.x,
+      barLeftPx = metrics.barLeftPx,
+      barWidthPx = metrics.barWidthPx,
+    )
 
-  val x = (keyRect.center.x - barWidthPx / 2f)
-    .coerceIn(6f, (containerWidthPx - barWidthPx - 6f).coerceAtLeast(6f))
+  val x = metrics.barLeftPx
   val y = keyRect.top - barHeightPx - with(density) { 6.dp.toPx() }
 
   if (gridCoordinates != null && gridCoordinates.isAttached) {
@@ -1240,6 +1449,9 @@ fun AccentSelectorBar(
       alternates = alternates,
       selectedIndex = selectedIndex,
       barHeightDp = barHeightDp,
+      cellWidthDp = cellWidthDp,
+      pivotX = pivotX,
+      animKey = keyRect,
       theme = theme,
       charScale = charScale,
       modifier = Modifier
@@ -1748,9 +1960,7 @@ fun AppleKeycap(
     label = "key_scale",
   )
 
-  val shadowAlpha =
-    ((if (theme.isDark) 0.72f else 0.56f) * (1f - transparency * 0.65f)).coerceIn(0.14f, 0.85f)
-
+  val shadowBaseColor = Color(theme.keyShadowColor)
   val contentAlphaState = LocalKeycapContentAlpha.current
 
   Box(
@@ -1762,13 +1972,15 @@ fun AppleKeycap(
       .drawBehindCachedKeyShadow(
         showKeyShadow = theme.showKeyShadow,
         cornerRadiusDp = theme.keyCornerRadiusDp,
-        shadowColor = Color(theme.keyShadowColor).copy(alpha = shadowAlpha),
+        shadowColor = shadowBaseColor,
+        isDark = theme.isDark,
+        transparency = transparency,
       ),
   ) {
     Box(
       modifier = Modifier
         .fillMaxSize()
-        .padding(bottom = if (theme.showKeyShadow) 1.5.dp else 0.dp)
+        .padding(bottom = if (theme.showKeyShadow) 1.dp else 0.dp)
         .clip(shape)
         .background(baseBg)
         .then(

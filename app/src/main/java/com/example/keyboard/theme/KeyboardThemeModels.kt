@@ -77,7 +77,7 @@ data class KeyboardThemeSpec(
   val suggestionHighlightColor: Long,
   val popupBgColor: Long,
   val popupTextColor: Long,
-  val keyCornerRadiusDp: Float = 6f,
+  val keyCornerRadiusDp: Float = 8.5f,
   val showKeyShadow: Boolean = true,
   val showKeyBorder: Boolean = false,
   val keyBorderColor: Long = 0x22FFFFFF,
@@ -108,7 +108,7 @@ data class KeyboardSettings(
   val customSpecialKeyColor: Long = 0xFFC5CEE0,
   val customTextColor: Long = 0xFF111827,
   val customAccentColor: Long = 0xFF007AFF,
-  val keyCornerRadiusDp: Float = 6.5f,
+  val keyCornerRadiusDp: Float = 8.5f,
   val showKeyShadows: Boolean = true,
   val showKeyBorders: Boolean = false,
   val gestureTypingEnabled: Boolean = true,
@@ -135,9 +135,9 @@ data class KeyboardSettings(
   val keyboardFontId: String = KeyboardFontOption.IOS_CLEAN.id,
   val customFontPath: String? = null,
   val customFontName: String? = null,
-  val keyPaddingDp: Float = 5f,
-  val rowSpacingDp: Float = 8f,
-  val bottomMarginDp: Float = 6f,
+  val keyPaddingDp: Float = 6f,
+  val rowSpacingDp: Float = 10f,
+  val bottomMarginDp: Float = 8f,
   val keyboardHeightScale: Float = 1.0f,
   val useWallpaperBackground: Boolean = false,
   val wallpaperImagePath: String? = null,
@@ -150,11 +150,31 @@ data class KeyboardSettings(
   val showContextualEmojiSuggestions: Boolean = true,
   val emojiSuggestionMinChars: Int = 3,
   val keyboardTopCurveEnabled: Boolean = false,
+  val arabicTashkeelKeyEnabled: Boolean = true,
   val oneHandedMode: OneHandedMode = OneHandedMode.OFF,
-  val oneHandedWidthFraction: Float = 0.78f,
-  val floatingOffsetXFraction: Float = 0.5f,
-  val floatingOffsetYDp: Float = 16f,
+  val oneHandedWidthFraction: Float = DEFAULT_ONE_HANDED_WIDTH,
+  val oneHandedHeightScale: Float = DEFAULT_ONE_HANDED_HEIGHT_SCALE,
+  val oneHandedVerticalOffsetDp: Float = DEFAULT_ONE_HANDED_VERTICAL_OFFSET_DP,
+  val floatingOffsetXFraction: Float = DEFAULT_FLOATING_X,
+  val floatingOffsetYDp: Float = DEFAULT_FLOATING_Y_DP,
 ) {
+  companion object {
+    const val ONE_HANDED_WIDTH_MIN = 0.62f
+    const val ONE_HANDED_WIDTH_MAX = 0.94f
+    const val DEFAULT_ONE_HANDED_WIDTH = 0.78f
+
+    const val ONE_HANDED_HEIGHT_MIN = 0.75f
+    const val ONE_HANDED_HEIGHT_MAX = 1.30f
+    const val DEFAULT_ONE_HANDED_HEIGHT_SCALE = 1.0f
+
+    const val ONE_HANDED_VERTICAL_OFFSET_MAX_DP = 120f
+    const val DEFAULT_ONE_HANDED_VERTICAL_OFFSET_DP = 0f
+
+    const val FLOATING_OFFSET_Y_MAX_DP = 160f
+    const val DEFAULT_FLOATING_X = 0.5f
+    const val DEFAULT_FLOATING_Y_DP = 16f
+  }
+
   fun resolveEffectiveDark(systemDark: Boolean): Boolean {
     return when (appearanceMode) {
       ThemeAppearanceMode.LIGHT -> false

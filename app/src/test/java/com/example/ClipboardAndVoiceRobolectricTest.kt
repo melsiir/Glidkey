@@ -249,10 +249,10 @@ class ClipboardAndVoiceRobolectricTest {
     assertTrue(defaults.clipboardEnabled)
     assertTrue(defaults.showQuickPasteSuggestion)
     assertTrue(defaults.showVoiceTypingKey)
-    assertEquals(5f, defaults.keyPaddingDp, 0.01f)
-    assertEquals(8f, defaults.rowSpacingDp, 0.01f)
+    assertEquals(6f, defaults.keyPaddingDp, 0.01f)
+    assertEquals(10f, defaults.rowSpacingDp, 0.01f)
     assertEquals(0f, defaults.sideMarginDp, 0.01f)
-    assertEquals(6f, defaults.bottomMarginDp, 0.01f)
+    assertEquals(8f, defaults.bottomMarginDp, 0.01f)
   }
 
   @Test
@@ -428,6 +428,8 @@ class ClipboardAndVoiceRobolectricTest {
       )
     val observedModes = mutableListOf<OneHandedMode>()
     val observedWidths = mutableListOf<Float>()
+    val observedHeights = mutableListOf<Float>()
+    val observedOffsets = mutableListOf<Float>()
 
     composeRule.setContent {
       AppleStyleKeyboard(
@@ -436,10 +438,12 @@ class ClipboardAndVoiceRobolectricTest {
         isSystemDark = false,
         onSetOneHandedMode = { observedModes += it },
         onSetOneHandedWidthFraction = { observedWidths += it },
+        onSetOneHandedHeightScale = { observedHeights += it },
+        onSetOneHandedVerticalOffsetDp = { observedOffsets += it },
       )
     }
 
-    // Expand toolbar and tap one-handed icon next to other tools
+    // Expand toolbar and tap one-handed icon
     composeRule.onNodeWithTag("strip_tools_toggle").performClick()
     composeRule.waitForIdle()
     composeRule.onNodeWithTag("strip_one_handed_button").assertIsDisplayed()
@@ -451,21 +455,69 @@ class ClipboardAndVoiceRobolectricTest {
     composeRule.onNodeWithTag("one_handed_flip_side").assertIsDisplayed()
     composeRule.onNodeWithTag("one_handed_expand_full").assertIsDisplayed()
     composeRule.onNodeWithTag("one_handed_scale_toggle").assertIsDisplayed()
+    // Permanent side resize rail must NOT be present during typing
+    composeRule.onNodeWithTag("one_handed_resize_handle").assertDoesNotExist()
 
     // Quick flip RIGHT -> LEFT
     composeRule.onNodeWithTag("one_handed_flip_side").performClick()
     composeRule.waitForIdle()
     assertEquals(OneHandedMode.LEFT, observedModes.lastOrNull())
 
-    // Open inline width scale bar and scale width up from 78% -> 82%
+    // Open interactive Resize & Move mode -> reveals outer edge/corner resizers, Move dragger, and Reset
     composeRule.onNodeWithTag("one_handed_scale_toggle").performClick()
     composeRule.waitForIdle()
-    composeRule.onNodeWithTag("one_handed_scale_strip").assertIsDisplayed()
-    composeRule.onNodeWithTag("one_handed_scale_label").assertTextContains("78%")
-    composeRule.onNodeWithTag("one_handed_scale_up").performClick()
+    composeRule.onNodeWithTag("one_handed_edit_overlay").assertIsDisplayed()
+    composeRule.onNodeWithTag("one_handed_move_handle").assertIsDisplayed()
+    composeRule.onNodeWithTag("one_handed_reset_button").assertIsDisplayed()
+    composeRule.onNodeWithTag("one_handed_scale_label").assertTextContains("78%×100%")
+    listOf(
+      "resizer_left",
+      "resizer_right",
+      "resizer_top",
+      "resizer_bottom",
+      "resizer_top_left",
+      "resizer_top_right",
+      "resizer_bottom_left",
+      "resizer_bottom_right",
+    ).forEach { tag ->
+      composeRule.onNodeWithTag(tag).assertIsDisplayed()
+    }
+
+    // Drag bottom-right corner outward to resize both width and height simultaneously
+    composeRule.onNodeWithTag("resizer_bottom_right").performTouchInput {
+      down(center)
+      moveBy(Offset(32f, 28f))
+      up()
+    }
     composeRule.waitForIdle()
-    composeRule.onNodeWithTag("one_handed_scale_label").assertTextContains("82%")
-    assertEquals(0.82f, observedWidths.lastOrNull() ?: 0f, 0.01f)
+    assertTrue("Expected corner drag to widen keyboard > 0.78f", (observedWidths.lastOrNull() ?: 0f) > 0.78f)
+    assertTrue("Expected corner drag to heighten keyboard > 1.0f", (observedHeights.lastOrNull() ?: 0f) > 1.0f)
+
+    // Drag Move dragger upward to adjust vertical position
+    composeRule.onNodeWithTag("one_handed_move_handle").performTouchInput {
+      down(center)
+      moveBy(Offset(0f, -40f))
+      up()
+    }
+    composeRule.waitForIdle()
+    assertTrue("Expected move handle to raise vertical offset", (observedOffsets.lastOrNull() ?: 0f) > 0f)
+
+    // Reset button returns width, height, and vertical offset to defaults
+    composeRule.onNodeWithTag("one_handed_reset_button").performClick()
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("one_handed_scale_label").assertTextContains("78%×100%")
+    assertEquals(KeyboardSettings.DEFAULT_ONE_HANDED_WIDTH, observedWidths.lastOrNull() ?: 0f, 0.005f)
+    assertEquals(KeyboardSettings.DEFAULT_ONE_HANDED_HEIGHT_SCALE, observedHeights.lastOrNull() ?: 0f, 0.005f)
+    assertEquals(KeyboardSettings.DEFAULT_ONE_HANDED_VERTICAL_OFFSET_DP, observedOffsets.lastOrNull() ?: -1f, 0.1f)
+
+    // Typing a key immediately hides the resizers and edit overlay
+    composeRule.onNodeWithTag("key_t").performTouchInput {
+      down(center)
+      up()
+    }
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("one_handed_edit_overlay").assertDoesNotExist()
+    composeRule.onNodeWithTag("resizer_bottom_right").assertDoesNotExist()
 
     // Exit back to full width
     composeRule.onNodeWithTag("one_handed_expand_full").performClick()
@@ -502,17 +554,29 @@ class ClipboardAndVoiceRobolectricTest {
         inputTarget = SandboxInputTarget(),
       )
     val observedModes = mutableListOf<OneHandedMode>()
+    val observedWidths = mutableListOf<Float>()
+    val observedHeights = mutableListOf<Float>()
+    val observedPositions = mutableListOf<Pair<Float, Float>>()
 
     composeRule.setContent {
-      AppleStyleKeyboard(
-        controller = controller,
-        settings = KeyboardSettings(
-          oneHandedMode = OneHandedMode.RIGHT,
-          floatingOffsetXFraction = 0.2f,
-        ),
-        isSystemDark = false,
-        onSetOneHandedMode = { observedModes += it },
-      )
+      androidx.compose.foundation.layout.Box(
+        modifier = androidx.compose.ui.Modifier.fillMaxSize(),
+        contentAlignment = androidx.compose.ui.Alignment.BottomCenter,
+      ) {
+        AppleStyleKeyboard(
+          controller = controller,
+          settings = KeyboardSettings(
+            oneHandedMode = OneHandedMode.RIGHT,
+            floatingOffsetXFraction = 0.5f,
+            floatingOffsetYDp = 80f,
+          ),
+          isSystemDark = false,
+          onSetOneHandedMode = { observedModes += it },
+          onSetOneHandedWidthFraction = { observedWidths += it },
+          onSetOneHandedHeightScale = { observedHeights += it },
+          onSetFloatingPosition = { x, y -> observedPositions += x to y },
+        )
+      }
     }
 
     // Switch from RIGHT docked gutter into FLOATING draggable card
@@ -523,14 +587,109 @@ class ClipboardAndVoiceRobolectricTest {
     assertEquals(OneHandedMode.FLOATING, observedModes.lastOrNull())
     composeRule.onNodeWithTag("keyboard_floating_card").assertIsDisplayed()
     composeRule.onNodeWithTag("one_handed_floating_drag_handle").assertIsDisplayed()
-    composeRule.onNodeWithTag("one_handed_floating_dock_side").assertIsDisplayed()
-    composeRule.onNodeWithTag("one_handed_expand_full").assertIsDisplayed()
 
-    // Dock back from floating left-half (0.2f) -> LEFT one-handed mode
-    composeRule.onNodeWithTag("one_handed_floating_dock_side").performClick()
+    // Old overlapping toolbar/footer buttons must NOT exist
+    composeRule.onNodeWithTag("one_handed_floating_dock_side").assertDoesNotExist()
+    composeRule.onNodeWithTag("one_handed_expand_full").assertDoesNotExist()
+    composeRule.onNodeWithTag("one_handed_scale_toggle").assertDoesNotExist()
+    composeRule.onNodeWithTag("floating_reset_button").assertDoesNotExist()
+    composeRule.onNodeWithTag("resizer_top_left").assertDoesNotExist()
+
+    // 1. Clicking main dragger reveals outer edge/corner resizers and Reset button
+    composeRule.onNodeWithTag("one_handed_floating_drag_handle").performClick()
     composeRule.waitForIdle()
-    assertEquals(OneHandedMode.LEFT, observedModes.lastOrNull())
-    composeRule.onNodeWithTag("one_handed_side_gutter").assertIsDisplayed()
+    composeRule.onNodeWithTag("floating_reset_button").assertIsDisplayed()
+    composeRule.onNodeWithTag("floating_size_label").assertTextContains("78%×100%")
+    composeRule.onNodeWithTag("resizer_left").assertIsDisplayed()
+    composeRule.onNodeWithTag("resizer_top_right").assertIsDisplayed()
+    composeRule.onNodeWithTag("resizer_bottom_left").assertIsDisplayed()
+
+    // 2. Dragging top-right corner resizes both width & height; Reset restores defaults
+    composeRule.onNodeWithTag("resizer_top_right").performTouchInput {
+      down(center)
+      moveBy(Offset(28f, -24f))
+      up()
+    }
+    composeRule.waitForIdle()
+    assertTrue((observedWidths.lastOrNull() ?: 0f) > 0.78f)
+    assertTrue((observedHeights.lastOrNull() ?: 0f) > 1.0f)
+
+    composeRule.onNodeWithTag("floating_reset_button").performClick()
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("floating_size_label").assertTextContains("78%×100%")
+    assertEquals(KeyboardSettings.DEFAULT_ONE_HANDED_WIDTH, observedWidths.lastOrNull() ?: 0f, 0.005f)
+    assertEquals(KeyboardSettings.DEFAULT_ONE_HANDED_HEIGHT_SCALE, observedHeights.lastOrNull() ?: 0f, 0.005f)
+    assertEquals(KeyboardSettings.DEFAULT_FLOATING_X, observedPositions.lastOrNull()?.first ?: -1f, 0.01f)
+    assertEquals(KeyboardSettings.DEFAULT_FLOATING_Y_DP, observedPositions.lastOrNull()?.second ?: -1f, 0.5f)
+
+    // 3. Pressing main dragger again hides resizers and reset button
+    composeRule.onNodeWithTag("one_handed_floating_drag_handle").performClick()
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("floating_reset_button").assertDoesNotExist()
+    composeRule.onNodeWithTag("resizer_top_right").assertDoesNotExist()
+
+    // 4. Typing dismisses resizers & reset button immediately
+    composeRule.onNodeWithTag("one_handed_floating_drag_handle").performClick()
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("floating_reset_button").assertIsDisplayed()
+    composeRule.onNodeWithTag("key_t").performTouchInput {
+      down(center)
+      up()
+    }
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("floating_reset_button").assertDoesNotExist()
+    composeRule.onNodeWithTag("resizer_top_right").assertDoesNotExist()
+
+    // 5. Dragging hides resizers + reveals bottom dock bubble, and releasing re-shows resizers
+    composeRule.onNodeWithTag("one_handed_floating_drag_handle").performClick()
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("resizer_top_right").assertIsDisplayed()
+
+    composeRule.onNodeWithTag("one_handed_floating_drag_handle").performTouchInput {
+      down(center)
+      moveBy(Offset(0f, -45f))
+    }
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("floating_dock_drop_zone").assertIsDisplayed()
+    composeRule.onNodeWithTag("resizer_top_right").assertDoesNotExist()
+    composeRule.onNodeWithTag("floating_reset_button").assertDoesNotExist()
+
+    composeRule.onNodeWithTag("one_handed_floating_drag_handle").performTouchInput {
+      up()
+    }
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("floating_dock_drop_zone").assertDoesNotExist()
+    composeRule.onNodeWithTag("resizer_top_right").assertIsDisplayed()
+    composeRule.onNodeWithTag("floating_reset_button").assertIsDisplayed()
+
+    // 6. Auto-hides after 3 seconds of inactivity
+    composeRule.mainClock.advanceTimeBy(3100L)
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("resizer_top_right").assertDoesNotExist()
+    composeRule.onNodeWithTag("floating_reset_button").assertDoesNotExist()
+
+    // 7. Dragging into the bottom dock bubble switches back to Full Keyboard Mode (OFF)
+    composeRule.onNodeWithTag("one_handed_floating_drag_handle").performTouchInput {
+      down(center)
+      moveBy(Offset(0f, -20f))
+    }
+    composeRule.waitForIdle()
+    val dockBounds = composeRule.onNodeWithTag("floating_dock_drop_zone").getBoundsInRoot()
+    val handleBounds = composeRule.onNodeWithTag("one_handed_floating_drag_handle").getBoundsInRoot()
+    val deltaToDock =
+      with(composeRule.density) {
+        Offset(
+          x = ((dockBounds.left + dockBounds.right) / 2f - (handleBounds.left + handleBounds.right) / 2f).toPx(),
+          y = ((dockBounds.top + dockBounds.bottom) / 2f - (handleBounds.top + handleBounds.bottom) / 2f).toPx(),
+        )
+      }
+    composeRule.onNodeWithTag("one_handed_floating_drag_handle").performTouchInput {
+      moveBy(deltaToDock)
+      up()
+    }
+    composeRule.waitForIdle()
+    assertEquals(OneHandedMode.OFF, observedModes.lastOrNull())
+    composeRule.onNodeWithTag("keyboard_floating_card").assertDoesNotExist()
   }
 
   @Test

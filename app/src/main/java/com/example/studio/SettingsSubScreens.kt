@@ -185,6 +185,22 @@ fun LanguagesSubScreen(
         IosSectionFooter("At least one language stays enabled. Enabling or toggling immediately updates the keyboard switcher.")
       }
     }
+
+    item {
+      Column {
+        IosSectionHeader("Arabic Keyboard")
+        IosGroupedCard {
+          IosToggleRow(
+            title = "Arabic Tashkeel Key (\u25CC\u064B)",
+            subtitle = "Show quick diacritics key beside Return; tap for Tanween Fath (\u25CC\u064B) or hold for all Tashkeel marks",
+            checked = settings.arabicTashkeelKeyEnabled,
+            onCheckedChange = { viewModel.setArabicTashkeelKeyEnabled(it) },
+            testTag = "toggle_arabic_tashkeel_key",
+          )
+        }
+        IosSectionFooter("When disabled, the Tashkeel key is hidden and the Arabic Return button matches iOS compact spacing.")
+      }
+    }
   }
 }
 
@@ -280,7 +296,7 @@ fun KeySwitchingSubScreen(
               IosInsetDivider()
               IosToggleRow(
                 title = "Minimal Space Bar",
-                subtitle = "Show compact language badge (EN, ع) in the bottom-right corner",
+                subtitle = "Show condensed language badge (EN, ع) in the bottom-right corner",
                 checked = settings.minimalSpaceBar,
                 onCheckedChange = { viewModel.setMinimalSpaceBar(it) },
                 testTag = "toggle_minimal_space_bar",
@@ -581,7 +597,7 @@ fun LayoutErgonomicsSubScreen(
         IosGroupedCard {
           IosSliderRow(
             title = "Horizontal Keys Margin",
-            valueLabel = if (paddingDpInt == 5) "Default (5 dp)" else "$paddingDpInt dp",
+            valueLabel = if (paddingDpInt == 6) "Default (6 dp)" else "$paddingDpInt dp",
             value = settings.keyPaddingDp.coerceIn(2f, 12f),
             onValueChange = { raw ->
               viewModel.setKeyPaddingDp(raw.roundToInt().toFloat().coerceIn(2f, 12f))
@@ -590,8 +606,8 @@ fun LayoutErgonomicsSubScreen(
             steps = 9,
             helperText = "Control horizontal gap between keycaps across each row",
             onReset =
-              if (paddingDpInt != 5) {
-                { viewModel.setKeyPaddingDp(5f) }
+              if (paddingDpInt != 6) {
+                { viewModel.setKeyPaddingDp(6f) }
               } else {
                 null
               },
@@ -602,7 +618,7 @@ fun LayoutErgonomicsSubScreen(
 
           IosSliderRow(
             title = "Vertical Row Margin",
-            valueLabel = if (rowSpacingDpInt == 8) "Default (8 dp)" else "$rowSpacingDpInt dp",
+            valueLabel = if (rowSpacingDpInt == 10) "Default (10 dp)" else "$rowSpacingDpInt dp",
             value = settings.rowSpacingDp.coerceIn(3f, 16f),
             onValueChange = { raw ->
               viewModel.setRowSpacingDp(raw.roundToInt().toFloat().coerceIn(3f, 16f))
@@ -611,8 +627,8 @@ fun LayoutErgonomicsSubScreen(
             steps = 12,
             helperText = "Control vertical spacing between keyboard rows",
             onReset =
-              if (rowSpacingDpInt != 8) {
-                { viewModel.setRowSpacingDp(8f) }
+              if (rowSpacingDpInt != 10) {
+                { viewModel.setRowSpacingDp(10f) }
               } else {
                 null
               },
@@ -644,7 +660,7 @@ fun LayoutErgonomicsSubScreen(
 
           IosSliderRow(
             title = "Bottom Margin",
-            valueLabel = if (bottomMarginDpInt == 6) "Default (6 dp)" else "$bottomMarginDpInt dp",
+            valueLabel = if (bottomMarginDpInt == 8) "Default (8 dp)" else "$bottomMarginDpInt dp",
             value = settings.bottomMarginDp.coerceIn(0f, 28f),
             onValueChange = { raw ->
               viewModel.setBottomMarginDp(raw.roundToInt().toFloat().coerceIn(0f, 28f))
@@ -653,8 +669,8 @@ fun LayoutErgonomicsSubScreen(
             steps = 27,
             helperText = "Raise the bottom key row comfortably above gesture navigation",
             onReset =
-              if (bottomMarginDpInt != 6) {
-                { viewModel.setBottomMarginDp(6f) }
+              if (bottomMarginDpInt != 8) {
+                { viewModel.setBottomMarginDp(8f) }
               } else {
                 null
               },
@@ -665,7 +681,10 @@ fun LayoutErgonomicsSubScreen(
     }
 
     item {
-      val widthPct = (settings.oneHandedWidthFraction.coerceIn(0.68f, 0.88f) * 100f).roundToInt()
+      val widthPct =
+        (settings.oneHandedWidthFraction
+          .coerceIn(KeyboardSettings.ONE_HANDED_WIDTH_MIN, KeyboardSettings.ONE_HANDED_WIDTH_MAX) * 100f)
+          .roundToInt()
       Column {
         IosSectionHeader("One-Handed Keyboard")
         IosGroupedCard {
@@ -677,7 +696,7 @@ fun LayoutErgonomicsSubScreen(
             itemTestTag = { "setting_one_handed_${it.name.lowercase()}" },
           )
           Text(
-            text = "Dock keys left or right for effortless thumb reach, or switch to Floating to drag the keyboard anywhere.",
+            text = "Dock keys left or right for effortless thumb reach, or switch to Floating to drag and resize anywhere.",
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
@@ -688,17 +707,26 @@ fun LayoutErgonomicsSubScreen(
               IosSliderRow(
                 title = "One-Handed Width",
                 valueLabel = if (widthPct == 78) "Default (78%)" else "$widthPct%",
-                value = settings.oneHandedWidthFraction.coerceIn(0.68f, 0.88f),
+                value =
+                  settings.oneHandedWidthFraction.coerceIn(
+                    KeyboardSettings.ONE_HANDED_WIDTH_MIN,
+                    KeyboardSettings.ONE_HANDED_WIDTH_MAX,
+                  ),
                 onValueChange = { raw ->
                   val snappedPct = ((raw * 100f) / 2f).roundToInt() * 2
-                  viewModel.setOneHandedWidthFraction((snappedPct / 100f).coerceIn(0.68f, 0.88f))
+                  viewModel.setOneHandedWidthFraction(
+                    (snappedPct / 100f).coerceIn(
+                      KeyboardSettings.ONE_HANDED_WIDTH_MIN,
+                      KeyboardSettings.ONE_HANDED_WIDTH_MAX,
+                    )
+                  )
                 },
-                valueRange = 0.68f..0.88f,
-                steps = 9,
-                helperText = "Adjust thumb reach width (68%–88%), or drag the edge handle directly on the keyboard",
+                valueRange = KeyboardSettings.ONE_HANDED_WIDTH_MIN..KeyboardSettings.ONE_HANDED_WIDTH_MAX,
+                steps = 15,
+                helperText = "Adjust thumb reach width (62%–94%), or use the outer edge and corner resizers directly on the keyboard",
                 onReset =
                   if (widthPct != 78) {
-                    { viewModel.setOneHandedWidthFraction(0.78f) }
+                    { viewModel.setOneHandedWidthFraction(KeyboardSettings.DEFAULT_ONE_HANDED_WIDTH) }
                   } else {
                     null
                   },

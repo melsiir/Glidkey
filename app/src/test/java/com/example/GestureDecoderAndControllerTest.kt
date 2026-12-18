@@ -17,11 +17,19 @@ import com.example.keyboard.theme.KeyboardThemePresets
 import com.example.keyboard.theme.OneHandedMode
 import com.example.keyboard.theme.SpaceSwipeAction
 import com.example.keyboard.theme.ThemeAppearanceMode
+import com.example.keyboard.ui.ARABIC_TASHKEEL_OPTIONS
 import com.example.keyboard.ui.GboardSymbolsLayout
+import com.example.keyboard.ui.TASHKEEL_DEFAULT_CHAR
+import com.example.keyboard.ui.TASHKEEL_KEY_LABEL
+import com.example.keyboard.ui.computeAccentSelectorMetrics
+import com.example.keyboard.ui.computeAccentSelectorPivotX
 import com.example.keyboard.ui.computeBottomControlWeights
 import com.example.keyboard.ui.computeIosBottomRowGeometry
+import com.example.keyboard.ui.computeLeftClusterWeights
+import com.example.keyboard.ui.resolveAccentSelectionIndex
 import com.example.keyboard.ui.resolveLetterAlternates
 import com.example.keyboard.ui.resolveSymbolAlternates
+import com.example.keyboard.ui.shouldCancelHoldForMovement
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -387,8 +395,9 @@ class GestureDecoderAndControllerTest {
     assertTrue(defaults.copy(minimalSpaceBar = true).minimalSpaceBar)
     assertEquals(0f, defaults.sideMarginDp, 0.001f)
     assertEquals(12f, defaults.copy(sideMarginDp = 12f).sideMarginDp, 0.001f)
-    assertEquals(5f, defaults.keyPaddingDp, 0.001f)
+    assertEquals(6f, defaults.keyPaddingDp, 0.001f)
     assertEquals(8f, defaults.copy(keyPaddingDp = 8f).keyPaddingDp, 0.001f)
+    assertEquals(8.5f, defaults.keyCornerRadiusDp, 0.001f)
     assertEquals(1.0f, defaults.keyboardHeightScale, 0.001f)
     assertEquals(1.2f, defaults.copy(keyboardHeightScale = 1.2f).keyboardHeightScale, 0.001f)
     assertFalse(defaults.useWallpaperBackground)
@@ -597,10 +606,11 @@ class GestureDecoderAndControllerTest {
   fun keyboardMarginAndSuggestionBarVoiceDefaultsAreConsistent() {
     val defaults = KeyboardSettings()
     assertTrue(defaults.showVoiceTypingKey)
-    assertEquals(5f, defaults.keyPaddingDp, 0.01f)
-    assertEquals(8f, defaults.rowSpacingDp, 0.01f)
+    assertEquals(6f, defaults.keyPaddingDp, 0.01f)
+    assertEquals(10f, defaults.rowSpacingDp, 0.01f)
     assertEquals(0f, defaults.sideMarginDp, 0.01f)
-    assertEquals(6f, defaults.bottomMarginDp, 0.01f)
+    assertEquals(8f, defaults.bottomMarginDp, 0.01f)
+    assertEquals(8.5f, defaults.keyCornerRadiusDp, 0.01f)
     assertEquals(OneHandedMode.OFF, defaults.oneHandedMode)
     assertEquals(0.78f, defaults.oneHandedWidthFraction, 0.005f)
 
@@ -702,20 +712,75 @@ class GestureDecoderAndControllerTest {
     assertTrue(defaults.showContextualEmojiSuggestions)
     assertEquals(0.5f, defaults.floatingOffsetXFraction, 0.005f)
     assertEquals(16f, defaults.floatingOffsetYDp, 0.01f)
+    assertEquals(1.0f, defaults.oneHandedHeightScale, 0.005f)
+    assertEquals(0f, defaults.oneHandedVerticalOffsetDp, 0.01f)
 
     val floating =
       defaults.copy(
         oneHandedMode = OneHandedMode.FLOATING,
         oneHandedWidthFraction = 0.74f,
+        oneHandedHeightScale = 1.12f,
+        oneHandedVerticalOffsetDp = 24f,
         floatingOffsetXFraction = 0.25f,
         floatingOffsetYDp = 64f,
         showContextualEmojiSuggestions = false,
       )
     assertEquals(OneHandedMode.FLOATING, floating.oneHandedMode)
     assertEquals(0.74f, floating.oneHandedWidthFraction, 0.005f)
+    assertEquals(1.12f, floating.oneHandedHeightScale, 0.005f)
+    assertEquals(24f, floating.oneHandedVerticalOffsetDp, 0.01f)
     assertEquals(0.25f, floating.floatingOffsetXFraction, 0.005f)
     assertEquals(64f, floating.floatingOffsetYDp, 0.01f)
     assertFalse(floating.showContextualEmojiSuggestions)
+  }
+
+  @Test
+  fun anchoredResizeDeltaKeepsOppositeEdgesStableAcrossEdgesAndCorners() {
+    val containerW = 1000f
+    val baseH = 600f
+    val density = 2f
+
+    // Dragging TOP_LEFT corner outward (dx < 0, dy < 0) widens & heightens while preserving bottom/right anchor
+    val topLeftGrow =
+      com.example.keyboard.ui.computeAnchoredResizeDelta(
+        edge = com.example.keyboard.ui.ResizeEdge.TOP_LEFT,
+        dxPx = -100f,
+        dyPx = -60f,
+        currentWidthFraction = 0.78f,
+        currentHeightScale = 1.0f,
+        currentOffsetXFraction = 0.5f,
+        currentOffsetYDp = 40f,
+        containerWidthPx = containerW,
+        baseHeightPx = baseH,
+        densityPxPerDp = density,
+        isFloating = true,
+        maxOffsetYDp = 160f,
+      )
+    assertEquals(0.88f, topLeftGrow.widthFraction, 0.001f)
+    assertEquals(1.10f, topLeftGrow.heightScale, 0.001f)
+    // Top resize keeps bottom offset anchored at 40dp
+    assertEquals(40f, topLeftGrow.offsetYDp, 0.01f)
+
+    // Dragging BOTTOM_RIGHT corner downward & right widens & heightens while decreasing bottom offset to anchor top
+    val bottomRightGrow =
+      com.example.keyboard.ui.computeAnchoredResizeDelta(
+        edge = com.example.keyboard.ui.ResizeEdge.BOTTOM_RIGHT,
+        dxPx = 80f,
+        dyPx = 60f,
+        currentWidthFraction = 0.78f,
+        currentHeightScale = 1.0f,
+        currentOffsetXFraction = 0.5f,
+        currentOffsetYDp = 50f,
+        containerWidthPx = containerW,
+        baseHeightPx = baseH,
+        densityPxPerDp = density,
+        isFloating = true,
+        maxOffsetYDp = 160f,
+      )
+    assertEquals(0.86f, bottomRightGrow.widthFraction, 0.001f)
+    assertEquals(1.10f, bottomRightGrow.heightScale, 0.001f)
+    // 60px growth at density=2 -> 30dp lower bottom offset (50 - 30 = 20dp)
+    assertEquals(20f, bottomRightGrow.offsetYDp, 0.01f)
   }
 
   @Test
@@ -924,6 +989,167 @@ class GestureDecoderAndControllerTest {
         )
       }
     }
+  }
+
+  @Test
+  fun arabicBottomRowMatchesIosEnterProportionsAndIncludesTashkeelSupport() {
+    val latinMax = computeIosBottomRowGeometry(totalWidthPx = 390f, keyGapPx = 5f, isLatin = true, extraItemsCount = 0)
+    val arabicMax = computeIosBottomRowGeometry(totalWidthPx = 390f, keyGapPx = 5f, isLatin = false, extraItemsCount = 0)
+
+    assertEquals(
+      "Arabic right cluster must match iOS Latin proportions (~24.4%) instead of expanding to ~36%",
+      latinMax.rightClusterWidth,
+      arabicMax.rightClusterWidth,
+      0.001f,
+    )
+    assertTrue(
+      "Arabic right cluster fraction should be ~24.4% (< 26%)",
+      arabicMax.rightClusterWidth / 390f < 0.26f,
+    )
+
+    // With Tashkeel active, Return expands by taking 0.85u from Spacebar (~22-24% width)
+    val arabicBoosted =
+      computeIosBottomRowGeometry(
+        totalWidthPx = 390f,
+        keyGapPx = 5f,
+        isLatin = false,
+        extraItemsCount = 0,
+        extraRightWeightUnits = 0.85f,
+      )
+    assertTrue(
+      "Arabic right cluster with Tashkeel + enlarged Enter should expand from ${arabicMax.rightClusterWidth} to ${arabicBoosted.rightClusterWidth}",
+      arabicBoosted.rightClusterWidth > arabicMax.rightClusterWidth + 20f,
+    )
+    assertEquals(
+      "Enlarged Arabic right cluster + shrunk Spacebar must still sum exactly to row width",
+      390f,
+      arabicBoosted.leftClusterWidth + 5f + arabicBoosted.spaceWidth + 5f + arabicBoosted.rightClusterWidth,
+      0.001f,
+    )
+
+    // With both Emoji and Globe on left + Tashkeel enabled on right
+    val arabicFullBar = computeBottomControlWeights(showPunctuation = false, showEmoji = true, showGlobe = true, showTashkeel = true)
+    assertEquals(1.00f, arabicFullBar.tashkeel, 0.001f)
+    assertEquals(2.30f, arabicFullBar.enter, 0.001f)
+    val fullBarSpaceFrac = arabicFullBar.spaceFraction(showPunctuation = false, showEmoji = true, showGlobe = true, showTashkeel = true)
+    assertTrue("Spacebar shrinks cleanly (< 0.36f) with Tashkeel + enlarged Enter + Emoji + Globe, got $fullBarSpaceFrac", fullBarSpaceFrac in 0.28f..0.36f)
+
+    // Arabic bar with Tashkeel enabled and one left extra key shifts 0.85u from Spacebar to Enter (~42% Spacebar)
+    val arabicEmojiTashkeel = computeBottomControlWeights(showPunctuation = false, showEmoji = true, showGlobe = false, showTashkeel = true)
+    val emojiTashkeelFrac = arabicEmojiTashkeel.spaceFraction(showPunctuation = false, showEmoji = true, showGlobe = false, showTashkeel = true)
+    assertTrue("Arabic space fraction with Tashkeel + enlarged Enter should be in 0.38..0.46, got $emojiTashkeelFrac", emojiTashkeelFrac in 0.38f..0.46f)
+
+    // Settings default and Tashkeel option list validation
+    assertTrue("arabicTashkeelKeyEnabled must default to true", KeyboardSettings().arabicTashkeelKeyEnabled)
+    assertEquals("\u064B", TASHKEEL_DEFAULT_CHAR)
+    assertEquals("\u25CC\u064B", TASHKEEL_KEY_LABEL)
+    assertEquals(8, ARABIC_TASHKEEL_OPTIONS.size)
+    assertEquals(TASHKEEL_DEFAULT_CHAR, ARABIC_TASHKEEL_OPTIONS.last().diacritic)
+    assertEquals(TASHKEEL_KEY_LABEL, ARABIC_TASHKEEL_OPTIONS.last().displayLabel)
+    assertEquals(8, ARABIC_TASHKEEL_OPTIONS.map { it.diacritic }.distinct().size)
+
+    // Narrow / one-handed container clamps the 8-item Tashkeel bar inside bounds
+    val narrowContainer = 260f
+    val metrics =
+      computeAccentSelectorMetrics(
+        optionCount = ARABIC_TASHKEEL_OPTIONS.size,
+        keyCenterX = 210f,
+        containerWidthPx = narrowContainer,
+        desiredCellPx = 38f,
+        barPaddingPx = 8f,
+      )
+    assertTrue("Accent bar must stay within container left margin", metrics.barLeftPx >= 6f)
+    assertTrue(
+      "Accent bar must stay within container right margin (${metrics.barLeftPx + metrics.barWidthPx} vs $narrowContainer)",
+      metrics.barLeftPx + metrics.barWidthPx <= narrowContainer - 5.9f,
+    )
+    assertTrue("Desired cell width scales down proportionally in narrow mode", metrics.cellWidthPx < 38f)
+  }
+
+  @Test
+  fun movementCancelsAccentHoldAndPopupTransitionsFromHeldKeyUpward() {
+    // 1. Small natural thumb jitter within the same key must keep long-press alive
+    assertFalse(
+      "Micro jitter inside same key must not cancel long-press",
+      shouldCancelHoldForMovement(
+        startX = 100f,
+        startY = 80f,
+        currX = 104f,
+        currY = 83f,
+        startKeyId = "e",
+        hoveredKeyId = "e",
+        cancelRadiusPx = 24f,
+        crossKeyRadiusPx = 16f,
+      ),
+    )
+
+    // 2. Swiping past cancelRadiusPx OR crossing onto a neighboring key must cancel long-press immediately
+    assertTrue(
+      "Swiping away from key must cancel accent hold even before hold delay elapses",
+      shouldCancelHoldForMovement(
+        startX = 100f,
+        startY = 80f,
+        currX = 132f,
+        currY = 84f,
+        startKeyId = "e",
+        hoveredKeyId = "r",
+        cancelRadiusPx = 24f,
+        crossKeyRadiusPx = 16f,
+      ),
+    )
+    assertTrue(
+      "Crossing onto adjacent key past crossKeyRadiusPx must cancel accent hold",
+      shouldCancelHoldForMovement(
+        startX = 100f,
+        startY = 80f,
+        currX = 119f,
+        currY = 82f,
+        startKeyId = "e",
+        hoveredKeyId = "r",
+        cancelRadiusPx = 24f,
+        crossKeyRadiusPx = 16f,
+      ),
+    )
+
+    // 3. Upward accent popup transform pivot aligns directly with left, center, and right key positions
+    val leftMetrics = computeAccentSelectorMetrics(5, keyCenterX = 24f, containerWidthPx = 390f, desiredCellPx = 38f, barPaddingPx = 8f)
+    val leftPivot = computeAccentSelectorPivotX(keyCenterX = 24f, barLeftPx = leftMetrics.barLeftPx, barWidthPx = leftMetrics.barWidthPx)
+    assertTrue("Left-edge key popup must pivot near left bottom of bar (was $leftPivot)", leftPivot <= 0.20f)
+
+    val centerMetrics = computeAccentSelectorMetrics(5, keyCenterX = 195f, containerWidthPx = 390f, desiredCellPx = 38f, barPaddingPx = 8f)
+    val centerPivot = computeAccentSelectorPivotX(keyCenterX = 195f, barLeftPx = centerMetrics.barLeftPx, barWidthPx = centerMetrics.barWidthPx)
+    assertEquals(0.5f, centerPivot, 0.01f)
+
+    val rightMetrics = computeAccentSelectorMetrics(5, keyCenterX = 366f, containerWidthPx = 390f, desiredCellPx = 38f, barPaddingPx = 8f)
+    val rightPivot = computeAccentSelectorPivotX(keyCenterX = 366f, barLeftPx = rightMetrics.barLeftPx, barWidthPx = rightMetrics.barWidthPx)
+    assertTrue("Right-edge key popup must pivot near right bottom of bar (was $rightPivot)", rightPivot >= 0.80f)
+
+    // 4. Initial selection sits right above the held key so highlight matches the key's X position
+    val centerIdx =
+      resolveAccentSelectionIndex(
+        pointerX = 195f,
+        optionCount = 5,
+        keyCenterX = 195f,
+        containerWidthPx = 390f,
+        desiredCellPx = 38f,
+        barPaddingPx = 8f,
+      )
+    assertEquals(2, centerIdx)
+  }
+
+  @Test
+  fun leftClusterGivesEmojiGenerousWidthWhilePreservingSpacebarXToNBounds() {
+    // 2 items on left (123 + Emoji): total weight stays 2.38u so Spacebar aligns x-to-n,
+    // while Emoji gets 1.18u (nearly equal to 123 at 1.20u).
+    val twoItem = computeLeftClusterWeights(showPunctuation = false, showEmoji = true, showGlobe = false)
+    assertEquals(2.38f, twoItem.switchWeight + twoItem.emojiWeight, 0.001f)
+    assertTrue("Emoji key should be roomy (>= 1.15u), was ${twoItem.emojiWeight}", twoItem.emojiWeight >= 1.15f)
+    assertTrue("Switch and Emoji weights should be balanced like iOS", kotlin.math.abs(twoItem.switchWeight - twoItem.emojiWeight) <= 0.05f)
+
+    // 3 items on left (123 + Emoji + Globe): total weight sums cleanly to 3.38u
+    val threeItem = computeLeftClusterWeights(showPunctuation = false, showEmoji = true, showGlobe = true)
+    assertEquals(3.38f, threeItem.switchWeight + threeItem.emojiWeight + threeItem.globeWeight, 0.001f)
+    assertTrue("Emoji key remains wide (>= 1.10u) when Globe is also shown", threeItem.emojiWeight >= 1.10f)
   }
 }
 

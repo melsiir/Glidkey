@@ -1,3 +1,4 @@
+// Feature: Main Apple iOS-style Jetpack Compose keyboard container, gesture typing grid, bottom control row, and adaptive one-handed/floating layouts.
 package com.example.keyboard.ui
 
 import android.content.res.Configuration
@@ -13,6 +14,7 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -75,6 +77,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -89,6 +92,8 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -96,6 +101,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import kotlin.math.hypot
 import kotlin.math.roundToInt
 import com.example.keyboard.audio.KeyClickKind
 import com.example.keyboard.audio.KeyClickSoundPlayer
@@ -139,7 +145,7 @@ private fun layoutForLanguage(language: KeyboardLanguage): LetterRowsSpec {
         row2 = listOf("a", "s", "d", "f", "g", "h", "j", "k", "l"),
         row3 = listOf("z", "x", "c", "v", "b", "n", "m"),
         hasShiftKey = true,
-        row2SidePaddingDp = 16,
+        row2SidePaddingDp = 18,
         keyFontSizeSp = 22f,
       )
     KeyboardLanguage.ARABIC ->
@@ -177,7 +183,7 @@ private fun layoutForLanguage(language: KeyboardLanguage): LetterRowsSpec {
         row2 = listOf("a", "s", "d", "f", "g", "h", "j", "k", "l"),
         row3 = listOf("y", "x", "c", "v", "b", "n", "m"),
         hasShiftKey = true,
-        row2SidePaddingDp = 16,
+        row2SidePaddingDp = 18,
         keyFontSizeSp = 22f,
       )
   }
@@ -274,6 +280,73 @@ internal fun resolveSymbolAlternates(symbol: String): List<String> {
   return raw.filter { it != symbol }.distinct()
 }
 
+internal fun shouldCancelHoldForMovement(
+  startX: Float,
+  startY: Float,
+  currX: Float,
+  currY: Float,
+  startKeyId: String,
+  hoveredKeyId: String?,
+  cancelRadiusPx: Float,
+  crossKeyRadiusPx: Float,
+): Boolean {
+  val dist = hypot(currX - startX, currY - startY)
+  if (dist >= cancelRadiusPx) return true
+  if (hoveredKeyId != null && hoveredKeyId != startKeyId && dist >= crossKeyRadiusPx) return true
+  return false
+}
+
+internal data class TashkeelOption(
+  val diacritic: String,
+  val displayLabel: String,
+)
+
+internal const val TASHKEEL_DEFAULT_CHAR = "\u064B"
+internal const val TASHKEEL_KEY_LABEL = "\u25CC\u064B"
+
+internal val ARABIC_TASHKEEL_OPTIONS =
+  listOf(
+    TashkeelOption("\u0651", "\u25CC\u0651"),
+    TashkeelOption("\u0652", "\u25CC\u0652"),
+    TashkeelOption("\u064D", "\u25CC\u064D"),
+    TashkeelOption("\u0650", "\u25CC\u0650"),
+    TashkeelOption("\u064C", "\u25CC\u064C"),
+    TashkeelOption("\u064F", "\u25CC\u064F"),
+    TashkeelOption("\u064E", "\u25CC\u064E"),
+    TashkeelOption(TASHKEEL_DEFAULT_CHAR, TASHKEEL_KEY_LABEL),
+  )
+
+internal data class LeftClusterWeights(
+  val switchWeight: Float,
+  val commaWeight: Float,
+  val emojiWeight: Float,
+  val globeWeight: Float,
+)
+
+internal fun computeLeftClusterWeights(
+  showPunctuation: Boolean,
+  showEmoji: Boolean,
+  showGlobe: Boolean,
+): LeftClusterWeights {
+  if (showPunctuation) {
+    return if (showEmoji) {
+      LeftClusterWeights(switchWeight = 1.24f, commaWeight = 1.00f, emojiWeight = 1.14f, globeWeight = 0f)
+    } else {
+      LeftClusterWeights(switchWeight = 1.38f, commaWeight = 1.00f, emojiWeight = 0f, globeWeight = 0f)
+    }
+  }
+  return when {
+    showEmoji && showGlobe ->
+      LeftClusterWeights(switchWeight = 1.22f, commaWeight = 0f, emojiWeight = 1.14f, globeWeight = 1.02f)
+    showEmoji ->
+      LeftClusterWeights(switchWeight = 1.20f, commaWeight = 0f, emojiWeight = 1.18f, globeWeight = 0f)
+    showGlobe ->
+      LeftClusterWeights(switchWeight = 1.38f, commaWeight = 0f, emojiWeight = 0f, globeWeight = 1.00f)
+    else ->
+      LeftClusterWeights(switchWeight = 1.00f, commaWeight = 0f, emojiWeight = 0f, globeWeight = 0f)
+  }
+}
+
 internal data class BottomControlWeights(
   val leftSwitch: Float,
   val comma: Float,
@@ -281,18 +354,30 @@ internal data class BottomControlWeights(
   val globe: Float,
   val space: Float,
   val period: Float,
+  val tashkeel: Float = 0f,
   val enter: Float,
 ) {
-  fun totalWeight(showPunctuation: Boolean, showEmoji: Boolean, showGlobe: Boolean): Float {
+  fun totalWeight(
+    showPunctuation: Boolean,
+    showEmoji: Boolean,
+    showGlobe: Boolean,
+    showTashkeel: Boolean = false,
+  ): Float {
     var sum = leftSwitch + space + enter
     if (showPunctuation) sum += comma + period
     if (showEmoji) sum += emoji
     if (showGlobe && !showPunctuation) sum += globe
+    if (showTashkeel && !showPunctuation) sum += tashkeel
     return sum
   }
 
-  fun spaceFraction(showPunctuation: Boolean, showEmoji: Boolean, showGlobe: Boolean): Float {
-    val total = totalWeight(showPunctuation, showEmoji, showGlobe).coerceAtLeast(1f)
+  fun spaceFraction(
+    showPunctuation: Boolean,
+    showEmoji: Boolean,
+    showGlobe: Boolean,
+    showTashkeel: Boolean = false,
+  ): Float {
+    val total = totalWeight(showPunctuation, showEmoji, showGlobe, showTashkeel).coerceAtLeast(1f)
     return space / total
   }
 }
@@ -318,29 +403,31 @@ internal data class IosBottomRowGeometry(
 
 /**
  * Computes pixel-perfect iOS bottom control row geometry.
- * When at maximum limit (extraItemsCount == 0), Spacebar horizontal bounds
- * exactly match the left edge of 'x' and the right edge of 'n' in Row 3 above.
- * When more items are present (extraItemsCount > 0), Spacebar shrinks proportionally
- * to give room so all items are displayed consistently.
+ * Always anchors onto the canonical 10-column iOS control grid (9.76u + 8 gaps)
+ * so both Latin and Arabic bottom rows maintain consistent iOS control sizing.
+ * When extraRightWeightUnits > 0 (e.g. Arabic Return + Tashkeel), Spacebar shifts
+ * those exact units to the right cluster while keeping total width exact.
  */
 internal fun computeIosBottomRowGeometry(
   totalWidthPx: Float,
   keyGapPx: Float,
-  isLatin: Boolean = true,
+  @Suppress("UNUSED_PARAMETER") isLatin: Boolean = true,
   extraItemsCount: Int = 0,
   extraLeftItems: Int = extraItemsCount,
-  extraRightItems: Int = 0,
+  @Suppress("UNUSED_PARAMETER") extraRightItems: Int = 0,
+  extraRightWeightUnits: Float = 0f,
 ): IosBottomRowGeometry {
-  val row3Gaps = if (isLatin) 8 else 11
-  val totalRow3Weight = if (isLatin) 9.76f else 12.38f
-  val unitKeyWidth = ((totalWidthPx - (keyGapPx * row3Gaps)).coerceAtLeast(0f)) / totalRow3Weight
+  val controlGridGaps = 8
+  val controlGridWeight = 9.76f
+  val unitKeyWidth = ((totalWidthPx - (keyGapPx * controlGridGaps)).coerceAtLeast(0f)) / controlGridWeight
   val shiftWeight = 1.38f
   val xLeft = (shiftWeight + 1.0f) * unitKeyWidth + (2f * keyGapPx)
   val maxSpaceWidth = 5.0f * unitKeyWidth + (4f * keyGapPx)
   val nRight = xLeft + maxSpaceWidth
 
   val extraSlot = unitKeyWidth + keyGapPx
-  val shrinkAmount = extraItemsCount * extraSlot
+  val rightBoostPx = extraRightWeightUnits.coerceAtLeast(0f) * unitKeyWidth
+  val shrinkAmount = extraItemsCount * extraSlot + rightBoostPx
   val spaceWidth = (maxSpaceWidth - shrinkAmount).coerceAtLeast(2.5f * unitKeyWidth + keyGapPx)
 
   val baseLeftCluster = (shiftWeight + 1.0f) * unitKeyWidth + keyGapPx
@@ -362,88 +449,90 @@ internal fun computeIosBottomRowGeometry(
     xLeftInRow3 = xLeft,
     nRightInRow3 = nRight,
     maxSpaceWidth = maxSpaceWidth,
-    isAtMaximumLimit = extraItemsCount == 0,
+    isAtMaximumLimit = extraItemsCount == 0 && extraRightWeightUnits <= 0.001f,
   )
 }
 
 /**
  * Computes iOS-proportioned bottom row weights so Spacebar maximum width covers
  * the span from 'x' to 'n' inclusive (columns x, c, v, b, n, ~45%–51% of row width)
- * at maximum limit, and shrinks to ~38%–42% when more items are present to give them
- * comfortable, consistent room.
+ * at maximum limit, and shrinks cleanly when additional side items or Tashkeel + enlarged
+ * Arabic Enter are active.
  */
 internal fun computeBottomControlWeights(
   showPunctuation: Boolean,
   showEmoji: Boolean,
   showGlobe: Boolean,
+  showTashkeel: Boolean = false,
 ): BottomControlWeights {
   val maxSpaceWeight = 5.00f
   if (showPunctuation) {
-    // When showPunctuation is true (Symbols mode):
-    // If showEmoji is true: 3 keys on left (ABC, comma, emoji), 2 keys on right (period, enter).
-    // Total non-space keys = 5. Spacebar shrinks from 5.00f to 4.00f to give consistent room.
-    val leftSwitch = if (showEmoji) 1.35f else 1.38f
-    val comma = 1.00f
-    val emoji = if (showEmoji) 1.00f else 0f
+    val leftWeights = computeLeftClusterWeights(showPunctuation = true, showEmoji = showEmoji, showGlobe = false)
+    val emoji = if (showEmoji) leftWeights.emojiWeight else 0f
     val spaceWeight = if (showEmoji) 4.00f else maxSpaceWeight
     val enterWeight = if (showEmoji) 1.70f else 2.38f
     return BottomControlWeights(
-      leftSwitch = leftSwitch,
-      comma = comma,
+      leftSwitch = leftWeights.switchWeight,
+      comma = leftWeights.commaWeight,
       emoji = emoji,
       globe = 0f,
       space = spaceWeight,
       period = 1.00f,
+      tashkeel = 0f,
       enter = enterWeight,
     )
   }
 
   val globeVisible = showGlobe
+  val leftWeights = computeLeftClusterWeights(showPunctuation = false, showEmoji = showEmoji, showGlobe = globeVisible)
+  val tashkeelWeight = if (showTashkeel) 1.00f else 0f
+  val spaceBoostShift = if (showTashkeel) 0.85f else 0f
+  val enterWeight = if (showTashkeel) 2.30f else 2.45f
+
   return when {
     showEmoji && globeVisible ->
-      // More items: Both Emoji and Globe are visible (3 keys on left: 123, globe, emoji).
-      // Spacebar shrinks from 5.00f to 4.00f so each key has a consistent, standard width.
       BottomControlWeights(
-        leftSwitch = 1.38f,
+        leftSwitch = leftWeights.switchWeight,
         comma = 0f,
-        emoji = 1.00f,
-        globe = 1.00f,
-        space = 4.00f,
+        emoji = leftWeights.emojiWeight,
+        globe = leftWeights.globeWeight,
+        space = 4.00f - spaceBoostShift,
         period = 0f,
-        enter = 2.45f,
+        tashkeel = tashkeelWeight,
+        enter = enterWeight,
       )
     showEmoji ->
-      // Maximum limit: only 123 + emoji on left. Spacebar is at maximum (spanning x to n).
       BottomControlWeights(
-        leftSwitch = 1.38f,
+        leftSwitch = leftWeights.switchWeight,
         comma = 0f,
-        emoji = 1.00f,
+        emoji = leftWeights.emojiWeight,
         globe = 0f,
-        space = maxSpaceWeight,
+        space = maxSpaceWeight - spaceBoostShift,
         period = 0f,
-        enter = 2.45f,
+        tashkeel = tashkeelWeight,
+        enter = enterWeight,
       )
     globeVisible ->
-      // Maximum limit: only 123 + globe on left. Spacebar is at maximum (spanning x to n).
       BottomControlWeights(
-        leftSwitch = 1.38f,
+        leftSwitch = leftWeights.switchWeight,
         comma = 0f,
         emoji = 0f,
-        globe = 1.00f,
-        space = maxSpaceWeight,
+        globe = leftWeights.globeWeight,
+        space = maxSpaceWeight - spaceBoostShift,
         period = 0f,
-        enter = 2.45f,
+        tashkeel = tashkeelWeight,
+        enter = enterWeight,
       )
     else ->
-      // Maximum limit: only 123 on left. Spacebar is at maximum (spanning x to n).
       BottomControlWeights(
         leftSwitch = 2.45f,
         comma = 0f,
         emoji = 0f,
         globe = 0f,
-        space = maxSpaceWeight,
+        space = maxSpaceWeight - spaceBoostShift,
         period = 0f,
-        enter = 2.45f,
+        tashkeel = tashkeelWeight,
+        enter = enterWeight,
       )
   }
 }
@@ -458,6 +547,7 @@ private const val CTRL_EMOJI = "__ctrl_emoji__"
 private const val CTRL_GLOBE = "__ctrl_globe__"
 private const val CTRL_SPACE = "__ctrl_space__"
 private const val CTRL_PERIOD = "__ctrl_period__"
+private const val CTRL_TASHKEEL = "__ctrl_tashkeel__"
 private const val CTRL_ENTER = "__ctrl_enter__"
 
 private enum class KeyboardVisualSurface {
@@ -489,6 +579,8 @@ fun AppleStyleKeyboard(
   onTriggerVoiceTyping: (() -> Unit)? = null,
   onSetOneHandedMode: ((OneHandedMode) -> Unit)? = null,
   onSetOneHandedWidthFraction: ((Float) -> Unit)? = null,
+  onSetOneHandedHeightScale: ((Float) -> Unit)? = null,
+  onSetOneHandedVerticalOffsetDp: ((Float) -> Unit)? = null,
   onSetFloatingPosition: ((Float, Float) -> Unit)? = null,
   onFloatingBoundsChanged: ((android.graphics.Rect?) -> Unit)? = null,
   bottomInsetsModifier: Modifier = Modifier,
@@ -513,16 +605,43 @@ fun AppleStyleKeyboard(
   val emojiGridState = rememberLazyGridState()
   var localOneHandedMode by remember(settings.oneHandedMode) { mutableStateOf(settings.oneHandedMode) }
   var localOneHandedWidth by remember(settings.oneHandedWidthFraction) {
-    mutableFloatStateOf(settings.oneHandedWidthFraction.coerceIn(0.68f, 0.88f))
+    mutableFloatStateOf(
+      settings.oneHandedWidthFraction.coerceIn(
+        KeyboardSettings.ONE_HANDED_WIDTH_MIN,
+        KeyboardSettings.ONE_HANDED_WIDTH_MAX,
+      )
+    )
+  }
+  var localOneHandedHeightScale by remember(settings.oneHandedHeightScale) {
+    mutableFloatStateOf(
+      settings.oneHandedHeightScale.coerceIn(
+        KeyboardSettings.ONE_HANDED_HEIGHT_MIN,
+        KeyboardSettings.ONE_HANDED_HEIGHT_MAX,
+      )
+    )
+  }
+  var localOneHandedVerticalOffsetDp by remember(settings.oneHandedVerticalOffsetDp) {
+    mutableFloatStateOf(
+      settings.oneHandedVerticalOffsetDp.coerceIn(0f, KeyboardSettings.ONE_HANDED_VERTICAL_OFFSET_MAX_DP)
+    )
   }
   var localFloatingXFraction by remember(settings.floatingOffsetXFraction) {
     mutableFloatStateOf(settings.floatingOffsetXFraction.coerceIn(0f, 1f))
   }
   var localFloatingYDp by remember(settings.floatingOffsetYDp) {
-    mutableFloatStateOf(settings.floatingOffsetYDp.coerceIn(0f, 120f))
+    mutableFloatStateOf(
+      settings.floatingOffsetYDp.coerceIn(0f, KeyboardSettings.FLOATING_OFFSET_Y_MAX_DP)
+    )
   }
   var isDraggingFloating by remember { mutableStateOf(false) }
-  var isOneHandedScaleBarOpen by rememberSaveable { mutableStateOf(false) }
+  var isResizingOneHanded by remember { mutableStateOf(false) }
+  var isResizingFloating by remember { mutableStateOf(false) }
+  var isOneHandedResizeActive by rememberSaveable { mutableStateOf(false) }
+  var isFloatingResizeActive by rememberSaveable { mutableStateOf(false) }
+  var floatingInteractionTick by remember { mutableIntStateOf(0) }
+  var dockDropRect by remember { mutableStateOf<Rect?>(null) }
+  var isOverDockBubble by remember { mutableStateOf(false) }
+  var dockedMoveAccumDxPx by remember { mutableFloatStateOf(0f) }
 
   LaunchedEffect(Unit) {
     SystemEmojiCatalog.ensureLoaded()
@@ -587,7 +706,17 @@ fun AppleStyleKeyboard(
   val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
 
   val isOneHanded = localOneHandedMode != OneHandedMode.OFF
-  val heightScale = settings.keyboardHeightScale.coerceIn(0.75f, 1.35f)
+  val isFloating = localOneHandedMode == OneHandedMode.FLOATING
+  val oneHandedHeightMult =
+    if (isOneHanded) {
+      localOneHandedHeightScale.coerceIn(
+        KeyboardSettings.ONE_HANDED_HEIGHT_MIN,
+        KeyboardSettings.ONE_HANDED_HEIGHT_MAX,
+      )
+    } else {
+      1.0f
+    }
+  val heightScale = (settings.keyboardHeightScale.coerceIn(0.75f, 1.35f) * oneHandedHeightMult).coerceIn(0.65f, 1.65f)
   val padDp = settings.keyPaddingDp.coerceIn(2f, 12f)
   val vGapDp = settings.rowSpacingDp.coerceIn(3f, 16f)
 
@@ -610,17 +739,31 @@ fun AppleStyleKeyboard(
     } else {
       (1f - transparency * 0.90f).coerceIn(0.15f, 1f)
     }
+  val widthSpan = KeyboardSettings.ONE_HANDED_WIDTH_MAX - KeyboardSettings.ONE_HANDED_WIDTH_MIN
   val oneHandedCharFactor =
-    if (isOneHanded) (0.86f + 0.14f * ((localOneHandedWidth - 0.68f) / 0.20f)).coerceIn(0.86f, 1.0f)
-    else 1.0f
+    if (isOneHanded) {
+      (0.84f + 0.16f * ((localOneHandedWidth - KeyboardSettings.ONE_HANDED_WIDTH_MIN) / widthSpan))
+        .coerceIn(0.84f, 1.0f)
+    } else {
+      1.0f
+    }
   val charScale = (settings.characterSizeScale * oneHandedCharFactor).coerceIn(0.70f, 1.35f)
+
+  fun dismissResizeOverlays() {
+    if (isOneHandedResizeActive) isOneHandedResizeActive = false
+    if (isFloatingResizeActive) isFloatingResizeActive = false
+  }
 
   fun performTapFeedback(
     soundKind: KeyClickKind = KeyClickKind.STANDARD,
     playSound: Boolean = true,
     isRepeat: Boolean = false,
     triggerHaptic: Boolean = true,
+    dismissResize: Boolean = true,
   ) {
+    if (dismissResize) {
+      dismissResizeOverlays()
+    }
     val active = currentSettings
     if (triggerHaptic && active.hapticFeedbackEnabled) {
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -660,17 +803,47 @@ fun AppleStyleKeyboard(
 
   val setOneHandedModeState: (OneHandedMode) -> Unit = { next ->
     localOneHandedMode = next
-    if (next == OneHandedMode.OFF) {
-      isOneHandedScaleBarOpen = false
+    if (next != OneHandedMode.LEFT && next != OneHandedMode.RIGHT) {
+      isOneHandedResizeActive = false
+    }
+    if (next != OneHandedMode.FLOATING) {
+      isFloatingResizeActive = false
+      isDraggingFloating = false
+      isOverDockBubble = false
+      dockDropRect = null
     }
     onSetOneHandedMode?.invoke(next)
   }
 
   val setOneHandedWidthState: (Float, Boolean) -> Unit = { nextFraction, persist ->
-    val clamped = nextFraction.coerceIn(0.68f, 0.88f)
+    val clamped =
+      nextFraction.coerceIn(
+        KeyboardSettings.ONE_HANDED_WIDTH_MIN,
+        KeyboardSettings.ONE_HANDED_WIDTH_MAX,
+      )
     localOneHandedWidth = clamped
     if (persist) {
       onSetOneHandedWidthFraction?.invoke(clamped)
+    }
+  }
+
+  val setOneHandedHeightState: (Float, Boolean) -> Unit = { nextScale, persist ->
+    val clamped =
+      nextScale.coerceIn(
+        KeyboardSettings.ONE_HANDED_HEIGHT_MIN,
+        KeyboardSettings.ONE_HANDED_HEIGHT_MAX,
+      )
+    localOneHandedHeightScale = clamped
+    if (persist) {
+      onSetOneHandedHeightScale?.invoke(clamped)
+    }
+  }
+
+  val setOneHandedVerticalOffsetState: (Float, Boolean) -> Unit = { nextDp, persist ->
+    val clamped = nextDp.coerceIn(0f, KeyboardSettings.ONE_HANDED_VERTICAL_OFFSET_MAX_DP)
+    localOneHandedVerticalOffsetDp = clamped
+    if (persist) {
+      onSetOneHandedVerticalOffsetDp?.invoke(clamped)
     }
   }
 
@@ -683,7 +856,6 @@ fun AppleStyleKeyboard(
   }
 
   val density = LocalDensity.current
-  val isFloating = localOneHandedMode == OneHandedMode.FLOATING
   val topCurveActive = !isFloating && settings.keyboardTopCurveEnabled
   val topCurveRadiusDp = if (topCurveActive) 24.dp else 0.dp
   val trayOuterShape =
@@ -698,6 +870,19 @@ fun AppleStyleKeyboard(
   LaunchedEffect(isFloating) {
     if (!isFloating) {
       onFloatingBoundsChanged?.invoke(null)
+    }
+  }
+
+  LaunchedEffect(
+    isFloating,
+    isFloatingResizeActive,
+    isDraggingFloating,
+    isResizingFloating,
+    floatingInteractionTick,
+  ) {
+    if (isFloating && isFloatingResizeActive && !isDraggingFloating && !isResizingFloating) {
+      delay(3_000L)
+      isFloatingResizeActive = false
     }
   }
 
@@ -818,7 +1003,9 @@ fun AppleStyleKeyboard(
         }
       }
 
-      val maxFloatingTravelDp = 120.dp
+      val maxFloatingTravelDp = 136.dp
+      val dockedVerticalOffsetDp =
+        if (isOneHanded && !isFloating) localOneHandedVerticalOffsetDp.dp else 0.dp
       val arenaModifier =
         if (isFloating) {
           Modifier
@@ -838,17 +1025,24 @@ fun AppleStyleKeyboard(
               start = sideMargin,
               end = sideMargin,
               top = if (topCurveActive) 4.dp else 0.dp,
-              bottom = bottomMargin,
+              bottom = bottomMargin + dockedVerticalOffsetDp,
             )
         }
 
       BoxWithConstraints(modifier = arenaModifier) {
         val targetWidthFraction =
           if (localOneHandedMode == OneHandedMode.OFF) 1f
-          else localOneHandedWidth.coerceIn(0.68f, 0.88f)
+          else localOneHandedWidth.coerceIn(
+            KeyboardSettings.ONE_HANDED_WIDTH_MIN,
+            KeyboardSettings.ONE_HANDED_WIDTH_MAX,
+          )
+        val rawKeyboardWidth =
+          (maxWidth * targetWidthFraction).coerceAtLeast(180.dp.coerceAtMost(maxWidth))
         val animatedKeyboardWidth by animateDpAsState(
-          targetValue = (maxWidth * targetWidthFraction).coerceAtLeast(200.dp.coerceAtMost(maxWidth)),
-          animationSpec = spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow),
+          targetValue = rawKeyboardWidth,
+          animationSpec =
+            if (isResizingOneHanded || isResizingFloating) snap()
+            else spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow),
           label = "one_handed_keyboard_width",
         )
         val dockedAlign =
@@ -874,11 +1068,9 @@ fun AppleStyleKeyboard(
         ) {
           OneHandedSideGutter(
             mode = localOneHandedMode,
-            widthFraction = localOneHandedWidth,
-            totalContainerWidthPx = with(density) { maxWidth.toPx() },
             theme = theme,
             transparency = transparency,
-            isScaleBarExpanded = isOneHandedScaleBarOpen,
+            isResizeEditorOpen = isOneHandedResizeActive,
             onToggleSide = {
               performTapFeedback(KeyClickKind.MODIFIER, playSound = false)
               val flipped =
@@ -894,15 +1086,9 @@ fun AppleStyleKeyboard(
               performTapFeedback(KeyClickKind.MODIFIER, playSound = false)
               setOneHandedModeState(OneHandedMode.OFF)
             },
-            onToggleScaleBar = {
-              performTapFeedback(KeyClickKind.MODIFIER, playSound = false)
-              isOneHandedScaleBarOpen = !isOneHandedScaleBarOpen
-            },
-            onWidthFractionChange = { next ->
-              setOneHandedWidthState(next, false)
-            },
-            onWidthDragFinished = { finalFraction ->
-              setOneHandedWidthState(finalFraction, true)
+            onToggleResizeEditor = {
+              performTapFeedback(KeyClickKind.MODIFIER, playSound = false, dismissResize = false)
+              isOneHandedResizeActive = !isOneHandedResizeActive
             },
             modifier = Modifier
               .width(gutterWidth)
@@ -914,24 +1100,64 @@ fun AppleStyleKeyboard(
           )
         }
 
+        val floatingOuterPad = 6.dp
+        val floatingOuterPadPx = with(density) { floatingOuterPad.toPx() }.roundToInt()
         val maxWidthPx = with(density) { maxWidth.toPx() }
         val cardWidthPx = with(density) { animatedKeyboardWidth.toPx() }
-        val maxXTravelPx = (maxWidthPx - cardWidthPx).coerceAtLeast(1f)
+        val maxXTravelPx = (maxWidthPx - (cardWidthPx + floatingOuterPadPx * 2)).coerceAtLeast(1f)
         val floatingXPx =
-          ((maxWidthPx - cardWidthPx).coerceAtLeast(0f) * localFloatingXFraction.coerceIn(0f, 1f))
+          ((maxWidthPx - (cardWidthPx + floatingOuterPadPx * 2)).coerceAtLeast(0f) *
+            localFloatingXFraction.coerceIn(0f, 1f))
             .roundToInt()
         val floatingYPx =
-          with(density) { localFloatingYDp.coerceIn(0f, 120f).dp.toPx() }.roundToInt()
+          with(density) {
+            localFloatingYDp.coerceIn(0f, KeyboardSettings.FLOATING_OFFSET_Y_MAX_DP).dp.toPx()
+          }.roundToInt()
         val floatingShape = RoundedCornerShape(20.dp)
         val floatingBgAlpha = effectiveAlpha.coerceAtLeast(0.84f)
 
-        val containerModifier =
+        val currentBaseHeightPx =
+          (dockedHeightPx.toFloat() / localOneHandedHeightScale.coerceAtLeast(0.75f))
+            .coerceAtLeast(with(density) { 210.dp.toPx() })
+
+        val handleResizerDelta: (ResizeEdge, Float, Float) -> Unit = { edge, dxPx, dyPx ->
+          val currentYDp =
+            if (isFloating) localFloatingYDp else localOneHandedVerticalOffsetDp
+          val maxYDp =
+            if (isFloating) KeyboardSettings.FLOATING_OFFSET_Y_MAX_DP
+            else KeyboardSettings.ONE_HANDED_VERTICAL_OFFSET_MAX_DP
+          val result =
+            computeAnchoredResizeDelta(
+              edge = edge,
+              dxPx = dxPx,
+              dyPx = dyPx,
+              currentWidthFraction = localOneHandedWidth,
+              currentHeightScale = localOneHandedHeightScale,
+              currentOffsetXFraction = localFloatingXFraction,
+              currentOffsetYDp = currentYDp,
+              containerWidthPx = maxWidthPx,
+              baseHeightPx = currentBaseHeightPx,
+              densityPxPerDp = density.density,
+              isFloating = isFloating,
+              maxOffsetYDp = maxYDp,
+            )
+          setOneHandedWidthState(result.widthFraction, false)
+          setOneHandedHeightState(result.heightScale, false)
+          if (isFloating) {
+            localFloatingXFraction = result.offsetXFraction
+            localFloatingYDp = result.offsetYDp
+            floatingInteractionTick++
+          } else {
+            setOneHandedVerticalOffsetState(result.offsetYDp, false)
+          }
+        }
+
+        val outerWrapperModifier =
           if (isFloating) {
             Modifier
-              .width(animatedKeyboardWidth)
+              .width(animatedKeyboardWidth + floatingOuterPad * 2)
               .align(Alignment.BottomStart)
               .offset { IntOffset(floatingXPx, -floatingYPx) }
-              .onSizeChanged { dockedHeightPx = it.height }
               .onGloballyPositioned { coords ->
                 val b = coords.boundsInRoot()
                 onFloatingBoundsChanged?.invoke(
@@ -943,6 +1169,17 @@ fun AppleStyleKeyboard(
                   )
                 )
               }
+          } else {
+            Modifier
+              .width(animatedKeyboardWidth)
+              .align(dockedAlign)
+          }
+
+        val cardSurfaceModifier =
+          if (isFloating) {
+            Modifier
+              .fillMaxWidth()
+              .onSizeChanged { dockedHeightPx = it.height }
               .shadow(
                 elevation = 8.dp,
                 shape = floatingShape,
@@ -969,61 +1206,120 @@ fun AppleStyleKeyboard(
               .testTag("keyboard_floating_card")
           } else {
             Modifier
-              .width(animatedKeyboardWidth)
-              .align(dockedAlign)
+              .fillMaxWidth()
               .onSizeChanged { dockedHeightPx = it.height }
               .testTag("keyboard_docked_container")
           }
 
-        Box(modifier = containerModifier) {
-          if (isFloating && wallpaperBitmap != null) {
-            Box(
-              modifier = Modifier
-                .matchParentSize()
-                .clip(floatingShape)
-                .blur(settings.wallpaperBlurRadiusDp.dp)
-            ) {
-              Image(
-                bitmap = wallpaperBitmap,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                alignment = Alignment.BottomCenter,
-                modifier = Modifier.fillMaxSize(),
-              )
+        ResizableKeyboardFrame(
+          isResizeActive =
+            if (isFloating) isFloatingResizeActive && !isDraggingFloating
+            else isOneHanded && isOneHandedResizeActive,
+          cornerRadius = if (isFloating) 22.dp else 18.dp,
+          theme = theme,
+          showBottomEdge = !isFloating,
+          outerPadding =
+            when {
+              isFloating -> floatingOuterPad
+              isOneHanded && isOneHandedResizeActive -> 4.dp
+              else -> 0.dp
+            },
+          onResizeStart = {
+            if (isFloating) {
+              isResizingFloating = true
+              floatingInteractionTick++
+            } else {
+              isResizingOneHanded = true
             }
-            if (settings.wallpaperDimAmount > 0.01f) {
+          },
+          onResizeDelta = handleResizerDelta,
+          onResizeEnd = {
+            if (isFloating) {
+              isResizingFloating = false
+              floatingInteractionTick++
+              onSetOneHandedWidthFraction?.invoke(localOneHandedWidth)
+              onSetOneHandedHeightScale?.invoke(localOneHandedHeightScale)
+              onSetFloatingPosition?.invoke(localFloatingXFraction, localFloatingYDp)
+            } else {
+              isResizingOneHanded = false
+              onSetOneHandedWidthFraction?.invoke(localOneHandedWidth)
+              onSetOneHandedHeightScale?.invoke(localOneHandedHeightScale)
+              onSetOneHandedVerticalOffsetDp?.invoke(localOneHandedVerticalOffsetDp)
+            }
+          },
+          modifier = outerWrapperModifier,
+        ) {
+          Box(modifier = cardSurfaceModifier) {
+            if (isFloating && wallpaperBitmap != null) {
               Box(
                 modifier = Modifier
                   .matchParentSize()
-                  .background(
-                    color = Color.Black.copy(alpha = settings.wallpaperDimAmount),
-                    shape = floatingShape,
-                  )
-              )
+                  .clip(floatingShape)
+                  .blur(settings.wallpaperBlurRadiusDp.dp)
+              ) {
+                Image(
+                  bitmap = wallpaperBitmap,
+                  contentDescription = null,
+                  contentScale = ContentScale.Crop,
+                  alignment = Alignment.BottomCenter,
+                  modifier = Modifier.fillMaxSize(),
+                )
+              }
+              if (settings.wallpaperDimAmount > 0.01f) {
+                Box(
+                  modifier = Modifier
+                    .matchParentSize()
+                    .background(
+                      color = Color.Black.copy(alpha = settings.wallpaperDimAmount),
+                      shape = floatingShape,
+                    )
+                )
+              }
             }
-          }
 
-          Column(modifier = Modifier.fillMaxWidth()) {
-            AnimatedVisibility(visible = isOneHanded && isOneHandedScaleBarOpen) {
-              OneHandedScaleStrip(
-                mode = localOneHandedMode,
-                widthFraction = localOneHandedWidth,
-                theme = theme,
-                transparency = transparency,
-                onSelectSide = { side ->
-                  performTapFeedback(KeyClickKind.MODIFIER, playSound = false)
-                  setOneHandedModeState(side)
-                },
-                onStepWidth = { next ->
-                  performTapFeedback(KeyClickKind.MODIFIER, playSound = false)
-                  setOneHandedWidthState(next, true)
-                },
-                onDone = {
-                  performTapFeedback(KeyClickKind.MODIFIER, playSound = false)
-                  isOneHandedScaleBarOpen = false
-                },
-              )
-            }
+            Column(modifier = Modifier.fillMaxWidth()) {
+              AnimatedVisibility(visible = isOneHanded && !isFloating && isOneHandedResizeActive) {
+                OneHandedEditOverlay(
+                  widthFraction = localOneHandedWidth,
+                  heightScale = localOneHandedHeightScale,
+                  theme = theme,
+                  transparency = transparency,
+                  onMoveDelta = { dxPx, dyPx ->
+                    val dyDp = with(density) { (-dyPx).toDp().value }
+                    setOneHandedVerticalOffsetState(localOneHandedVerticalOffsetDp + dyDp, false)
+
+                    dockedMoveAccumDxPx += dxPx
+                    val flipThresholdPx = with(density) { 52.dp.toPx() }
+                    if (localOneHandedMode == OneHandedMode.LEFT && dockedMoveAccumDxPx > flipThresholdPx) {
+                      dockedMoveAccumDxPx = 0f
+                      setOneHandedModeState(OneHandedMode.RIGHT)
+                      if (currentSettings.hapticFeedbackEnabled) {
+                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                      }
+                    } else if (localOneHandedMode == OneHandedMode.RIGHT && dockedMoveAccumDxPx < -flipThresholdPx) {
+                      dockedMoveAccumDxPx = 0f
+                      setOneHandedModeState(OneHandedMode.LEFT)
+                      if (currentSettings.hapticFeedbackEnabled) {
+                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                      }
+                    }
+                  },
+                  onMoveEnd = {
+                    dockedMoveAccumDxPx = 0f
+                    onSetOneHandedVerticalOffsetDp?.invoke(localOneHandedVerticalOffsetDp)
+                  },
+                  onReset = {
+                    performTapFeedback(KeyClickKind.MODIFIER, playSound = false, dismissResize = false)
+                    setOneHandedWidthState(KeyboardSettings.DEFAULT_ONE_HANDED_WIDTH, true)
+                    setOneHandedHeightState(KeyboardSettings.DEFAULT_ONE_HANDED_HEIGHT_SCALE, true)
+                    setOneHandedVerticalOffsetState(KeyboardSettings.DEFAULT_ONE_HANDED_VERTICAL_OFFSET_DP, true)
+                  },
+                  onDone = {
+                    performTapFeedback(KeyClickKind.MODIFIER, playSound = false)
+                    isOneHandedResizeActive = false
+                  },
+                )
+              }
           AnimatedContent(
           targetState = visualSurface,
           transitionSpec = {
@@ -1354,7 +1650,7 @@ fun AppleStyleKeyboard(
                 Column(
                   modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = (padDp * 0.8f).dp, vertical = 3.dp),
+                    .padding(horizontal = (padDp * 1.25f).dp, vertical = 5.dp),
                   verticalArrangement = Arrangement.spacedBy(rowGap),
                 ) {
                   val appendSearchChar: (String) -> Unit = { ch ->
@@ -1522,6 +1818,13 @@ fun AppleStyleKeyboard(
                     showEmoji = !isEmojiSearch,
                     showGlobe = showGlobeButton,
                     showPunctuation = isSymbols,
+                    showTashkeel =
+                      !isSymbols &&
+                        activeLanguage == KeyboardLanguage.ARABIC &&
+                        settings.arabicTashkeelKeyEnabled &&
+                        !isEmojiSearch,
+                    keyPopupEnabled = settings.keyPopupEnabled,
+                    keyPopupAnimation = settings.keyPopupAnimation,
                     spaceSwipeAction = settings.spaceSwipeAction,
                     spaceCursorHoldDelayMs = settings.spaceCursorHoldDelayMs,
                     allowSpaceCursorMode = !isEmojiSearch,
@@ -1550,6 +1853,10 @@ fun AppleStyleKeyboard(
                       } else {
                         controller.onCharacterTap(ch, settings)
                       }
+                    },
+                    onTashkeelTap = { ch ->
+                      performTapFeedback(KeyClickKind.STANDARD)
+                      controller.onCharacterTap(ch, settings)
                     },
                     onEmojiClick = {
                       performTapFeedback(KeyClickKind.MODIFIER)
@@ -1615,45 +1922,86 @@ fun AppleStyleKeyboard(
               }
             }
           }
-          if (isFloating) {
-            FloatingKeyboardFooter(
-              theme = theme,
-              transparency = transparency,
-              isScaleBarExpanded = isOneHandedScaleBarOpen,
-              isDragging = isDraggingFloating,
-              onDragStart = { isDraggingFloating = true },
-              onDragDelta = { dxPx, dyPx ->
-                val nextX = (localFloatingXFraction + dxPx / maxXTravelPx).coerceIn(0f, 1f)
-                val dyDp = with(density) { (-dyPx).toDp().value }
-                val nextY = (localFloatingYDp + dyDp).coerceIn(0f, 120f)
-                localFloatingXFraction = nextX
-                localFloatingYDp = nextY
-              },
-              onDragEnd = {
-                isDraggingFloating = false
-                onSetFloatingPosition?.invoke(localFloatingXFraction, localFloatingYDp)
-              },
-              onDockToSide = {
-                performTapFeedback(KeyClickKind.MODIFIER, playSound = false)
-                val dockSide =
-                  if (localFloatingXFraction < 0.5f) OneHandedMode.LEFT
-                  else OneHandedMode.RIGHT
-                setOneHandedModeState(dockSide)
-              },
-              onExpandFull = {
-                performTapFeedback(KeyClickKind.MODIFIER, playSound = false)
+        }
+
+        if (isFloating) {
+          FloatingKeyboardFooter(
+            theme = theme,
+            transparency = transparency,
+            widthFraction = localOneHandedWidth,
+            heightScale = localOneHandedHeightScale,
+            isResizeControlsVisible = isFloatingResizeActive,
+            isDragging = isDraggingFloating,
+            onToggleResizers = {
+              performTapFeedback(KeyClickKind.MODIFIER, playSound = false, dismissResize = false)
+              isFloatingResizeActive = !isFloatingResizeActive
+              if (isFloatingResizeActive) {
+                floatingInteractionTick++
+              }
+            },
+            onReset = {
+              performTapFeedback(KeyClickKind.MODIFIER, playSound = false, dismissResize = false)
+              setOneHandedWidthState(KeyboardSettings.DEFAULT_ONE_HANDED_WIDTH, true)
+              setOneHandedHeightState(KeyboardSettings.DEFAULT_ONE_HANDED_HEIGHT_SCALE, true)
+              localFloatingXFraction = KeyboardSettings.DEFAULT_FLOATING_X
+              localFloatingYDp = KeyboardSettings.DEFAULT_FLOATING_Y_DP
+              onSetFloatingPosition?.invoke(
+                KeyboardSettings.DEFAULT_FLOATING_X,
+                KeyboardSettings.DEFAULT_FLOATING_Y_DP,
+              )
+              floatingInteractionTick++
+            },
+            onDragStart = { pointerRoot ->
+              isDraggingFloating = true
+              val hitPad = with(density) { 14.dp.toPx() }
+              isOverDockBubble = dockDropRect?.inflate(hitPad)?.contains(pointerRoot) == true
+            },
+            onDragMove = { dxPx, dyPx, pointerRoot ->
+              val nextX = (localFloatingXFraction + dxPx / maxXTravelPx).coerceIn(0f, 1f)
+              val dyDp = with(density) { (-dyPx).toDp().value }
+              val nextY =
+                (localFloatingYDp + dyDp).coerceIn(0f, KeyboardSettings.FLOATING_OFFSET_Y_MAX_DP)
+              localFloatingXFraction = nextX
+              localFloatingYDp = nextY
+              val hitPad = with(density) { 14.dp.toPx() }
+              val hovered = dockDropRect?.inflate(hitPad)?.contains(pointerRoot) == true
+              if (hovered && !isOverDockBubble && currentSettings.hapticFeedbackEnabled) {
+                view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+              }
+              isOverDockBubble = hovered
+            },
+            onDragEnd = { pointerRoot ->
+              val hitPad = with(density) { 14.dp.toPx() }
+              val dropOnDock =
+                isOverDockBubble || (dockDropRect?.inflate(hitPad)?.contains(pointerRoot) == true)
+              isDraggingFloating = false
+              isOverDockBubble = false
+              if (dropOnDock) {
+                if (currentSettings.hapticFeedbackEnabled) {
+                  view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+                }
                 setOneHandedModeState(OneHandedMode.OFF)
-              },
-              onToggleScaleBar = {
-                performTapFeedback(KeyClickKind.MODIFIER, playSound = false)
-                isOneHandedScaleBarOpen = !isOneHandedScaleBarOpen
-              },
-            )
-          }
+              } else {
+                onSetFloatingPosition?.invoke(localFloatingXFraction, localFloatingYDp)
+                floatingInteractionTick++
+              }
+            },
+          )
         }
       }
     }
   }
+
+  FloatingDockDropBubble(
+    visible = isFloating && isDraggingFloating,
+    isHovered = isOverDockBubble,
+    theme = theme,
+    onBoundsChanged = { dockDropRect = it },
+    modifier = Modifier
+      .align(Alignment.BottomCenter)
+      .zIndex(10f),
+  )
+}
 }
 }
 }
@@ -1791,6 +2139,8 @@ private fun QwertyGridOnly(
       }
       .pointerInput(effectiveGestureEnabled, language, cancelToken) {
         val touchSlopPx = with(density) { 14.dp.toPx() }
+        val holdCancelSlopPx = with(density) { 12.dp.toPx() }
+        val crossKeyCancelSlopPx = with(density) { 8.dp.toPx() }
         val accentCellPx = with(density) { 38.dp.toPx() }
         val accentBarPadPx = with(density) { 4.dp.toPx() }
 
@@ -1821,6 +2171,8 @@ private fun QwertyGridOnly(
           }
 
           var isSwiping = false
+          var hasMovedFromStartKey = false
+          var latestPos = startPos
           var longPressTriggered = false
           var backspaceRepeatStarted = false
           var lastDecodeTime = 0L
@@ -1849,7 +2201,20 @@ private fun QwertyGridOnly(
                   }
                 } else {
                   delay(380L)
-                  if (!isSwiping && isActive && controller.isInputActive && isLetterKey) {
+                  val hoveredNow =
+                    bounds.findKeyAt(latestPos, maxHitDistPx)?.takeIf { it in currentValidActiveKeys }
+                  val movedAway =
+                    shouldCancelHoldForMovement(
+                      startX = startPos.x,
+                      startY = startPos.y,
+                      currX = latestPos.x,
+                      currY = latestPos.y,
+                      startKeyId = startKey,
+                      hoveredKeyId = hoveredNow,
+                      cancelRadiusPx = holdCancelSlopPx,
+                      crossKeyRadiusPx = crossKeyCancelSlopPx,
+                    )
+                  if (!isSwiping && !hasMovedFromStartKey && !movedAway && isActive && controller.isInputActive && isLetterKey) {
                     val formatted =
                       resolveLetterAlternates(
                         keyChar = startKey,
@@ -1857,9 +2222,22 @@ private fun QwertyGridOnly(
                       )
                     if (formatted.isNotEmpty()) {
                       longPressTriggered = true
+                      val baseRect = bounds.rects[startKey]
                       accentOptions = formatted
-                      accentBaseRect = bounds.rects[startKey]
-                      accentSelectedIndex = 0
+                      accentBaseRect = baseRect
+                      accentSelectedIndex =
+                        if (baseRect != null) {
+                          resolveAccentSelectionIndex(
+                            pointerX = latestPos.x,
+                            optionCount = formatted.size,
+                            keyCenterX = baseRect.center.x,
+                            containerWidthPx = gridWidthPx,
+                            desiredCellPx = accentCellPx,
+                            barPaddingPx = accentBarPadPx,
+                          )
+                        } else {
+                          0
+                        }
                       popupKeyId = null
                       onKeyFeedback(KeyClickKind.MODIFIER, false, false, true)
                     }
@@ -1941,22 +2319,43 @@ private fun QwertyGridOnly(
               }
 
               val currPos = change.position
+              latestPos = currPos
               if (accentOptions != null) {
                 val base = accentBaseRect
                 val opts = accentOptions
                 if (base != null && opts != null) {
-                  val barWidth = opts.size * accentCellPx + accentBarPadPx * 2f
-                  val barLeft =
-                    (base.center.x - barWidth / 2f)
-                      .coerceIn(6f, (gridWidthPx - barWidth - 6f).coerceAtLeast(6f))
-                  val idx =
-                    ((currPos.x - (barLeft + accentBarPadPx)) / accentCellPx)
-                      .toInt()
-                      .coerceIn(0, opts.lastIndex)
-                  accentSelectedIndex = idx
+                  accentSelectedIndex =
+                    resolveAccentSelectionIndex(
+                      pointerX = currPos.x,
+                      optionCount = opts.size,
+                      keyCenterX = base.center.x,
+                      containerWidthPx = gridWidthPx,
+                      desiredCellPx = accentCellPx,
+                      barPaddingPx = accentBarPadPx,
+                    )
                 }
                 change.consume()
                 continue
+              }
+
+              val hoveredNow =
+                bounds.findKeyAt(currPos, maxHitDistPx)?.takeIf { it in currentValidActiveKeys }
+              if (!longPressTriggered &&
+                !hasMovedFromStartKey &&
+                isLetterKey &&
+                shouldCancelHoldForMovement(
+                  startX = startPos.x,
+                  startY = startPos.y,
+                  currX = currPos.x,
+                  currY = currPos.y,
+                  startKeyId = startKey,
+                  hoveredKeyId = hoveredNow,
+                  cancelRadiusPx = holdCancelSlopPx,
+                  crossKeyRadiusPx = crossKeyCancelSlopPx,
+                )
+              ) {
+                hasMovedFromStartKey = true
+                longPressJob.cancel()
               }
 
               val distFromStart = (currPos - startPos).getDistance()
@@ -2290,6 +2689,8 @@ private fun SymbolsGridOnly(
   val currentBackspaceRepeatStepOverride by rememberUpdatedState(onBackspaceRepeatStepOverride)
   val currentBackspaceRepeatEndOverride by rememberUpdatedState(onBackspaceRepeatEndOverride)
   val maxDistPx = with(density) { 26.dp.toPx() }
+  val holdCancelSlopPx = with(density) { 12.dp.toPx() }
+  val crossKeyCancelSlopPx = with(density) { 8.dp.toPx() }
   val accentCellPx = with(density) { 38.dp.toPx() }
   val accentBarPadPx = with(density) { 4.dp.toPx() }
 
@@ -2307,7 +2708,8 @@ private fun SymbolsGridOnly(
       .pointerInput(cancelToken, isExtended, language) {
         awaitEachGesture {
           val down = awaitFirstDown(requireUnconsumed = false)
-          val rawStart = bounds.findKeyAt(down.position, maxDistPx) ?: return@awaitEachGesture
+          val startPos = down.position
+          val rawStart = bounds.findKeyAt(startPos, maxDistPx) ?: return@awaitEachGesture
           val startKey = rawStart.takeIf { it in currentValidKeys } ?: return@awaitEachGesture
           down.consume()
 
@@ -2322,6 +2724,8 @@ private fun SymbolsGridOnly(
             onKeyFeedback(KeyClickKind.MODIFIER, true, false, true)
           }
 
+          var hasMovedFromStartKey = false
+          var latestPos = startPos
           var longPressTriggered = false
           var backspaceRepeatStarted = false
           var longJob: Job? = null
@@ -2361,11 +2765,37 @@ private fun SymbolsGridOnly(
                 longJob =
                   scope.launch {
                     delay(400L)
-                    if (isActive && controller.isInputActive) {
+                    val hoveredNow =
+                      bounds.findKeyAt(latestPos, maxDistPx)?.takeIf { it in currentValidKeys }
+                    val movedAway =
+                      shouldCancelHoldForMovement(
+                        startX = startPos.x,
+                        startY = startPos.y,
+                        currX = latestPos.x,
+                        currY = latestPos.y,
+                        startKeyId = startKey,
+                        hoveredKeyId = hoveredNow,
+                        cancelRadiusPx = holdCancelSlopPx,
+                        crossKeyRadiusPx = crossKeyCancelSlopPx,
+                      )
+                    if (!hasMovedFromStartKey && !movedAway && isActive && controller.isInputActive) {
                       longPressTriggered = true
+                      val baseRect = bounds.rects[startKey]
                       symAlternates = alts
-                      symAltRect = bounds.rects[startKey]
-                      symAltIndex = 0
+                      symAltRect = baseRect
+                      symAltIndex =
+                        if (baseRect != null) {
+                          resolveAccentSelectionIndex(
+                            pointerX = latestPos.x,
+                            optionCount = alts.size,
+                            keyCenterX = baseRect.center.x,
+                            containerWidthPx = gridWidthPx,
+                            desiredCellPx = accentCellPx,
+                            barPaddingPx = accentBarPadPx,
+                          )
+                        } else {
+                          0
+                        }
                       popupKeyId = null
                       onKeyFeedback(KeyClickKind.MODIFIER, false, false, true)
                     }
@@ -2434,20 +2864,40 @@ private fun SymbolsGridOnly(
                 break
               }
 
+              val currPos = change.position
+              latestPos = currPos
               if (symAlternates != null) {
                 val base = symAltRect
                 val opts = symAlternates
                 if (base != null && opts != null) {
-                  val barWidth = opts.size * accentCellPx + accentBarPadPx * 2f
-                  val barLeft =
-                    (base.center.x - barWidth / 2f)
-                      .coerceIn(6f, (gridWidthPx - barWidth - 6f).coerceAtLeast(6f))
                   symAltIndex =
-                    ((change.position.x - (barLeft + accentBarPadPx)) / accentCellPx)
-                      .toInt()
-                      .coerceIn(0, opts.lastIndex)
+                    resolveAccentSelectionIndex(
+                      pointerX = currPos.x,
+                      optionCount = opts.size,
+                      keyCenterX = base.center.x,
+                      containerWidthPx = gridWidthPx,
+                      desiredCellPx = accentCellPx,
+                      barPaddingPx = accentBarPadPx,
+                    )
                 }
                 change.consume()
+              } else if (!longPressTriggered && !hasMovedFromStartKey && isCharKey) {
+                val hoveredNow =
+                  bounds.findKeyAt(currPos, maxDistPx)?.takeIf { it in currentValidKeys }
+                if (shouldCancelHoldForMovement(
+                    startX = startPos.x,
+                    startY = startPos.y,
+                    currX = currPos.x,
+                    currY = currPos.y,
+                    startKeyId = startKey,
+                    hoveredKeyId = hoveredNow,
+                    cancelRadiusPx = holdCancelSlopPx,
+                    crossKeyRadiusPx = crossKeyCancelSlopPx,
+                  )
+                ) {
+                  hasMovedFromStartKey = true
+                  longJob?.cancel()
+                }
               }
             }
           } finally {
@@ -2637,6 +3087,9 @@ private fun BottomControlRow(
   showEmoji: Boolean = true,
   showGlobe: Boolean,
   showPunctuation: Boolean,
+  showTashkeel: Boolean = false,
+  keyPopupEnabled: Boolean = true,
+  keyPopupAnimation: com.example.keyboard.theme.KeyPopupAnimation = com.example.keyboard.theme.KeyPopupAnimation.SPRING_BOUNCE,
   spaceSwipeAction: SpaceSwipeAction,
   spaceCursorHoldDelayMs: Int,
   allowSpaceCursorMode: Boolean = true,
@@ -2649,6 +3102,7 @@ private fun BottomControlRow(
   cancelToken: Int,
   onLeftSwitch: () -> Unit,
   onPunctuationTap: (String) -> Unit,
+  onTashkeelTap: (String) -> Unit = {},
   onEmojiClick: () -> Unit,
   onGlobeClick: () -> Unit,
   onGlobeLongPress: (() -> Unit)?,
@@ -2666,14 +3120,26 @@ private fun BottomControlRow(
   val stepPx = with(density) { 8.dp.toPx() }
   val switchSwipeThresholdPx = with(density) { 26.dp.toPx() }
   val maxCtrlDistPx = with(density) { 24.dp.toPx() }
+  val holdCancelSlopPx = with(density) { 12.dp.toPx() }
+  val crossKeyCancelSlopPx = with(density) { 8.dp.toPx() }
+  val accentCellPx = with(density) { 38.dp.toPx() }
+  val accentBarPadPx = with(density) { 4.dp.toPx() }
+
   val isActionHighlighted = actionType != ImeActionType.RETURN
   val commaChar = if (language == KeyboardLanguage.ARABIC) "،" else ","
 
   val bounds = remember { KeyBoundsTracker() }
+  var rowCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+  var rowWidthPx by remember { mutableFloatStateOf(0f) }
   var pressedCtrl by remember { mutableStateOf<String?>(null) }
+  var popupCtrlId by remember { mutableStateOf<String?>(null) }
+  var tashkeelOptionsVisible by remember { mutableStateOf(false) }
+  var tashkeelBaseRect by remember { mutableStateOf<Rect?>(null) }
+  var tashkeelSelectedIndex by remember { mutableIntStateOf(ARABIC_TASHKEEL_OPTIONS.lastIndex) }
 
   val currentLeftSwitch by rememberUpdatedState(onLeftSwitch)
   val currentPunctuationTap by rememberUpdatedState(onPunctuationTap)
+  val currentTashkeelTap by rememberUpdatedState(onTashkeelTap)
   val currentCommaChar by rememberUpdatedState(commaChar)
   val currentEmojiClick by rememberUpdatedState(onEmojiClick)
   val currentGlobeClick by rememberUpdatedState(onGlobeClick)
@@ -2688,6 +3154,7 @@ private fun BottomControlRow(
   val currentSpaceSwipeAction by rememberUpdatedState(spaceSwipeAction)
   val currentSpaceCursorHoldDelayMs by rememberUpdatedState(spaceCursorHoldDelayMs)
   val currentAllowSpaceCursorMode by rememberUpdatedState(allowSpaceCursorMode)
+  val currentShowTashkeel by rememberUpdatedState(showTashkeel && !showPunctuation)
 
   fun Modifier.trackCtrl(id: String): Modifier =
     this.onGloballyPositioned { coords -> bounds.updateChild(id, coords) }
@@ -2696,7 +3163,11 @@ private fun BottomControlRow(
     modifier = Modifier
       .fillMaxWidth()
       .height(keyHeight)
-      .onGloballyPositioned { bounds.updateRoot(it) }
+      .onGloballyPositioned { coords ->
+        bounds.updateRoot(coords)
+        rowCoords = coords
+        rowWidthPx = coords.size.width.toFloat()
+      }
       .pointerInput(
         cancelToken,
         spaceSwipeAction,
@@ -2706,24 +3177,36 @@ private fun BottomControlRow(
         showEmoji,
         showGlobe,
         showPunctuation,
+        showTashkeel,
       ) {
         val touchSlopPx = with(density) { 10.dp.toPx() }
         awaitEachGesture {
           val down = awaitFirstDown(requireUnconsumed = false)
-          val startCtrl = bounds.findKeyAt(down.position, maxCtrlDistPx) ?: return@awaitEachGesture
+          val startPos = down.position
+          val startCtrl = bounds.findKeyAt(startPos, maxCtrlDistPx) ?: return@awaitEachGesture
           down.consume()
           pressedCtrl = startCtrl
+          tashkeelOptionsVisible = false
+          tashkeelBaseRect = null
+          if (startCtrl == CTRL_TASHKEEL) {
+            popupCtrlId = CTRL_TASHKEEL
+          } else {
+            popupCtrlId = null
+          }
 
-          val startX = down.position.x
+          val startX = startPos.x
+          var latestPos = startPos
           var latestSpaceX = startX
           var lastStepX = startX
           var isDraggingSpace = false
+          var hasMovedFromTashkeel = false
           var hasTriggeredSpaceSwitch = false
           var cursorModeArmed = false
           var isCursorSliding = false
           var longGlobeTriggered = false
           var globeLongJob: Job? = null
           var cursorArmJob: Job? = null
+          var tashkeelHoldJob: Job? = null
 
           try {
             if (startCtrl == CTRL_GLOBE && currentGlobeLong != null) {
@@ -2733,6 +3216,42 @@ private fun BottomControlRow(
                   longGlobeTriggered = true
                   pressedCtrl = null
                   currentGlobeLong?.invoke()
+                }
+            } else if (startCtrl == CTRL_TASHKEEL && currentShowTashkeel) {
+              tashkeelHoldJob =
+                scope.launch {
+                  delay(380L)
+                  val hoveredNow = bounds.findKeyAt(latestPos, maxCtrlDistPx)
+                  val movedAway =
+                    shouldCancelHoldForMovement(
+                      startX = startPos.x,
+                      startY = startPos.y,
+                      currX = latestPos.x,
+                      currY = latestPos.y,
+                      startKeyId = CTRL_TASHKEEL,
+                      hoveredKeyId = hoveredNow,
+                      cancelRadiusPx = holdCancelSlopPx,
+                      crossKeyRadiusPx = crossKeyCancelSlopPx,
+                    )
+                  if (!hasMovedFromTashkeel && !movedAway && isActive) {
+                    val baseRect = bounds.rects[CTRL_TASHKEEL]
+                    tashkeelOptionsVisible = true
+                    tashkeelBaseRect = baseRect
+                    tashkeelSelectedIndex =
+                      if (baseRect != null) {
+                        resolveAccentSelectionIndex(
+                          pointerX = latestPos.x,
+                          optionCount = ARABIC_TASHKEEL_OPTIONS.size,
+                          keyCenterX = baseRect.center.x,
+                          containerWidthPx = rowWidthPx,
+                          desiredCellPx = accentCellPx,
+                          barPaddingPx = accentBarPadPx,
+                        )
+                      } else {
+                        ARABIC_TASHKEEL_OPTIONS.lastIndex
+                      }
+                    popupCtrlId = null
+                  }
                 }
             } else if (
               startCtrl == CTRL_SPACE &&
@@ -2759,8 +3278,14 @@ private fun BottomControlRow(
               if (!change.pressed) {
                 globeLongJob?.cancel()
                 cursorArmJob?.cancel()
+                tashkeelHoldJob?.cancel()
                 change.consume()
-                if (!isDraggingSpace && !cursorModeArmed && !longGlobeTriggered) {
+                if (tashkeelOptionsVisible) {
+                  val picked = ARABIC_TASHKEEL_OPTIONS.getOrNull(tashkeelSelectedIndex)?.diacritic
+                  if (picked != null) {
+                    currentTashkeelTap(picked)
+                  }
+                } else if (!isDraggingSpace && !cursorModeArmed && !longGlobeTriggered) {
                   val target =
                     if (startCtrl == CTRL_SPACE) CTRL_SPACE
                     else (bounds.findKeyAt(change.position, maxCtrlDistPx) ?: startCtrl)
@@ -2771,14 +3296,53 @@ private fun BottomControlRow(
                     CTRL_GLOBE -> currentGlobeClick()
                     CTRL_SPACE -> currentSpaceTap()
                     CTRL_PERIOD -> currentPunctuationTap(".")
+                    CTRL_TASHKEEL -> currentTashkeelTap(TASHKEEL_DEFAULT_CHAR)
                     CTRL_ENTER -> currentEnterTap()
                   }
                 }
                 break
               }
 
+              val currPos = change.position
+              latestPos = currPos
+
+              if (tashkeelOptionsVisible) {
+                val base = tashkeelBaseRect
+                if (base != null) {
+                  tashkeelSelectedIndex =
+                    resolveAccentSelectionIndex(
+                      pointerX = currPos.x,
+                      optionCount = ARABIC_TASHKEEL_OPTIONS.size,
+                      keyCenterX = base.center.x,
+                      containerWidthPx = rowWidthPx,
+                      desiredCellPx = accentCellPx,
+                      barPaddingPx = accentBarPadPx,
+                    )
+                }
+                change.consume()
+                continue
+              }
+
+              if (startCtrl == CTRL_TASHKEEL && !hasMovedFromTashkeel) {
+                val hoveredNow = bounds.findKeyAt(currPos, maxCtrlDistPx)
+                if (shouldCancelHoldForMovement(
+                    startX = startPos.x,
+                    startY = startPos.y,
+                    currX = currPos.x,
+                    currY = currPos.y,
+                    startKeyId = CTRL_TASHKEEL,
+                    hoveredKeyId = hoveredNow,
+                    cancelRadiusPx = holdCancelSlopPx,
+                    crossKeyRadiusPx = crossKeyCancelSlopPx,
+                  )
+                ) {
+                  hasMovedFromTashkeel = true
+                  tashkeelHoldJob?.cancel()
+                }
+              }
+
               if (startCtrl == CTRL_SPACE) {
-                val currX = change.position.x
+                val currX = currPos.x
                 latestSpaceX = currX
                 val totalDx = currX - startX
                 when (currentSpaceSwipeAction) {
@@ -2846,52 +3410,55 @@ private fun BottomControlRow(
           } finally {
             globeLongJob?.cancel()
             cursorArmJob?.cancel()
+            tashkeelHoldJob?.cancel()
             currentSpaceCursorActiveChanged(false)
             pressedCtrl = null
+            popupCtrlId = null
+            tashkeelOptionsVisible = false
+            tashkeelBaseRect = null
           }
         }
       },
   ) {
     val totalWidth = maxWidth
-    val isLatin = language != KeyboardLanguage.ARABIC
-    val row3Gaps = if (isLatin) 8 else 11
-    val totalRow3Weight = if (isLatin) 9.76f else 12.38f
-    val unitKeyWidth = (totalWidth - (keyGap * row3Gaps)).coerceAtLeast(0.dp) / totalRow3Weight
+    val totalWidthPx = with(density) { totalWidth.toPx() }
+    val keyGapPx = with(density) { keyGap.toPx() }
 
     val hasComma = showPunctuation
     val hasEmoji = showEmoji
     val hasGlobe = showGlobe && !showPunctuation
     val hasPeriod = showPunctuation
+    val hasTashkeel = showTashkeel && !showPunctuation
+    val enterBoostUnits = if (hasTashkeel) 0.85f else 0f
 
     val leftItemCount = 1 + (if (hasComma) 1 else 0) + (if (hasEmoji) 1 else 0) + (if (hasGlobe) 1 else 0)
-    val rightItemCount = 1 + (if (hasPeriod) 1 else 0)
+    val rightItemCount = 1 + (if (hasPeriod) 1 else 0) + (if (hasTashkeel) 1 else 0)
 
-    // Baseline capacity when space is at maximum limit (spanning x to n):
-    // Left cluster comfortably accommodates up to 2 items (123 + emoji/globe/comma).
-    // Right cluster accommodates up to 2 items (period + return).
     val extraLeftItems = (leftItemCount - 2).coerceAtLeast(0)
     val extraRightItems = (rightItemCount - 2).coerceAtLeast(0)
     val totalExtraItems = extraLeftItems + extraRightItems
 
-    val extraItemSlotWidth = unitKeyWidth + keyGap
-    val spaceShrinkAmount = extraItemSlotWidth * totalExtraItems
+    val geometry =
+      computeIosBottomRowGeometry(
+        totalWidthPx = totalWidthPx,
+        keyGapPx = keyGapPx,
+        isLatin = language != KeyboardLanguage.ARABIC,
+        extraItemsCount = totalExtraItems,
+        extraLeftItems = extraLeftItems,
+        extraRightItems = extraRightItems,
+        extraRightWeightUnits = enterBoostUnits,
+      )
 
-    // Spacebar: maximum width matches x to n inclusive (5 keys + 4 gaps).
-    // When there are more items, Spacebar shrinks to give room for each extra item
-    // to be displayed in a consistent, standard key size.
-    val maxSpaceWidth = ((unitKeyWidth * 5.00f) + (keyGap * 4)).coerceAtLeast(0.dp)
-    val spaceWidth =
-      (maxSpaceWidth - spaceShrinkAmount).coerceAtLeast((unitKeyWidth * 2.5f) + keyGap)
+    val leftClusterWidth = with(density) { geometry.leftClusterWidth.toDp() }
+    val spaceWidth = with(density) { geometry.spaceWidth.toDp() }
+    val rightClusterWidth = with(density) { geometry.rightClusterWidth.toDp() }
 
-    // Left cluster expands when there are extra left items
-    val baseLeftClusterWidth =
-      ((unitKeyWidth * (if (isLatin) 2.38f else 3.0f)) + keyGap).coerceAtLeast(0.dp)
-    val leftClusterWidth =
-      (baseLeftClusterWidth + (extraItemSlotWidth * extraLeftItems)).coerceAtLeast(0.dp)
-
-    // Right cluster takes remaining width so the entire row sums exactly to totalWidth
-    val rightClusterWidth =
-      (totalWidth - leftClusterWidth - spaceWidth - (keyGap * 2)).coerceAtLeast(0.dp)
+    val leftWeights =
+      computeLeftClusterWeights(
+        showPunctuation = showPunctuation,
+        showEmoji = hasEmoji,
+        showGlobe = hasGlobe,
+      )
 
     Row(
       modifier = Modifier.fillMaxSize(),
@@ -2910,8 +3477,6 @@ private fun BottomControlRow(
           modifier = Modifier.fillMaxSize(),
           horizontalArrangement = Arrangement.spacedBy(keyGap),
         ) {
-          val switchWeight = if (leftItemCount > 1) 1.38f else 1.0f
-
           TrackKeyBoundsEffect(CTRL_LEFT_SWITCH, bounds)
           AppleKeycap(
             label = leftLabel,
@@ -2921,7 +3486,7 @@ private fun BottomControlRow(
             fontSizeSp = functionFontSp,
             transparency = transparency,
             modifier = Modifier
-              .weight(switchWeight)
+              .weight(leftWeights.switchWeight)
               .fillMaxHeight()
               .trackCtrl(CTRL_LEFT_SWITCH)
               .testTag("key_layer_switch"),
@@ -2938,7 +3503,7 @@ private fun BottomControlRow(
                 fontSizeSp = (if (keyHeight < 38.dp) 18f else 21f) * charScale.coerceIn(0.75f, 1.35f),
                 transparency = transparency,
                 modifier = Modifier
-                  .weight(1.0f)
+                  .weight(leftWeights.commaWeight)
                   .fillMaxHeight()
                   .trackCtrl(CTRL_COMMA)
                   .testTag("key_comma"),
@@ -2956,7 +3521,7 @@ private fun BottomControlRow(
                 theme = theme,
                 transparency = transparency,
                 modifier = Modifier
-                  .weight(1.0f)
+                  .weight(leftWeights.emojiWeight)
                   .fillMaxHeight()
                   .trackCtrl(CTRL_EMOJI)
                   .testTag("key_emoji"),
@@ -2964,13 +3529,13 @@ private fun BottomControlRow(
                 AppleIosEmojiIcon(
                   tint = Color(theme.specialKeyTextColor),
                   isDark = theme.isDark,
-                  modifier = Modifier.size(if (keyHeight < 38.dp) 19.dp else 21.5.dp),
+                  modifier = Modifier.size(if (keyHeight < 38.dp) 19.5.dp else 22.dp),
                 )
               }
             }
           }
 
-          if (showGlobe && !showPunctuation) {
+          if (hasGlobe) {
             key(CTRL_GLOBE) {
               TrackKeyBoundsEffect(CTRL_GLOBE, bounds)
               AppleKeycap(
@@ -2980,7 +3545,7 @@ private fun BottomControlRow(
                 theme = theme,
                 transparency = transparency,
                 modifier = Modifier
-                  .weight(1.0f)
+                  .weight(leftWeights.globeWeight)
                   .fillMaxHeight()
                   .trackCtrl(CTRL_GLOBE)
                   .testTag("key_globe"),
@@ -2990,7 +3555,7 @@ private fun BottomControlRow(
                   isDark = theme.isDark,
                   modifier = Modifier
                     .semantics { contentDescription = "Switch language or keyboard" }
-                    .size(if (keyHeight < 38.dp) 19.dp else 21.5.dp),
+                    .size(if (keyHeight < 38.dp) 19.5.dp else 22.dp),
                 )
               }
             }
@@ -3023,20 +3588,28 @@ private fun BottomControlRow(
           .testTag("key_space"),
       ) {
         if (useMinimalSpace) {
+          val isArabicBadge = language == KeyboardLanguage.ARABIC
           Box(
             modifier = Modifier
               .fillMaxSize()
-              .padding(end = 8.dp, bottom = 3.dp),
+              .padding(end = 7.dp, bottom = 3.5.dp),
           ) {
             Text(
               text = language.shortBadge,
-              color = Color(theme.keyTextColor).copy(alpha = 0.62f),
+              color = Color(theme.keyTextColor).copy(alpha = 0.48f),
               fontFamily = LocalKeyboardFontFamily.current,
               fontWeight = FontWeight.Medium,
-              fontSize = if (keyHeight < 38.dp) 11.5.sp else 13.sp,
-              lineHeight = 14.sp,
+              fontSize = if (keyHeight < 38.dp) 9.5.sp else 10.5.sp,
+              letterSpacing = if (isArabicBadge) 0.sp else (-0.4).sp,
+              style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)),
+              maxLines = 1,
+              softWrap = false,
               modifier = Modifier
                 .align(Alignment.BottomEnd)
+                .graphicsLayer {
+                  scaleX = if (isArabicBadge) 0.88f else 0.78f
+                  transformOrigin = TransformOrigin(1f, 1f)
+                }
                 .testTag("space_minimal_lang_badge"),
             )
           }
@@ -3051,7 +3624,7 @@ private fun BottomControlRow(
         }
       }
 
-      // 3. Right Cluster (Return / Enter + optional period in symbols mode)
+      // 3. Right Cluster (optional Arabic Tashkeel / period in symbols + Return / Enter)
       Box(
         modifier = Modifier
           .width(rightClusterWidth)
@@ -3080,6 +3653,31 @@ private fun BottomControlRow(
             }
           }
 
+          if (hasTashkeel) {
+            key(CTRL_TASHKEEL) {
+              TrackKeyBoundsEffect(CTRL_TASHKEEL, bounds)
+              AppleKeycap(
+                label = "",
+                isSpecial = false,
+                isPressed = pressedCtrl == CTRL_TASHKEEL,
+                theme = theme,
+                transparency = transparency,
+                modifier = Modifier
+                  .weight(1.0f)
+                  .fillMaxHeight()
+                  .trackCtrl(CTRL_TASHKEEL)
+                  .testTag("key_tashkeel"),
+              ) {
+                AppleIosTashkeelIcon(
+                  tint = Color(theme.keyTextColor),
+                  modifier = Modifier
+                    .semantics { contentDescription = "Arabic diacritics" }
+                    .size(if (keyHeight < 38.dp) 19.5.dp else 22.dp),
+                )
+              }
+            }
+          }
+
           TrackKeyBoundsEffect(CTRL_ENTER, bounds)
           AppleKeycap(
             label = "",
@@ -3089,7 +3687,13 @@ private fun BottomControlRow(
             theme = theme,
             transparency = transparency,
             modifier = Modifier
-              .weight(if (showPunctuation) 1.38f else 1.0f)
+              .weight(
+                when {
+                  hasTashkeel -> 1.38f + enterBoostUnits
+                  showPunctuation -> 1.38f
+                  else -> 1.0f
+                },
+              )
               .fillMaxHeight()
               .trackCtrl(CTRL_ENTER)
               .testTag("key_return"),
@@ -3105,5 +3709,35 @@ private fun BottomControlRow(
         }
       }
     }
+
+    val activeCtrlPopup =
+      popupCtrlId?.takeIf { it == CTRL_TASHKEEL && keyPopupEnabled && !tashkeelOptionsVisible }
+    val ctrlPopupRect = activeCtrlPopup?.let { bounds.rects[it] }
+    val tashkeelAltLabels =
+      if (tashkeelOptionsVisible) ARABIC_TASHKEEL_OPTIONS.map { it.displayLabel } else null
+    KeyboardOverlayPopupHost(
+      popupLabel = if (activeCtrlPopup != null && ctrlPopupRect != null) TASHKEEL_KEY_LABEL else null,
+      popupKeyRect = ctrlPopupRect,
+      popupAnimation = keyPopupAnimation,
+      popupFontSizeSp = 28f * charScale.coerceIn(0.8f, 1.18f),
+      accentAlternates = tashkeelAltLabels,
+      accentSelectedIndex = tashkeelSelectedIndex,
+      accentKeyRect = if (tashkeelOptionsVisible) tashkeelBaseRect else null,
+      accentCharScale = charScale,
+      theme = theme,
+      containerWidthPx = rowWidthPx,
+      gridCoordinates = rowCoords,
+      popupIcon =
+        if (activeCtrlPopup != null && ctrlPopupRect != null) {
+          {
+            AppleIosTashkeelIcon(
+              tint = Color(theme.popupTextColor),
+              modifier = Modifier.size(28.dp),
+            )
+          }
+        } else {
+          null
+        },
+    )
   }
 }

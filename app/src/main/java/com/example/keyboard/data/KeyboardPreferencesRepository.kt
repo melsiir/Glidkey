@@ -79,8 +79,11 @@ class KeyboardPreferencesRepository(private val context: Context) {
     val SHOW_CONTEXTUAL_EMOJI_SUGGESTIONS = booleanPreferencesKey("show_contextual_emoji_suggestions")
     val EMOJI_SUGGESTION_MIN_CHARS = intPreferencesKey("emoji_suggestion_min_chars")
     val KEYBOARD_TOP_CURVE_ENABLED = booleanPreferencesKey("keyboard_top_curve_enabled")
+    val ARABIC_TASHKEEL_KEY_ENABLED = booleanPreferencesKey("arabic_tashkeel_key_enabled")
     val ONE_HANDED_MODE = stringPreferencesKey("one_handed_mode")
     val ONE_HANDED_WIDTH_FRACTION = floatPreferencesKey("one_handed_width_fraction")
+    val ONE_HANDED_HEIGHT_SCALE = floatPreferencesKey("one_handed_height_scale")
+    val ONE_HANDED_VERTICAL_OFFSET_DP = floatPreferencesKey("one_handed_vertical_offset_dp")
     val FLOATING_OFFSET_X_FRACTION = floatPreferencesKey("floating_offset_x_fraction")
     val FLOATING_OFFSET_Y_DP = floatPreferencesKey("floating_offset_y_dp")
   }
@@ -109,7 +112,7 @@ class KeyboardPreferencesRepository(private val context: Context) {
         customSpecialKeyColor = prefs[Keys.CUSTOM_SPECIAL_KEY_COLOR] ?: 0xFFC5CEE0,
         customTextColor = prefs[Keys.CUSTOM_TEXT_COLOR] ?: 0xFF111827,
         customAccentColor = prefs[Keys.CUSTOM_ACCENT_COLOR] ?: 0xFF007AFF,
-        keyCornerRadiusDp = prefs[Keys.KEY_CORNER_RADIUS] ?: 6.5f,
+        keyCornerRadiusDp = prefs[Keys.KEY_CORNER_RADIUS] ?: 8.5f,
         showKeyShadows = prefs[Keys.SHOW_KEY_SHADOWS] ?: true,
         showKeyBorders = prefs[Keys.SHOW_KEY_BORDERS] ?: false,
         gestureTypingEnabled = prefs[Keys.GESTURE_TYPING_ENABLED] ?: true,
@@ -144,9 +147,9 @@ class KeyboardPreferencesRepository(private val context: Context) {
         keyboardFontId = prefs[Keys.KEYBOARD_FONT_ID] ?: KeyboardFontOption.IOS_CLEAN.id,
         customFontPath = prefs[Keys.CUSTOM_FONT_PATH],
         customFontName = prefs[Keys.CUSTOM_FONT_NAME],
-        keyPaddingDp = (prefs[Keys.KEY_PADDING_DP] ?: 5f).coerceIn(2f, 12f),
-        rowSpacingDp = (prefs[Keys.ROW_SPACING_DP] ?: 8f).coerceIn(3f, 16f),
-        bottomMarginDp = (prefs[Keys.BOTTOM_MARGIN_DP] ?: 6f).coerceIn(0f, 28f),
+        keyPaddingDp = (prefs[Keys.KEY_PADDING_DP] ?: 6f).coerceIn(2f, 12f),
+        rowSpacingDp = (prefs[Keys.ROW_SPACING_DP] ?: 10f).coerceIn(3f, 16f),
+        bottomMarginDp = (prefs[Keys.BOTTOM_MARGIN_DP] ?: 8f).coerceIn(0f, 28f),
         keyboardHeightScale = (prefs[Keys.KEYBOARD_HEIGHT_SCALE] ?: 1.0f).coerceIn(0.75f, 1.35f),
         useWallpaperBackground = prefs[Keys.USE_WALLPAPER_BACKGROUND] ?: false,
         wallpaperImagePath = prefs[Keys.WALLPAPER_IMAGE_PATH],
@@ -163,12 +166,25 @@ class KeyboardPreferencesRepository(private val context: Context) {
         showContextualEmojiSuggestions = prefs[Keys.SHOW_CONTEXTUAL_EMOJI_SUGGESTIONS] ?: true,
         emojiSuggestionMinChars = (prefs[Keys.EMOJI_SUGGESTION_MIN_CHARS] ?: 3).coerceIn(3, 6),
         keyboardTopCurveEnabled = prefs[Keys.KEYBOARD_TOP_CURVE_ENABLED] ?: false,
+        arabicTashkeelKeyEnabled = prefs[Keys.ARABIC_TASHKEEL_KEY_ENABLED] ?: true,
         oneHandedMode =
           prefs[Keys.ONE_HANDED_MODE]?.let { runCatching { OneHandedMode.valueOf(it) }.getOrNull() }
             ?: OneHandedMode.OFF,
-        oneHandedWidthFraction = (prefs[Keys.ONE_HANDED_WIDTH_FRACTION] ?: 0.78f).coerceIn(0.68f, 0.88f),
-        floatingOffsetXFraction = (prefs[Keys.FLOATING_OFFSET_X_FRACTION] ?: 0.5f).coerceIn(0f, 1f),
-        floatingOffsetYDp = (prefs[Keys.FLOATING_OFFSET_Y_DP] ?: 16f).coerceIn(0f, 140f),
+        oneHandedWidthFraction =
+          (prefs[Keys.ONE_HANDED_WIDTH_FRACTION] ?: KeyboardSettings.DEFAULT_ONE_HANDED_WIDTH)
+            .coerceIn(KeyboardSettings.ONE_HANDED_WIDTH_MIN, KeyboardSettings.ONE_HANDED_WIDTH_MAX),
+        oneHandedHeightScale =
+          (prefs[Keys.ONE_HANDED_HEIGHT_SCALE] ?: KeyboardSettings.DEFAULT_ONE_HANDED_HEIGHT_SCALE)
+            .coerceIn(KeyboardSettings.ONE_HANDED_HEIGHT_MIN, KeyboardSettings.ONE_HANDED_HEIGHT_MAX),
+        oneHandedVerticalOffsetDp =
+          (prefs[Keys.ONE_HANDED_VERTICAL_OFFSET_DP] ?: KeyboardSettings.DEFAULT_ONE_HANDED_VERTICAL_OFFSET_DP)
+            .coerceIn(0f, KeyboardSettings.ONE_HANDED_VERTICAL_OFFSET_MAX_DP),
+        floatingOffsetXFraction =
+          (prefs[Keys.FLOATING_OFFSET_X_FRACTION] ?: KeyboardSettings.DEFAULT_FLOATING_X)
+            .coerceIn(0f, 1f),
+        floatingOffsetYDp =
+          (prefs[Keys.FLOATING_OFFSET_Y_DP] ?: KeyboardSettings.DEFAULT_FLOATING_Y_DP)
+            .coerceIn(0f, KeyboardSettings.FLOATING_OFFSET_Y_MAX_DP),
       )
     }
 
@@ -474,20 +490,39 @@ class KeyboardPreferencesRepository(private val context: Context) {
     context.glideKeyDataStore.edit { it[Keys.KEYBOARD_TOP_CURVE_ENABLED] = enabled }
   }
 
+  suspend fun setArabicTashkeelKeyEnabled(enabled: Boolean) {
+    context.glideKeyDataStore.edit { it[Keys.ARABIC_TASHKEEL_KEY_ENABLED] = enabled }
+  }
+
   suspend fun setOneHandedMode(mode: OneHandedMode) {
     context.glideKeyDataStore.edit { it[Keys.ONE_HANDED_MODE] = mode.name }
   }
 
   suspend fun setOneHandedWidthFraction(fraction: Float) {
     context.glideKeyDataStore.edit {
-      it[Keys.ONE_HANDED_WIDTH_FRACTION] = fraction.coerceIn(0.68f, 0.88f)
+      it[Keys.ONE_HANDED_WIDTH_FRACTION] =
+        fraction.coerceIn(KeyboardSettings.ONE_HANDED_WIDTH_MIN, KeyboardSettings.ONE_HANDED_WIDTH_MAX)
+    }
+  }
+
+  suspend fun setOneHandedHeightScale(scale: Float) {
+    context.glideKeyDataStore.edit {
+      it[Keys.ONE_HANDED_HEIGHT_SCALE] =
+        scale.coerceIn(KeyboardSettings.ONE_HANDED_HEIGHT_MIN, KeyboardSettings.ONE_HANDED_HEIGHT_MAX)
+    }
+  }
+
+  suspend fun setOneHandedVerticalOffsetDp(offsetDp: Float) {
+    context.glideKeyDataStore.edit {
+      it[Keys.ONE_HANDED_VERTICAL_OFFSET_DP] =
+        offsetDp.coerceIn(0f, KeyboardSettings.ONE_HANDED_VERTICAL_OFFSET_MAX_DP)
     }
   }
 
   suspend fun setFloatingPosition(xFraction: Float, yDp: Float) {
     context.glideKeyDataStore.edit {
       it[Keys.FLOATING_OFFSET_X_FRACTION] = xFraction.coerceIn(0f, 1f)
-      it[Keys.FLOATING_OFFSET_Y_DP] = yDp.coerceIn(0f, 140f)
+      it[Keys.FLOATING_OFFSET_Y_DP] = yDp.coerceIn(0f, KeyboardSettings.FLOATING_OFFSET_Y_MAX_DP)
     }
   }
 }

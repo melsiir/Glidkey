@@ -487,6 +487,8 @@ fun PlaygroundScreen(
           },
           onSetOneHandedMode = { mode -> viewModel.setOneHandedMode(mode) },
           onSetOneHandedWidthFraction = { fraction -> viewModel.setOneHandedWidthFraction(fraction) },
+          onSetOneHandedHeightScale = { scale -> viewModel.setOneHandedHeightScale(scale) },
+          onSetOneHandedVerticalOffsetDp = { offsetDp -> viewModel.setOneHandedVerticalOffsetDp(offsetDp) },
           onSetFloatingPosition = { x, y -> viewModel.setFloatingPosition(x, y) },
         )
       }
@@ -530,6 +532,8 @@ fun PlaygroundScreen(
         },
         onSetOneHandedMode = { mode -> viewModel.setOneHandedMode(mode) },
         onSetOneHandedWidthFraction = { fraction -> viewModel.setOneHandedWidthFraction(fraction) },
+        onSetOneHandedHeightScale = { scale -> viewModel.setOneHandedHeightScale(scale) },
+        onSetOneHandedVerticalOffsetDp = { offsetDp -> viewModel.setOneHandedVerticalOffsetDp(offsetDp) },
         onSetFloatingPosition = { x, y -> viewModel.setFloatingPosition(x, y) },
       )
     }

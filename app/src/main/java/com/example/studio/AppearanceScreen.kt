@@ -291,7 +291,7 @@ fun AppearanceScreen(
                 IosInsetDivider()
                 IosToggleRow(
                   title = "Key Drop-Shadows",
-                  subtitle = "Classic tactile iOS 1.5dp shadow lip",
+                  subtitle = "Soft iOS ambient depth & tactile bottom shadow",
                   checked = settings.showKeyShadows,
                   onCheckedChange = {
                     viewModel.updateKeyStyling(settings.keyCornerRadiusDp, it, settings.showKeyBorders)
