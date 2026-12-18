@@ -36,13 +36,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ColorLens
-import androidx.compose.material.icons.filled.Keyboard
-import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.outlined.ColorLens
-import androidx.compose.material.icons.outlined.Keyboard
-import androidx.compose.material.icons.outlined.Tune
+import androidx.annotation.DrawableRes
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
@@ -64,8 +58,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -82,13 +76,13 @@ import com.example.ui.theme.GlideKeyStudioTheme
 
 private enum class StudioTab(
   val label: String,
-  val selectedIcon: ImageVector,
-  val unselectedIcon: ImageVector,
+  @DrawableRes val selectedIconRes: Int,
+  @DrawableRes val unselectedIconRes: Int,
   val testTag: String,
 ) {
-  PLAYGROUND("Keyboard", Icons.Filled.Keyboard, Icons.Outlined.Keyboard, "nav_playground"),
-  THEMES("Appearance", Icons.Filled.ColorLens, Icons.Outlined.ColorLens, "nav_themes"),
-  SETTINGS("Settings", Icons.Filled.Tune, Icons.Outlined.Tune, "nav_settings"),
+  PLAYGROUND("Keyboard", R.drawable.ic_sf_keyboard_fill, R.drawable.ic_sf_keyboard, "nav_playground"),
+  THEMES("Appearance", R.drawable.ic_sf_paintpalette_fill, R.drawable.ic_sf_paintpalette, "nav_themes"),
+  SETTINGS("Settings", R.drawable.ic_sf_gearshape_fill, R.drawable.ic_sf_gearshape, "nav_settings"),
 }
 
 class MainActivity : ComponentActivity() {
@@ -151,8 +145,9 @@ fun GlideKeyStudioApp(
                 },
                 icon = {
                   Icon(
-                    imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                    painter = painterResource(if (selected) tab.selectedIconRes else tab.unselectedIconRes),
                     contentDescription = tab.label,
+                    modifier = Modifier.size(22.dp),
                   )
                 },
                 label = { Text(tab.label) },
@@ -293,7 +288,7 @@ private fun IosLiquidGlassBottomBar(
             verticalArrangement = Arrangement.Center,
           ) {
             Icon(
-              imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+              painter = painterResource(if (selected) tab.selectedIconRes else tab.unselectedIconRes),
               contentDescription = tab.label,
               tint = tint,
               modifier = Modifier.size(22.dp),

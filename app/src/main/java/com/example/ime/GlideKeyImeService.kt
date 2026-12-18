@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.tappableElement
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -101,6 +102,7 @@ class GlideKeyImeService :
   private var lastAppliedSemRadius: Int = -1
   private var lastAppliedTopCurve: Boolean? = null
   private var lastAppliedLightNavBars: Boolean? = null
+  private var lastAppliedFloatingLayout: Boolean? = null
   @Volatile
   private var floatingBoundsRect: android.graphics.Rect? = null
 
@@ -276,6 +278,12 @@ class GlideKeyImeService :
                 .union(WindowInsets.displayCutout)
                 .only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
             )
+          val floatingTopInsets =
+            Modifier.windowInsetsPadding(
+              WindowInsets.statusBars
+                .union(WindowInsets.displayCutout)
+                .only(WindowInsetsSides.Top)
+            )
 
           AppleStyleKeyboard(
             controller = controller,
@@ -360,7 +368,15 @@ class GlideKeyImeService :
                 window?.window?.decorView?.invalidate()
               }
             },
+            onSetTranslateLanguages = { src, dst ->
+              latestSettings = latestSettings.copy(
+                translateSourceLangCode = src,
+                translateTargetLangCode = dst,
+              )
+              serviceScope.launch { repository.setTranslateLanguages(src, dst) }
+            },
             bottomInsetsModifier = bottomAndSideInsets,
+            floatingTopInsetsModifier = floatingTopInsets,
           )
         }
       }
@@ -438,6 +454,7 @@ class GlideKeyImeService :
     lastAppliedSemRadius = -1
     lastAppliedTopCurve = null
     lastAppliedLightNavBars = null
+    lastAppliedFloatingLayout = null
     clipboardMonitor.consumePresentedQuickPaste()
     controller.onInputSessionEnded()
   }
@@ -468,6 +485,7 @@ class GlideKeyImeService :
       lastAppliedSemRadius = -1
       lastAppliedTopCurve = null
       lastAppliedLightNavBars = null
+      lastAppliedFloatingLayout = null
     }
     val win = window?.window
     val appWm = getSystemService(WindowManager::class.java)
@@ -507,6 +525,18 @@ class GlideKeyImeService :
       WindowCompat.getInsetsController(win, win.decorView).isAppearanceLightNavigationBars = lightNavBars
       if (win.decorView.isAttachedToWindow) {
         lastAppliedLightNavBars = lightNavBars
+      }
+    }
+
+    val isFloatingLayout = latestSettings.oneHandedMode == OneHandedMode.FLOATING
+    if (!win.decorView.isAttachedToWindow || lastAppliedFloatingLayout != isFloatingLayout) {
+      win.setLayout(
+        WindowManager.LayoutParams.MATCH_PARENT,
+        if (isFloatingLayout) WindowManager.LayoutParams.MATCH_PARENT
+        else WindowManager.LayoutParams.WRAP_CONTENT,
+      )
+      if (win.decorView.isAttachedToWindow) {
+        lastAppliedFloatingLayout = isFloatingLayout
       }
     }
 

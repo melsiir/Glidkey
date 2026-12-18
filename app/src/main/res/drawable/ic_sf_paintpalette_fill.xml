@@ -1,0 +1,16 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- SF Symbol style filled paintpalette icon with punched-out paint wells -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M 12.2 2.0 C 6.35 2.0 1.85 6.35 1.85 11.75 C 1.85 17.5 6.6 22.0 12.45 22.0 C 14.55 22.0 15.95 20.85 15.95 19.05 C 15.95 18.25 15.6 17.65 15.15 17.1 C 14.8 16.7 14.6 16.3 14.6 15.8 C 14.6 14.9 15.35 14.25 16.3 14.25 H 18.35 C 20.65 14.25 22.15 12.65 22.15 10.35 C 22.15 5.65 17.75 2.0 12.2 2.0 Z
+            M 6.3 12.1 m -1.4 0 a 1.4 1.4 0 1 0 2.8 0 a 1.4 1.4 0 1 0 -2.8 0
+            M 8.0 7.75 m -1.4 0 a 1.4 1.4 0 1 0 2.8 0 a 1.4 1.4 0 1 0 -2.8 0
+            M 12.2 5.95 m -1.4 0 a 1.4 1.4 0 1 0 2.8 0 a 1.4 1.4 0 1 0 -2.8 0
+            M 16.4 7.75 m -1.4 0 a 1.4 1.4 0 1 0 2.8 0 a 1.4 1.4 0 1 0 -2.8 0
+            M 10.65 17.55 m -1.65 0 a 1.65 1.65 0 1 0 3.3 0 a 1.65 1.65 0 1 0 -3.3 0" />
+</vector>

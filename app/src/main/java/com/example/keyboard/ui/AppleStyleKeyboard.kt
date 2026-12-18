@@ -8,6 +8,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
@@ -16,7 +17,10 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -110,8 +114,13 @@ import com.example.keyboard.engine.KeyLayoutCoords
 import com.example.keyboard.engine.KeyPoint
 import com.example.keyboard.engine.KeyboardLanguage
 import com.example.keyboard.engine.KeyboardLayer
+import com.example.keyboard.engine.MlKitTranslateBackend
 import com.example.keyboard.engine.ShiftState
+import com.example.keyboard.engine.SupportedTranslationLanguages
 import com.example.keyboard.engine.SystemEmojiCatalog
+import com.example.keyboard.engine.TranslateBackend
+import com.example.keyboard.engine.TranslationLanguage
+import com.example.keyboard.engine.TranslationResultState
 import com.example.keyboard.theme.GlobeKeyAction
 import com.example.keyboard.theme.KeyboardSettings
 import com.example.keyboard.theme.KeyboardThemeSpec
@@ -119,6 +128,7 @@ import com.example.keyboard.theme.OneHandedMode
 import com.example.keyboard.theme.SpaceSwipeAction
 import com.example.keyboard.theme.rememberKeyboardFontFamily
 import com.example.keyboard.theme.rememberResolvedKeyboardTheme
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -552,6 +562,14 @@ private enum class KeyboardVisualSurface {
   EMOJI_GRID,
   NUMBER_PAD,
   CLIPBOARD,
+  TRANSLATE_PICKER,
+}
+
+private enum class HeaderStripMode {
+  SUGGESTIONS,
+  EMOJI_SEARCH,
+  TRANSLATE,
+  HIDDEN,
 }
 
 @Composable
@@ -580,7 +598,10 @@ fun AppleStyleKeyboard(
   onSetOneHandedVerticalOffsetDp: ((Float) -> Unit)? = null,
   onSetFloatingPosition: ((Float, Float) -> Unit)? = null,
   onFloatingBoundsChanged: ((android.graphics.Rect?) -> Unit)? = null,
+  onSetTranslateLanguages: ((String, String) -> Unit)? = null,
+  translateBackend: TranslateBackend? = null,
   bottomInsetsModifier: Modifier = Modifier,
+  floatingTopInsetsModifier: Modifier = Modifier,
   modifier: Modifier = Modifier,
 ) {
   val uiState by controller.uiState.collectAsState()
@@ -594,6 +615,47 @@ fun AppleStyleKeyboard(
   var emojiSearchQuery by rememberSaveable { mutableStateOf("") }
   var emojiSearchLayer by remember { mutableStateOf(KeyboardLayer.QWERTY) }
   var emojiSearchShift by remember { mutableStateOf(ShiftState.OFF) }
+  var isTranslatingMode by rememberSaveable { mutableStateOf(false) }
+  var translateInputText by rememberSaveable { mutableStateOf("") }
+  var translatePickerTarget by remember { mutableStateOf(TranslatePickerTarget.NONE) }
+  var localTranslateSource by remember(settings.translateSourceLangCode) {
+    mutableStateOf(settings.translateSourceLangCode)
+  }
+  var localTranslateTarget by remember(settings.translateTargetLangCode) {
+    mutableStateOf(settings.translateTargetLangCode)
+  }
+  var translateResultState by remember {
+    mutableStateOf<TranslationResultState>(TranslationResultState.Idle)
+  }
+  var liveTranslatedText by remember { mutableStateOf("") }
+  var liveTranslatedLength by remember { mutableIntStateOf(0) }
+  var downloadedTranslateModels by remember { mutableStateOf<Set<String>>(emptySet()) }
+  var lastDetectedSourceCode by remember { mutableStateOf("en") }
+  var translateRetryNonce by remember { mutableIntStateOf(0) }
+  var ownedTranslateBackend by remember { mutableStateOf<TranslateBackend?>(null) }
+  var activeDownloadJob by remember { mutableStateOf<Job?>(null) }
+  val translateScope = rememberCoroutineScope()
+  val syncLiveTranslationToTarget: (String) -> Unit = { nextText ->
+    if (nextText != liveTranslatedText) {
+      controller.replaceLiveTranslation(liveTranslatedLength, nextText)
+      liveTranslatedText = nextText
+      liveTranslatedLength = nextText.length
+    }
+  }
+  val finalizeLiveTranslation: () -> Unit = {
+    liveTranslatedText = ""
+    liveTranslatedLength = 0
+    translateInputText = ""
+    translateResultState = TranslationResultState.Idle
+    controller.syncAutoCapitalization(settings)
+  }
+  DisposableEffect(Unit) {
+    onDispose {
+      activeDownloadJob?.cancel()
+      activeDownloadJob = null
+      ownedTranslateBackend?.close()
+    }
+  }
   var selectedEmojiCategory by remember {
     mutableStateOf(
       if (settings.recentEmojis.isNotEmpty()) EmojiCategory.RECENT else EmojiCategory.SMILEYS
@@ -654,7 +716,19 @@ fun AppleStyleKeyboard(
   LaunchedEffect(uiState.layer) {
     if (uiState.layer == KeyboardLayer.CLIPBOARD) {
       isStripToolsExpanded = false
+      if (isTranslatingMode) {
+        finalizeLiveTranslation()
+        isTranslatingMode = false
+        translatePickerTarget = TranslatePickerTarget.NONE
+      }
       onSyncSystemClipboard?.invoke()
+    }
+    if (uiState.layer == KeyboardLayer.EMOJI || uiState.layer == KeyboardLayer.NUMBER_PAD) {
+      if (isTranslatingMode) {
+        finalizeLiveTranslation()
+        isTranslatingMode = false
+        translatePickerTarget = TranslatePickerTarget.NONE
+      }
     }
     if (uiState.layer != KeyboardLayer.EMOJI) {
       isEmojiSearching = false
@@ -662,6 +736,84 @@ fun AppleStyleKeyboard(
       emojiSearchLayer = KeyboardLayer.QWERTY
       emojiSearchShift = ShiftState.OFF
     }
+  }
+
+  LaunchedEffect(isTranslatingMode, translateBackend) {
+    if (isTranslatingMode) {
+      val backend =
+        translateBackend ?: ownedTranslateBackend ?: MlKitTranslateBackend().also {
+          ownedTranslateBackend = it
+        }
+      downloadedTranslateModels = backend.getDownloadedLanguageCodes()
+    } else {
+      activeDownloadJob?.cancel()
+      activeDownloadJob = null
+      translatePickerTarget = TranslatePickerTarget.NONE
+      translateResultState = TranslationResultState.Idle
+    }
+  }
+
+  LaunchedEffect(
+    isTranslatingMode,
+    translateInputText,
+    localTranslateSource,
+    localTranslateTarget,
+    downloadedTranslateModels,
+    translateRetryNonce,
+    translateBackend,
+  ) {
+    if (!isTranslatingMode) return@LaunchedEffect
+    val trimmed = translateInputText.trim()
+    if (trimmed.isEmpty()) {
+      // Immediately delete live translated text from the target field when draft is cleared
+      if (liveTranslatedLength > 0) {
+        syncLiveTranslationToTarget("")
+      }
+      if (activeDownloadJob?.isActive != true) {
+        translateResultState = TranslationResultState.Idle
+      }
+      return@LaunchedEffect
+    }
+    val backend = translateBackend ?: ownedTranslateBackend ?: return@LaunchedEffect
+    delay(260L)
+    val resolvedSource =
+      if (localTranslateSource == TranslationLanguage.AUTO_CODE) {
+        val detected = backend.identifyLanguage(trimmed)
+        if (detected != null) {
+          lastDetectedSourceCode = detected
+          detected
+        } else {
+          lastDetectedSourceCode
+        }
+      } else {
+        lastDetectedSourceCode = localTranslateSource
+        localTranslateSource
+      }
+    if (resolvedSource == localTranslateTarget) {
+      syncLiveTranslationToTarget(trimmed)
+      translateResultState = TranslationResultState.Ready(trimmed, resolvedSource)
+      return@LaunchedEffect
+    }
+    val missing = buildList {
+      if (resolvedSource !in downloadedTranslateModels) add(resolvedSource)
+      if (localTranslateTarget !in downloadedTranslateModels) add(localTranslateTarget)
+    }
+    if (missing.isNotEmpty()) {
+      if (activeDownloadJob?.isActive == true) return@LaunchedEffect
+      val label = SupportedTranslationLanguages.displayName(missing.first())
+      val packSize = SupportedTranslationLanguages.totalPackSizeLabel(missing)
+      translateResultState = TranslationResultState.ModelMissing(missing, label, packSize)
+      return@LaunchedEffect
+    }
+    translateResultState = TranslationResultState.Translating
+    val result = backend.translate(trimmed, resolvedSource, localTranslateTarget)
+    translateResultState = result.fold(
+      onSuccess = { translated ->
+        syncLiveTranslationToTarget(translated)
+        TranslationResultState.Ready(translated, resolvedSource)
+      },
+      onFailure = { error -> TranslationResultState.Error(error.message ?: "Translation failed") },
+    )
   }
 
   val context = LocalContext.current
@@ -786,15 +938,15 @@ fun AppleStyleKeyboard(
     else settings.bottomMarginDp.coerceIn(0f, 28f).dp
 
   val visualSurface =
-    when (uiState.layer) {
-      KeyboardLayer.EMOJI ->
+    when {
+      isTranslatingMode && translatePickerTarget != TranslatePickerTarget.NONE ->
+        KeyboardVisualSurface.TRANSLATE_PICKER
+      uiState.layer == KeyboardLayer.EMOJI ->
         if (isEmojiSearching) KeyboardVisualSurface.MAIN_TYPING
         else KeyboardVisualSurface.EMOJI_GRID
-      KeyboardLayer.NUMBER_PAD -> KeyboardVisualSurface.NUMBER_PAD
-      KeyboardLayer.CLIPBOARD -> KeyboardVisualSurface.CLIPBOARD
-      KeyboardLayer.QWERTY,
-      KeyboardLayer.SYMBOLS_123,
-      KeyboardLayer.SYMBOLS_EXT -> KeyboardVisualSurface.MAIN_TYPING
+      uiState.layer == KeyboardLayer.NUMBER_PAD -> KeyboardVisualSurface.NUMBER_PAD
+      uiState.layer == KeyboardLayer.CLIPBOARD -> KeyboardVisualSurface.CLIPBOARD
+      else -> KeyboardVisualSurface.MAIN_TYPING
     }
 
   var settledVisualSurface by remember { mutableStateOf(visualSurface) }
@@ -897,7 +1049,7 @@ fun AppleStyleKeyboard(
     LocalLayoutDirection provides LayoutDirection.Ltr,
     LocalKeyboardFontFamily provides keyboardFontFamily,
   ) {
-    Box(modifier = modifier.fillMaxWidth()) {
+    Box(modifier = if (isFloating) modifier.fillMaxSize() else modifier.fillMaxWidth()) {
       if (!isFloating) {
         Box(
           modifier = Modifier
@@ -949,19 +1101,14 @@ fun AppleStyleKeyboard(
               .zIndex(2f)
               .drawBehind {
                 val r = topCurveRadiusDp.toPx().coerceAtMost(size.width * 0.45f)
-                val strokeW = 1.dp.toPx()
-                val inset = strokeW * 0.5f + 0.25.dp.toPx()
+                val strokeW = 0.5.dp.toPx()
+                val inset = strokeW * 0.5f + 0.1.dp.toPx()
                 if (size.width <= strokeW * 2f || size.height <= strokeW * 2f || r <= inset + 1f) {
                   return@drawBehind
                 }
-                val edgeFadeBottom = (r * 3.0f).coerceAtMost(size.height * 0.55f).coerceAtLeast(r)
                 val topAlpha = if (theme.isDark) 0.24f else 0.52f
-                val cornerAlpha = if (theme.isDark) 0.18f else 0.38f
-                val rFraction =
-                  ((r - inset) / (edgeFadeBottom - inset).coerceAtLeast(1f)).coerceIn(0.05f, 0.95f)
+                val cornerAlpha = if (theme.isDark) 0.14f else 0.30f
                 val path = Path().apply {
-                  moveTo(inset, edgeFadeBottom)
-                  lineTo(inset, r)
                   arcTo(
                     rect = androidx.compose.ui.geometry.Rect(
                       left = inset,
@@ -971,7 +1118,7 @@ fun AppleStyleKeyboard(
                     ),
                     startAngleDegrees = 180f,
                     sweepAngleDegrees = 90f,
-                    forceMoveTo = false,
+                    forceMoveTo = true,
                   )
                   lineTo(size.width - r, inset)
                   arcTo(
@@ -985,14 +1132,13 @@ fun AppleStyleKeyboard(
                     sweepAngleDegrees = 90f,
                     forceMoveTo = false,
                   )
-                  lineTo(size.width - inset, edgeFadeBottom)
                 }
                 val rimBrush = Brush.verticalGradient(
                   0f to Color.White.copy(alpha = topAlpha),
-                  rFraction to Color.White.copy(alpha = cornerAlpha),
+                  0.55f to Color.White.copy(alpha = cornerAlpha),
                   1f to Color.Transparent,
                   startY = inset,
-                  endY = edgeFadeBottom,
+                  endY = r,
                 )
                 drawPath(
                   path = path,
@@ -1004,18 +1150,20 @@ fun AppleStyleKeyboard(
         }
       }
 
-      val maxFloatingTravelDp = 136.dp
       val dockedVerticalOffsetDp =
         if (isOneHanded && !isFloating) localOneHandedVerticalOffsetDp.dp else 0.dp
+      val editOverlayReservedTopDp =
+        if (isOneHanded && !isFloating && isOneHandedResizeActive) 62.dp else 0.dp
       val arenaModifier =
         if (isFloating) {
           Modifier
-            .fillMaxWidth()
+            .fillMaxSize()
+            .then(floatingTopInsetsModifier)
             .then(bottomInsetsModifier)
             .padding(
               start = sideMargin,
               end = sideMargin,
-              top = maxFloatingTravelDp,
+              top = 8.dp,
               bottom = bottomMargin,
             )
         } else {
@@ -1025,7 +1173,7 @@ fun AppleStyleKeyboard(
             .padding(
               start = sideMargin,
               end = sideMargin,
-              top = if (topCurveActive) 4.dp else 0.dp,
+              top = maxOf(editOverlayReservedTopDp, if (topCurveActive) 4.dp else 0.dp),
               bottom = bottomMargin + dockedVerticalOffsetDp,
             )
         }
@@ -1046,21 +1194,52 @@ fun AppleStyleKeyboard(
             else spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow),
           label = "one_handed_keyboard_width",
         )
-        val dockedAlign =
+
+        // Normalized docked side fraction (0f = Left, 1f = Right):
+        // - LEFT <-> RIGHT slides smoothly across with spring physics.
+        // - Restoring to OFF keeps the last side pinned so the keyboard expands from its side
+        //   into the free screen area instead of jumping to center.
+        // - Entering one-handed from OFF snaps immediately to the target side.
+        var previousOneHandedMode by remember { mutableStateOf(localOneHandedMode) }
+        val sideFraction = remember {
+          Animatable(if (localOneHandedMode == OneHandedMode.LEFT) 0f else 1f)
+        }
+        LaunchedEffect(localOneHandedMode) {
+          val prev = previousOneHandedMode
+          previousOneHandedMode = localOneHandedMode
           when (localOneHandedMode) {
-            OneHandedMode.LEFT -> Alignment.BottomStart
-            OneHandedMode.RIGHT -> Alignment.BottomEnd
-            OneHandedMode.FLOATING -> Alignment.BottomStart
-            OneHandedMode.OFF -> Alignment.BottomCenter
+            OneHandedMode.LEFT -> {
+              if (prev == OneHandedMode.RIGHT) {
+                sideFraction.animateTo(
+                  targetValue = 0f,
+                  animationSpec = spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow),
+                )
+              } else {
+                sideFraction.snapTo(0f)
+              }
+            }
+            OneHandedMode.RIGHT -> {
+              if (prev == OneHandedMode.LEFT) {
+                sideFraction.animateTo(
+                  targetValue = 1f,
+                  animationSpec = spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow),
+                )
+              } else {
+                sideFraction.snapTo(1f)
+              }
+            }
+            OneHandedMode.OFF,
+            OneHandedMode.FLOATING -> {
+              // Keep last sideFraction so expansion back to OFF stays anchored to the keyboard's side.
+            }
           }
-        val gutterAlign =
-          when (localOneHandedMode) {
-            OneHandedMode.LEFT -> Alignment.CenterEnd
-            OneHandedMode.RIGHT -> Alignment.CenterStart
-            OneHandedMode.FLOATING,
-            OneHandedMode.OFF -> Alignment.CenterEnd
-          }
+        }
+
+        val maxWidthPx = with(density) { maxWidth.toPx() }
+        val maxHeightPx = with(density) { maxHeight.toPx() }
+        val cardWidthPx = with(density) { animatedKeyboardWidth.toPx() }
         val gutterWidth = (maxWidth - animatedKeyboardWidth).coerceAtLeast(0.dp)
+        val gutterWidthPx = (maxWidthPx - cardWidthPx).coerceAtLeast(0f)
         var dockedHeightPx by remember { mutableIntStateOf(0) }
 
         if (
@@ -1097,14 +1276,25 @@ fun AppleStyleKeyboard(
                 if (dockedHeightPx > 0) Modifier.height(with(density) { dockedHeightPx.toDp() })
                 else Modifier
               )
-              .align(gutterAlign),
+              .align(Alignment.BottomStart)
+              .offset {
+                val sf = sideFraction.value
+                val x = if (sf <= 0.5f) (cardWidthPx + gutterWidthPx * sf).roundToInt() else 0
+                IntOffset(x, 0)
+              }
+              .graphicsLayer {
+                alpha = (abs(sideFraction.value - 0.5f) * 2f).coerceIn(0f, 1f)
+              },
           )
         }
 
         val floatingOuterPad = 6.dp
         val floatingOuterPadPx = with(density) { floatingOuterPad.toPx() }.roundToInt()
-        val maxWidthPx = with(density) { maxWidth.toPx() }
-        val cardWidthPx = with(density) { animatedKeyboardWidth.toPx() }
+        val effectiveFloatingCardHeightPx =
+          if (dockedHeightPx > 0) dockedHeightPx + floatingOuterPadPx * 2
+          else with(density) { 290.dp.toPx() }.roundToInt()
+        val maxYTravelPx = (maxHeightPx - effectiveFloatingCardHeightPx).coerceAtLeast(0f)
+        val maxFloatingYTravelDp = with(density) { maxYTravelPx.toDp().value }
         val maxXTravelPx = (maxWidthPx - (cardWidthPx + floatingOuterPadPx * 2)).coerceAtLeast(1f)
         val floatingXPx =
           ((maxWidthPx - (cardWidthPx + floatingOuterPadPx * 2)).coerceAtLeast(0f) *
@@ -1112,20 +1302,29 @@ fun AppleStyleKeyboard(
             .roundToInt()
         val floatingYPx =
           with(density) {
-            localFloatingYDp.coerceIn(0f, KeyboardSettings.FLOATING_OFFSET_Y_MAX_DP).dp.toPx()
+            localFloatingYDp.coerceIn(0f, maxFloatingYTravelDp).dp.toPx()
           }.roundToInt()
         val floatingShape = RoundedCornerShape(20.dp)
         val floatingBgAlpha = effectiveAlpha.coerceAtLeast(0.84f)
 
+        val baseKeyDp = if (isLandscape) 32f else 46f
+        val baseStripDp = if (isLandscape) 30f else 40f
+        val baseNumRowDp = if (isLandscape) 28f else 38f
+        val baseHeightScale = settings.keyboardHeightScale.coerceIn(0.75f, 1.35f)
+        val trueHeightPerScaleDp =
+          baseHeightScale * (
+            baseKeyDp * 4f +
+              (if (settings.showNumberRow) baseNumRowDp else 0f) +
+              (if (settings.showSuggestionStrip) baseStripDp * 0.45f else 0f)
+            )
         val currentBaseHeightPx =
-          (dockedHeightPx.toFloat() / localOneHandedHeightScale.coerceAtLeast(0.75f))
-            .coerceAtLeast(with(density) { 210.dp.toPx() })
+          with(density) { trueHeightPerScaleDp.dp.toPx() }.coerceAtLeast(120f)
 
         val handleResizerDelta: (ResizeEdge, Float, Float) -> Unit = { edge, dxPx, dyPx ->
           val currentYDp =
             if (isFloating) localFloatingYDp else localOneHandedVerticalOffsetDp
           val maxYDp =
-            if (isFloating) KeyboardSettings.FLOATING_OFFSET_Y_MAX_DP
+            if (isFloating) maxFloatingYTravelDp
             else KeyboardSettings.ONE_HANDED_VERTICAL_OFFSET_MAX_DP
           val result =
             computeAnchoredResizeDelta(
@@ -1153,8 +1352,68 @@ fun AppleStyleKeyboard(
           }
         }
 
+        // Floating edit bar rendered OUTSIDE the keyboard card so opening/closing resizer mode
+        // never changes keyboard card height, width, key positions, or triggers a jump.
+        if (isOneHanded && !isFloating && isOneHandedResizeActive) {
+          val overlayGapPx = with(density) { 12.dp.toPx() }.roundToInt()
+          OneHandedEditOverlay(
+            widthFraction = localOneHandedWidth,
+            heightScale = localOneHandedHeightScale,
+            theme = theme,
+            transparency = transparency,
+            onMoveDelta = { dxPx, dyPx ->
+              val dyDp = with(density) { (-dyPx).toDp().value }
+              setOneHandedVerticalOffsetState(localOneHandedVerticalOffsetDp + dyDp, false)
+
+              dockedMoveAccumDxPx += dxPx
+              val flipThresholdPx = with(density) { 52.dp.toPx() }
+              if (localOneHandedMode == OneHandedMode.LEFT && dockedMoveAccumDxPx > flipThresholdPx) {
+                dockedMoveAccumDxPx = 0f
+                setOneHandedModeState(OneHandedMode.RIGHT)
+                if (currentSettings.hapticFeedbackEnabled) {
+                  view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                }
+              } else if (localOneHandedMode == OneHandedMode.RIGHT && dockedMoveAccumDxPx < -flipThresholdPx) {
+                dockedMoveAccumDxPx = 0f
+                setOneHandedModeState(OneHandedMode.LEFT)
+                if (currentSettings.hapticFeedbackEnabled) {
+                  view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                }
+              }
+            },
+            onMoveEnd = {
+              dockedMoveAccumDxPx = 0f
+              onSetOneHandedVerticalOffsetDp?.invoke(localOneHandedVerticalOffsetDp)
+            },
+            onReset = {
+              performTapFeedback(KeyClickKind.MODIFIER, playSound = false, dismissResize = false)
+              setOneHandedWidthState(KeyboardSettings.DEFAULT_ONE_HANDED_WIDTH, true)
+              setOneHandedHeightState(KeyboardSettings.DEFAULT_ONE_HANDED_HEIGHT_SCALE, true)
+              setOneHandedVerticalOffsetState(KeyboardSettings.DEFAULT_ONE_HANDED_VERTICAL_OFFSET_DP, true)
+            },
+            onDone = {
+              performTapFeedback(KeyClickKind.MODIFIER, playSound = false)
+              isOneHandedResizeActive = false
+            },
+            modifier = Modifier
+              .width(animatedKeyboardWidth)
+              .align(Alignment.BottomStart)
+              .offset {
+                val x = (gutterWidthPx * sideFraction.value).roundToInt()
+                IntOffset(x, -(dockedHeightPx + overlayGapPx))
+              }
+              .zIndex(8f),
+          )
+        }
+
         val outerWrapperModifier =
           if (isFloating) {
+            val touchPadPx =
+              if (isFloatingResizeActive && !isDraggingFloating) {
+                with(density) { 16.dp.toPx() }.roundToInt()
+              } else {
+                0
+              }
             Modifier
               .width(animatedKeyboardWidth + floatingOuterPad * 2)
               .align(Alignment.BottomStart)
@@ -1163,17 +1422,18 @@ fun AppleStyleKeyboard(
                 val b = coords.boundsInRoot()
                 onFloatingBoundsChanged?.invoke(
                   android.graphics.Rect(
-                    b.left.roundToInt(),
-                    b.top.roundToInt(),
-                    b.right.roundToInt(),
-                    b.bottom.roundToInt(),
+                    b.left.roundToInt() - touchPadPx,
+                    b.top.roundToInt() - touchPadPx,
+                    b.right.roundToInt() + touchPadPx,
+                    b.bottom.roundToInt() + touchPadPx,
                   )
                 )
               }
           } else {
             Modifier
               .width(animatedKeyboardWidth)
-              .align(dockedAlign)
+              .align(Alignment.BottomStart)
+              .offset { IntOffset((gutterWidthPx * sideFraction.value).roundToInt(), 0) }
           }
 
         val cardSurfaceModifier =
@@ -1212,19 +1472,22 @@ fun AppleStyleKeyboard(
               .testTag("keyboard_docked_container")
           }
 
+        val isDockedLeft = localOneHandedMode == OneHandedMode.LEFT
+        val isDockedRight = localOneHandedMode == OneHandedMode.RIGHT
         ResizableKeyboardFrame(
           isResizeActive =
             if (isFloating) isFloatingResizeActive && !isDraggingFloating
             else isOneHanded && isOneHandedResizeActive,
-          cornerRadius = if (isFloating) 22.dp else 18.dp,
+          cornerRadius = if (isFloating) 20.dp else topCurveRadiusDp,
+          topCornerRadius = if (isFloating) 20.dp else topCurveRadiusDp,
+          bottomCornerRadius = if (isFloating) 20.dp else 0.dp,
           theme = theme,
           showBottomEdge = !isFloating,
-          outerPadding =
-            when {
-              isFloating -> floatingOuterPad
-              isOneHanded && isOneHandedResizeActive -> 4.dp
-              else -> 0.dp
-            },
+          outerPadding = if (isFloating) floatingOuterPad else 0.dp,
+          leftOutsideOffset = if (isFloating || isDockedRight) 5.dp else if (isDockedLeft) 1.dp else 5.dp,
+          rightOutsideOffset = if (isFloating || isDockedLeft) 5.dp else if (isDockedRight) 1.dp else 5.dp,
+          topOutsideOffset = 5.dp,
+          bottomOutsideOffset = if (isFloating || bottomMargin >= 6.dp) 5.dp else 1.dp,
           onResizeStart = {
             if (isFloating) {
               isResizingFloating = true
@@ -1279,48 +1542,6 @@ fun AppleStyleKeyboard(
             }
 
             Column(modifier = Modifier.fillMaxWidth()) {
-              AnimatedVisibility(visible = isOneHanded && !isFloating && isOneHandedResizeActive) {
-                OneHandedEditOverlay(
-                  widthFraction = localOneHandedWidth,
-                  heightScale = localOneHandedHeightScale,
-                  theme = theme,
-                  transparency = transparency,
-                  onMoveDelta = { dxPx, dyPx ->
-                    val dyDp = with(density) { (-dyPx).toDp().value }
-                    setOneHandedVerticalOffsetState(localOneHandedVerticalOffsetDp + dyDp, false)
-
-                    dockedMoveAccumDxPx += dxPx
-                    val flipThresholdPx = with(density) { 52.dp.toPx() }
-                    if (localOneHandedMode == OneHandedMode.LEFT && dockedMoveAccumDxPx > flipThresholdPx) {
-                      dockedMoveAccumDxPx = 0f
-                      setOneHandedModeState(OneHandedMode.RIGHT)
-                      if (currentSettings.hapticFeedbackEnabled) {
-                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                      }
-                    } else if (localOneHandedMode == OneHandedMode.RIGHT && dockedMoveAccumDxPx < -flipThresholdPx) {
-                      dockedMoveAccumDxPx = 0f
-                      setOneHandedModeState(OneHandedMode.LEFT)
-                      if (currentSettings.hapticFeedbackEnabled) {
-                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                      }
-                    }
-                  },
-                  onMoveEnd = {
-                    dockedMoveAccumDxPx = 0f
-                    onSetOneHandedVerticalOffsetDp?.invoke(localOneHandedVerticalOffsetDp)
-                  },
-                  onReset = {
-                    performTapFeedback(KeyClickKind.MODIFIER, playSound = false, dismissResize = false)
-                    setOneHandedWidthState(KeyboardSettings.DEFAULT_ONE_HANDED_WIDTH, true)
-                    setOneHandedHeightState(KeyboardSettings.DEFAULT_ONE_HANDED_HEIGHT_SCALE, true)
-                    setOneHandedVerticalOffsetState(KeyboardSettings.DEFAULT_ONE_HANDED_VERTICAL_OFFSET_DP, true)
-                  },
-                  onDone = {
-                    performTapFeedback(KeyClickKind.MODIFIER, playSound = false)
-                    isOneHandedResizeActive = false
-                  },
-                )
-              }
           AnimatedContent(
           targetState = visualSurface,
           transitionSpec = {
@@ -1481,14 +1702,48 @@ fun AppleStyleKeyboard(
               )
             }
 
+            KeyboardVisualSurface.TRANSLATE_PICKER -> {
+              val utilityPanelHeight = keyHeight * 4 + rowGap * 3 + 10.dp + extraNumRowHeight
+              val totalPickerHeight = stripHeight + utilityPanelHeight
+              val activePickerCode =
+                if (translatePickerTarget == TranslatePickerTarget.SOURCE) localTranslateSource
+                else localTranslateTarget
+              TranslateLanguagePickerPanel(
+                pickerTarget = translatePickerTarget,
+                selectedCode = activePickerCode,
+                downloadedCodes = downloadedTranslateModels,
+                theme = theme,
+                panelHeight = totalPickerHeight,
+                transparency = transparency,
+                headerHeight = stripHeight,
+                horizontalInset = stripHorizontalInset,
+                onSelectLanguage = { code ->
+                  performTapFeedback(KeyClickKind.MODIFIER, playSound = false)
+                  if (translatePickerTarget == TranslatePickerTarget.SOURCE) {
+                    localTranslateSource = code
+                  } else {
+                    localTranslateTarget = code
+                  }
+                  onSetTranslateLanguages?.invoke(localTranslateSource, localTranslateTarget)
+                  translatePickerTarget = TranslatePickerTarget.NONE
+                },
+                onBack = {
+                  performTapFeedback(KeyClickKind.MODIFIER, playSound = false)
+                  translatePickerTarget = TranslatePickerTarget.NONE
+                },
+              )
+            }
+
             KeyboardVisualSurface.MAIN_TYPING -> {
               val isEmojiSearch = uiState.layer == KeyboardLayer.EMOJI && isEmojiSearching
-              val activeLayer = if (isEmojiSearch) emojiSearchLayer else uiState.layer
-              val activeShift = if (isEmojiSearch) emojiSearchShift else uiState.shiftState
+              val isTranslateActive = isTranslatingMode && !isEmojiSearch
+              val isInlineDraft = isEmojiSearch || isTranslateActive
+              val activeLayer = if (isInlineDraft) emojiSearchLayer else uiState.layer
+              val activeShift = if (isInlineDraft) emojiSearchShift else uiState.shiftState
 
               var isSpaceCursorMode by remember { mutableStateOf(false) }
-              LaunchedEffect(isEmojiSearch, visualSurface, cancelToken) {
-                if (isEmojiSearch || visualSurface != KeyboardVisualSurface.MAIN_TYPING) {
+              LaunchedEffect(isInlineDraft, visualSurface, cancelToken) {
+                if (isInlineDraft || visualSurface != KeyboardVisualSurface.MAIN_TYPING) {
                   isSpaceCursorMode = false
                 }
               }
@@ -1520,10 +1775,11 @@ fun AppleStyleKeyboard(
               }
 
               val enteredFromPanel = remember {
-                !isEmojiSearch &&
+                !isInlineDraft &&
                   (settledVisualSurface == KeyboardVisualSurface.CLIPBOARD ||
                     settledVisualSurface == KeyboardVisualSurface.EMOJI_GRID ||
-                    settledVisualSurface == KeyboardVisualSurface.NUMBER_PAD)
+                    settledVisualSurface == KeyboardVisualSurface.NUMBER_PAD ||
+                    settledVisualSurface == KeyboardVisualSurface.TRANSLATE_PICKER)
               }
               val panelReturnProgress = remember {
                 Animatable(if (enteredFromPanel) 0f else 1f)
@@ -1552,7 +1808,172 @@ fun AppleStyleKeyboard(
                     }
                   },
               ) {
-                if (isEmojiSearch) {
+                val headerStripMode =
+                  when {
+                    isTranslateActive -> HeaderStripMode.TRANSLATE
+                    isEmojiSearch -> HeaderStripMode.EMOJI_SEARCH
+                    settings.showSuggestionStrip -> HeaderStripMode.SUGGESTIONS
+                    else -> HeaderStripMode.HIDDEN
+                  }
+                AnimatedContent(
+                  targetState = headerStripMode,
+                  transitionSpec = {
+                    val involvesTranslate =
+                      targetState == HeaderStripMode.TRANSLATE ||
+                        initialState == HeaderStripMode.TRANSLATE
+                    if (involvesTranslate) {
+                      (fadeIn(tween(180, easing = FastOutSlowInEasing)) +
+                        slideInVertically(tween(190, easing = FastOutSlowInEasing)) { -it / 4 }) togetherWith
+                        (fadeOut(tween(120, easing = FastOutSlowInEasing)) +
+                          slideOutVertically(tween(140, easing = FastOutSlowInEasing)) { -it / 5 }) using
+                        SizeTransform(clip = true) { _, _ ->
+                          tween(durationMillis = 190, easing = FastOutSlowInEasing)
+                        }
+                    } else {
+                      (EnterTransition.None togetherWith ExitTransition.None) using null
+                    }
+                  },
+                  label = "header_strip_mode_transition",
+                  modifier = Modifier.fillMaxWidth(),
+                ) { mode ->
+                when (mode) {
+                HeaderStripMode.TRANSLATE -> {
+                  val pasteAvailable =
+                    if (settings.clipboardEnabled && !quickPasteText.isNullOrBlank()) quickPasteText
+                    else null
+                  TranslateHeaderStrip(
+                    theme = theme,
+                    transparency = transparency,
+                    sourceCode = localTranslateSource,
+                    targetCode = localTranslateTarget,
+                    inputText = translateInputText,
+                    resultState = translateResultState,
+                    compactHeight = isLandscape,
+                    quickPasteText = pasteAvailable,
+                    onBack = {
+                      performTapFeedback(KeyClickKind.MODIFIER, playSound = false)
+                      activeDownloadJob?.cancel()
+                      activeDownloadJob = null
+                      finalizeLiveTranslation()
+                      isTranslatingMode = false
+                      translatePickerTarget = TranslatePickerTarget.NONE
+                      emojiSearchLayer = KeyboardLayer.QWERTY
+                      emojiSearchShift = ShiftState.OFF
+                    },
+                    onOpenSourcePicker = {
+                      performTapFeedback(KeyClickKind.MODIFIER, playSound = false)
+                      translatePickerTarget = TranslatePickerTarget.SOURCE
+                    },
+                    onOpenTargetPicker = {
+                      performTapFeedback(KeyClickKind.MODIFIER, playSound = false)
+                      translatePickerTarget = TranslatePickerTarget.TARGET
+                    },
+                    onSwapLanguages = {
+                      performTapFeedback(KeyClickKind.MODIFIER, playSound = false)
+                      val prevSource =
+                        if (localTranslateSource == TranslationLanguage.AUTO_CODE) lastDetectedSourceCode
+                        else localTranslateSource
+                      val prevTarget = localTranslateTarget
+                      if (prevSource != prevTarget) {
+                        activeDownloadJob?.cancel()
+                        activeDownloadJob = null
+                        localTranslateSource = prevTarget
+                        localTranslateTarget = prevSource
+                        onSetTranslateLanguages?.invoke(localTranslateSource, localTranslateTarget)
+                        val currentReady = translateResultState as? TranslationResultState.Ready
+                        if (currentReady != null) {
+                          translateInputText = currentReady.translatedText
+                        }
+                      }
+                    },
+                    onClearInput = {
+                      performTapFeedback(KeyClickKind.MODIFIER)
+                      translateInputText = ""
+                      if (liveTranslatedLength > 0) {
+                        syncLiveTranslationToTarget("")
+                      }
+                      if (activeDownloadJob?.isActive != true) {
+                        translateResultState = TranslationResultState.Idle
+                      }
+                    },
+                    onPasteInput = { clip ->
+                      performTapFeedback(KeyClickKind.STANDARD)
+                      translateInputText = clip
+                    },
+                    onDownloadMissingModels = { missingCodes ->
+                      performTapFeedback(KeyClickKind.MODIFIER)
+                      val backend =
+                        translateBackend ?: ownedTranslateBackend ?: MlKitTranslateBackend().also {
+                          ownedTranslateBackend = it
+                        }
+                      activeDownloadJob?.cancel()
+                      activeDownloadJob = translateScope.launch {
+                        try {
+                          for ((index, code) in missingCodes.withIndex()) {
+                            val label = SupportedTranslationLanguages.displayName(code)
+                            val packSize = SupportedTranslationLanguages.packSizeLabel(code)
+                            translateResultState = TranslationResultState.Downloading(
+                              languageCode = code,
+                              languageLabel = label,
+                              packSizeLabel = packSize,
+                              currentIndex = index + 1,
+                              totalCount = missingCodes.size,
+                            )
+                            val res = backend.downloadLanguageModel(code)
+                            val err = res.exceptionOrNull()
+                            if (!isActive || err is CancellationException) {
+                              return@launch
+                            }
+                            if (res.isFailure) {
+                              translateResultState = TranslationResultState.Error(
+                                err?.message ?: "Download failed"
+                              )
+                              return@launch
+                            }
+                          }
+                          if (isActive) {
+                            downloadedTranslateModels = backend.getDownloadedLanguageCodes()
+                          }
+                        } finally {
+                          activeDownloadJob = null
+                        }
+                      }
+                    },
+                    onCancelDownload = {
+                      performTapFeedback(KeyClickKind.MODIFIER)
+                      activeDownloadJob?.cancel()
+                      activeDownloadJob = null
+                      val trimmed = translateInputText.trim()
+                      if (trimmed.isEmpty()) {
+                        translateResultState = TranslationResultState.Idle
+                      } else {
+                        val resolvedSource =
+                          if (localTranslateSource == TranslationLanguage.AUTO_CODE) lastDetectedSourceCode
+                          else localTranslateSource
+                        val missing = buildList {
+                          if (resolvedSource !in downloadedTranslateModels) add(resolvedSource)
+                          if (localTranslateTarget !in downloadedTranslateModels) add(localTranslateTarget)
+                        }
+                        translateResultState =
+                          if (missing.isNotEmpty()) {
+                            TranslationResultState.ModelMissing(
+                              missingCodes = missing,
+                              missingLabel = SupportedTranslationLanguages.displayName(missing.first()),
+                              packSizeLabel = SupportedTranslationLanguages.totalPackSizeLabel(missing),
+                            )
+                          } else {
+                            TranslationResultState.Idle
+                          }
+                        translateRetryNonce++
+                      }
+                    },
+                    onRetry = {
+                      performTapFeedback(KeyClickKind.MODIFIER)
+                      translateRetryNonce++
+                    },
+                  )
+                }
+                HeaderStripMode.EMOJI_SEARCH -> {
                   EmojiSearchHeaderStrip(
                     theme = theme,
                     transparency = transparency,
@@ -1569,7 +1990,8 @@ fun AppleStyleKeyboard(
                       performTapFeedback(KeyClickKind.MODIFIER)
                     },
                   )
-                } else if (settings.showSuggestionStrip) {
+                }
+                HeaderStripMode.SUGGESTIONS -> {
                   val effectiveQuickPaste =
                     if (settings.clipboardEnabled && settings.showQuickPasteSuggestion) quickPasteText
                     else null
@@ -1587,6 +2009,7 @@ fun AppleStyleKeyboard(
                     transparency = transparency,
                     isToolsExpanded = isStripToolsExpanded,
                     isClipboardActive = false,
+                    isTranslateActive = isTranslatingMode,
                     isOneHandedActive = isOneHanded,
                     showVoiceKey = settings.showVoiceTypingKey,
                     horizontalInset = stripHorizontalInset,
@@ -1602,7 +2025,18 @@ fun AppleStyleKeyboard(
                     onOpenClipboard = {
                       performTapFeedback(KeyClickKind.MODIFIER, playSound = false)
                       isStripToolsExpanded = false
+                      finalizeLiveTranslation()
+                      isTranslatingMode = false
                       controller.setLayer(KeyboardLayer.CLIPBOARD)
+                    },
+                    onOpenTranslate = {
+                      performTapFeedback(KeyClickKind.MODIFIER, playSound = false)
+                      isStripToolsExpanded = false
+                      emojiSearchLayer = KeyboardLayer.QWERTY
+                      emojiSearchShift = ShiftState.OFF
+                      finalizeLiveTranslation()
+                      translatePickerTarget = TranslatePickerTarget.NONE
+                      isTranslatingMode = true
                     },
                     onToggleOneHanded = toggleOneHandedFromToolbar,
                     onOpenVoice =
@@ -1646,8 +2080,11 @@ fun AppleStyleKeyboard(
                       translationY = (1f - p) * (-8.dp.toPx())
                     },
                   )
-                } else {
+                }
+                HeaderStripMode.HIDDEN -> {
                   Spacer(modifier = Modifier.height(4.dp))
+                }
+                }
                 }
 
                 // Shared main keyboard grid + bottom row preserving identical keycap dimensions
@@ -1659,6 +2096,19 @@ fun AppleStyleKeyboard(
                     .padding(horizontal = (padDp * 1.25f).dp, vertical = 5.dp),
                   verticalArrangement = Arrangement.spacedBy(rowGap),
                 ) {
+                  val appendInlineRaw: (String) -> Unit = { ch ->
+                    if (isTranslateActive) translateInputText += ch
+                    else emojiSearchQuery += ch
+                  }
+                  val dropInlineLast: () -> Unit = {
+                    if (isTranslateActive) {
+                      if (translateInputText.isNotEmpty()) {
+                        translateInputText = translateInputText.dropLast(1)
+                      }
+                    } else if (emojiSearchQuery.isNotEmpty()) {
+                      emojiSearchQuery = emojiSearchQuery.dropLast(1)
+                    }
+                  }
                   val appendSearchChar: (String) -> Unit = { ch ->
                     val formatted =
                       if (activeLanguage.hasShiftCase && ch.length == 1 && ch[0].isLetter()) {
@@ -1669,7 +2119,7 @@ fun AppleStyleKeyboard(
                       } else {
                         ch
                       }
-                    emojiSearchQuery += formatted
+                    appendInlineRaw(formatted)
                     if (
                       activeLanguage.hasShiftCase &&
                       emojiSearchShift == ShiftState.SINGLE &&
@@ -1693,41 +2143,13 @@ fun AppleStyleKeyboard(
                         transparency = transparency,
                         charScale = charScale,
                         cancelToken = cancelToken,
-                        onCharacterTapOverride =
-                          if (isEmojiSearch) { ch -> emojiSearchQuery += ch } else null,
+                        onCharacterTapOverride = if (isInlineDraft) appendInlineRaw else null,
                         onSwitchLayerOverride =
-                          if (isEmojiSearch) { next -> emojiSearchLayer = next } else null,
-                        onBackspaceTapOverride =
-                          if (isEmojiSearch) {
-                            {
-                              if (emojiSearchQuery.isNotEmpty()) {
-                                emojiSearchQuery = emojiSearchQuery.dropLast(1)
-                              }
-                            }
-                          } else {
-                            null
-                          },
-                        onBackspaceRepeatStartOverride =
-                          if (isEmojiSearch) {
-                            {
-                              if (emojiSearchQuery.isNotEmpty()) {
-                                emojiSearchQuery = emojiSearchQuery.dropLast(1)
-                              }
-                            }
-                          } else {
-                            null
-                          },
-                        onBackspaceRepeatStepOverride =
-                          if (isEmojiSearch) {
-                            {
-                              if (emojiSearchQuery.isNotEmpty()) {
-                                emojiSearchQuery = emojiSearchQuery.dropLast(1)
-                              }
-                            }
-                          } else {
-                            null
-                          },
-                        onBackspaceRepeatEndOverride = if (isEmojiSearch) { {} } else null,
+                          if (isInlineDraft) { next -> emojiSearchLayer = next } else null,
+                        onBackspaceTapOverride = if (isInlineDraft) dropInlineLast else null,
+                        onBackspaceRepeatStartOverride = if (isInlineDraft) dropInlineLast else null,
+                        onBackspaceRepeatStepOverride = if (isInlineDraft) dropInlineLast else null,
+                        onBackspaceRepeatEndOverride = if (isInlineDraft) { {} } else null,
                         onKeyFeedback = ::performTapFeedback,
                       )
                     }
@@ -1745,10 +2167,10 @@ fun AppleStyleKeyboard(
                         transparency = transparency,
                         charScale = charScale,
                         cancelToken = cancelToken,
-                        gestureEnabledOverride = if (isEmojiSearch) false else null,
-                        onCharacterTapOverride = if (isEmojiSearch) appendSearchChar else null,
+                        gestureEnabledOverride = if (isInlineDraft) false else null,
+                        onCharacterTapOverride = if (isInlineDraft) appendSearchChar else null,
                         onShiftTapOverride =
-                          if (isEmojiSearch) {
+                          if (isInlineDraft) {
                             {
                               if (activeLanguage.hasShiftCase) {
                                 emojiSearchShift =
@@ -1762,37 +2184,10 @@ fun AppleStyleKeyboard(
                           } else {
                             null
                           },
-                        onBackspaceTapOverride =
-                          if (isEmojiSearch) {
-                            {
-                              if (emojiSearchQuery.isNotEmpty()) {
-                                emojiSearchQuery = emojiSearchQuery.dropLast(1)
-                              }
-                            }
-                          } else {
-                            null
-                          },
-                        onBackspaceRepeatStartOverride =
-                          if (isEmojiSearch) {
-                            {
-                              if (emojiSearchQuery.isNotEmpty()) {
-                                emojiSearchQuery = emojiSearchQuery.dropLast(1)
-                              }
-                            }
-                          } else {
-                            null
-                          },
-                        onBackspaceRepeatStepOverride =
-                          if (isEmojiSearch) {
-                            {
-                              if (emojiSearchQuery.isNotEmpty()) {
-                                emojiSearchQuery = emojiSearchQuery.dropLast(1)
-                              }
-                            }
-                          } else {
-                            null
-                          },
-                        onBackspaceRepeatEndOverride = if (isEmojiSearch) { {} } else null,
+                        onBackspaceTapOverride = if (isInlineDraft) dropInlineLast else null,
+                        onBackspaceRepeatStartOverride = if (isInlineDraft) dropInlineLast else null,
+                        onBackspaceRepeatStepOverride = if (isInlineDraft) dropInlineLast else null,
+                        onBackspaceRepeatEndOverride = if (isInlineDraft) { {} } else null,
                         onKeyFeedback = ::performTapFeedback,
                       )
                     }
@@ -1819,21 +2214,21 @@ fun AppleStyleKeyboard(
                   BottomControlRow(
                     language = activeLanguage,
                     enabledLanguageCount = settings.enabledLanguageCodes.size,
-                    actionType = if (isEmojiSearch) ImeActionType.DONE else uiState.imeActionType,
+                    actionType = if (isInlineDraft) ImeActionType.DONE else uiState.imeActionType,
                     leftLabel = leftSwitchLabel,
-                    showEmoji = !isEmojiSearch,
+                    showEmoji = !isInlineDraft,
                     showGlobe = showGlobeButton,
                     showPunctuation = isSymbols,
                     showTashkeel =
                       !isSymbols &&
                         activeLanguage == KeyboardLanguage.ARABIC &&
                         settings.arabicTashkeelKeyEnabled &&
-                        !isEmojiSearch,
+                        !isInlineDraft,
                     keyPopupEnabled = settings.keyPopupEnabled,
                     keyPopupAnimation = settings.keyPopupAnimation,
                     spaceSwipeAction = settings.spaceSwipeAction,
                     spaceCursorHoldDelayMs = settings.spaceCursorHoldDelayMs,
-                    allowSpaceCursorMode = !isEmojiSearch,
+                    allowSpaceCursorMode = !isInlineDraft,
                     minimalSpaceBar = settings.minimalSpaceBar,
                     globeKeyAction = settings.globeKeyAction,
                     keyHeight = keyHeight,
@@ -1843,7 +2238,7 @@ fun AppleStyleKeyboard(
                     cancelToken = cancelToken,
                     onLeftSwitch = {
                       performTapFeedback(KeyClickKind.MODIFIER)
-                      if (isEmojiSearch) {
+                      if (isInlineDraft) {
                         emojiSearchLayer =
                           if (isSymbols) KeyboardLayer.QWERTY else KeyboardLayer.SYMBOLS_123
                       } else {
@@ -1854,18 +2249,24 @@ fun AppleStyleKeyboard(
                     },
                     onPunctuationTap = { ch ->
                       performTapFeedback(KeyClickKind.STANDARD)
-                      if (isEmojiSearch) {
-                        emojiSearchQuery += ch
+                      if (isInlineDraft) {
+                        appendInlineRaw(ch)
                       } else {
                         controller.onCharacterTap(ch, settings)
                       }
                     },
                     onTashkeelTap = { ch ->
                       performTapFeedback(KeyClickKind.STANDARD)
-                      controller.onCharacterTap(ch, settings)
+                      if (isTranslateActive) {
+                        translateInputText += ch
+                      } else {
+                        controller.onCharacterTap(ch, settings)
+                      }
                     },
                     onEmojiClick = {
                       performTapFeedback(KeyClickKind.MODIFIER)
+                      finalizeLiveTranslation()
+                      isTranslatingMode = false
                       controller.setLayer(KeyboardLayer.EMOJI)
                     },
                     onGlobeClick = {
@@ -1879,7 +2280,11 @@ fun AppleStyleKeyboard(
                     onGlobeLongPress = onGlobeLongPress ?: onSwitchSystemKeyboard,
                     onSpaceTap = {
                       performTapFeedback(KeyClickKind.MODIFIER)
-                      if (isEmojiSearch) {
+                      if (isTranslateActive) {
+                        if (translateInputText.isNotEmpty() && !translateInputText.endsWith(" ")) {
+                          translateInputText += " "
+                        }
+                      } else if (isEmojiSearch) {
                         if (emojiSearchQuery.isNotEmpty() && !emojiSearchQuery.endsWith(" ")) {
                           emojiSearchQuery += " "
                         }
@@ -1888,15 +2293,15 @@ fun AppleStyleKeyboard(
                       }
                     },
                     onSpaceCursorArmed = {
-                      if (!isEmojiSearch) {
+                      if (!isInlineDraft) {
                         performTapFeedback(KeyClickKind.MODIFIER, playSound = false)
                       }
                     },
                     onSpaceCursorActiveChanged = { active ->
-                      isSpaceCursorMode = active && !isEmojiSearch
+                      isSpaceCursorMode = active && !isInlineDraft
                     },
                     onSpaceTrackpadStep = { delta ->
-                      if (!isEmojiSearch) {
+                      if (!isInlineDraft) {
                         performTapFeedback(KeyClickKind.MODIFIER, playSound = false)
                         controller.onSpaceTrackpadMove(delta)
                       }
@@ -1911,7 +2316,42 @@ fun AppleStyleKeyboard(
                     },
                     onEnterTap = {
                       performTapFeedback(KeyClickKind.MODIFIER)
-                      if (isEmojiSearch) {
+                      if (isTranslateActive) {
+                        val ready = translateResultState as? TranslationResultState.Ready
+                        if (ready != null && ready.translatedText.isNotBlank()) {
+                          syncLiveTranslationToTarget(ready.translatedText)
+                          finalizeLiveTranslation()
+                        } else if (liveTranslatedLength > 0) {
+                          finalizeLiveTranslation()
+                        } else if (translateInputText.isNotBlank()) {
+                          val pendingText = translateInputText.trim()
+                          val backend = translateBackend ?: ownedTranslateBackend
+                          if (backend != null) {
+                            translateScope.launch {
+                              val src =
+                                if (localTranslateSource == TranslationLanguage.AUTO_CODE) {
+                                  backend.identifyLanguage(pendingText) ?: lastDetectedSourceCode
+                                } else {
+                                  localTranslateSource
+                                }
+                              if (src == localTranslateTarget) {
+                                syncLiveTranslationToTarget(pendingText)
+                                finalizeLiveTranslation()
+                              } else if (src in downloadedTranslateModels && localTranslateTarget in downloadedTranslateModels) {
+                                val res = backend.translate(pendingText, src, localTranslateTarget)
+                                res.onSuccess { translated ->
+                                  syncLiveTranslationToTarget(translated)
+                                  finalizeLiveTranslation()
+                                }
+                              }
+                            }
+                          }
+                        } else {
+                          isTranslatingMode = false
+                          emojiSearchLayer = KeyboardLayer.QWERTY
+                          emojiSearchShift = ShiftState.OFF
+                        }
+                      } else if (isEmojiSearch) {
                         isEmojiSearching = false
                         emojiSearchQuery = ""
                         emojiSearchLayer = KeyboardLayer.QWERTY
@@ -1965,8 +2405,7 @@ fun AppleStyleKeyboard(
             onDragMove = { dxPx, dyPx, pointerRoot ->
               val nextX = (localFloatingXFraction + dxPx / maxXTravelPx).coerceIn(0f, 1f)
               val dyDp = with(density) { (-dyPx).toDp().value }
-              val nextY =
-                (localFloatingYDp + dyDp).coerceIn(0f, KeyboardSettings.FLOATING_OFFSET_Y_MAX_DP)
+              val nextY = (localFloatingYDp + dyDp).coerceIn(0f, maxFloatingYTravelDp)
               localFloatingXFraction = nextX
               localFloatingYDp = nextY
               val hitPad = with(density) { 14.dp.toPx() }

@@ -34,8 +34,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -393,55 +391,63 @@ fun AppleStripChevronIcon(
 @Composable
 fun AppleReturnIcon(
   tint: Color,
-  modifier: Modifier = Modifier.size(width = 21.dp, height = 18.5.dp),
+  modifier: Modifier = Modifier.size(21.dp),
 ) {
-  Canvas(modifier = modifier) {
-    val box = aspectFitRect(59f / 52f)
-    val l = box.left
-    val t = box.top
-    val bw = box.width
-    val bh = box.height
+  Icon(
+    painter = painterResource(R.drawable.ic_sf_return),
+    contentDescription = null,
+    tint = tint,
+    modifier = modifier,
+  )
+}
 
-    val strokePx = bh * 0.108f
-    val topY = t + bh * 0.12f
-    val shaftY = t + bh * 0.62f
-    val hookStartX = l + bw * 0.54f
-    val tailX = l + bw * 0.90f
-    val tipX = l + bw * 0.09f
-    val cornerEffect = PathEffect.cornerPathEffect(bh * 0.12f)
-
-    // Authentic iOS hooked return arrow matching top-bar hook -> 90° down -> 90° left -> < arrowhead
-    val returnPath = Path().apply {
-      moveTo(hookStartX, topY)
-      lineTo(tailX, topY)
-      lineTo(tailX, shaftY)
-      lineTo(tipX, shaftY)
+@Composable
+fun AppleIosPinIcon(
+  tint: Color,
+  isPinned: Boolean = false,
+  isDark: Boolean = false,
+  isStatusBadge: Boolean = false,
+  modifier: Modifier = Modifier.size(16.dp),
+) {
+  val resId =
+    when {
+      isStatusBadge -> if (isDark) R.drawable.ic_sf_pin_fill else R.drawable.ic_sf_pin
+      isPinned -> if (isDark) R.drawable.ic_sf_pin_slash_fill else R.drawable.ic_sf_pin_slash
+      else -> if (isDark) R.drawable.ic_sf_pin_fill else R.drawable.ic_sf_pin
     }
+  Icon(
+    painter = painterResource(resId),
+    contentDescription = null,
+    tint = tint,
+    modifier = modifier,
+  )
+}
 
-    val barbEndX = tipX + bw * 0.25f
-    val barbH = bh * 0.27f
-    val arrowHeadPath = Path().apply {
-      moveTo(barbEndX, shaftY - barbH)
-      lineTo(tipX, shaftY)
-      lineTo(barbEndX, shaftY + barbH)
-    }
+@Composable
+fun AppleIosTrashIcon(
+  tint: Color,
+  isDark: Boolean = false,
+  modifier: Modifier = Modifier.size(16.dp),
+) {
+  Icon(
+    painter = painterResource(if (isDark) R.drawable.ic_sf_trash_fill else R.drawable.ic_sf_trash),
+    contentDescription = null,
+    tint = tint,
+    modifier = modifier,
+  )
+}
 
-    drawPath(
-      path = returnPath,
-      color = tint,
-      style = Stroke(
-        width = strokePx,
-        cap = StrokeCap.Round,
-        join = StrokeJoin.Round,
-        pathEffect = cornerEffect,
-      ),
-    )
-    drawPath(
-      path = arrowHeadPath,
-      color = tint,
-      style = Stroke(width = strokePx, cap = StrokeCap.Round, join = StrokeJoin.Round),
-    )
-  }
+@Composable
+fun AppleIosMoveArrowsIcon(
+  tint: Color,
+  modifier: Modifier = Modifier.size(16.dp),
+) {
+  Icon(
+    painter = painterResource(R.drawable.ic_sf_arrow_4way),
+    contentDescription = null,
+    tint = tint,
+    modifier = modifier,
+  )
 }
 
 @Composable
@@ -1470,6 +1476,7 @@ fun SuggestionStrip(
   transparency: Float = 0f,
   isToolsExpanded: Boolean = false,
   isClipboardActive: Boolean = false,
+  isTranslateActive: Boolean = false,
   isOneHandedActive: Boolean = false,
   showVoiceKey: Boolean = false,
   horizontalInset: Dp = 6.dp,
@@ -1478,6 +1485,7 @@ fun SuggestionStrip(
   contextualEmojis: List<String> = emptyList(),
   onToggleTools: () -> Unit = {},
   onOpenClipboard: () -> Unit = {},
+  onOpenTranslate: () -> Unit = {},
   onToggleOneHanded: (() -> Unit)? = null,
   onOpenVoice: (() -> Unit)? = null,
   onOpenSettings: () -> Unit = {},
@@ -1580,6 +1588,20 @@ fun SuggestionStrip(
               isDark = theme.isDark || isClipboardActive,
             )
           }
+          IosStripIconTool(
+            contentDescription = "Translate",
+            active = isTranslateActive,
+            tint = functionKeyIconColor,
+            onClick = onOpenTranslate,
+            modifier = Modifier
+              .width(42.dp)
+              .fillMaxHeight()
+              .testTag("strip_translate_button"),
+          ) {
+            AppleIosTranslateIcon(
+              tint = if (isTranslateActive) Color(theme.accentColor) else functionKeyIconColor,
+            )
+          }
           if (showVoiceKey && onOpenVoice != null) {
             IosStripIconTool(
               contentDescription = "Google Voice Typing",
@@ -1665,11 +1687,14 @@ fun SuggestionStrip(
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
               ) {
                 if (isPinned) {
-                  Icon(
-                    imageVector = Icons.Filled.PushPin,
-                    contentDescription = "Pinned snippet",
+                  AppleIosPinIcon(
                     tint = Color(theme.suggestionTextColor).copy(alpha = 0.68f),
-                    modifier = Modifier.size(13.dp),
+                    isPinned = true,
+                    isDark = theme.isDark,
+                    isStatusBadge = true,
+                    modifier = Modifier
+                      .size(13.dp)
+                      .semantics { contentDescription = "Pinned snippet" },
                   )
                 }
                 Text(

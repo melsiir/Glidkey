@@ -1080,5 +1080,231 @@ class ClipboardAndVoiceRobolectricTest {
       composeRule.onNodeWithTag("keyboard_docked_container").getBoundsInRoot().let { it.bottom - it.top }
     assertEquals(typingWithNumRowHeight.value, numPadWithNumRowHeight.value, 1.5f)
   }
+
+  @Test
+  fun oneHandedResizerModeKeepsCardDimensionsConstantAndFloatsOverlayAbove() {
+    val controller =
+      GlideKeyController(
+        dictionary = WordDictionary(emptyList()),
+        inputTarget = SandboxInputTarget(),
+      )
+
+    composeRule.setContent {
+      AppleStyleKeyboard(
+        controller = controller,
+        settings = KeyboardSettings(oneHandedMode = OneHandedMode.LEFT),
+        isSystemDark = false,
+      )
+    }
+
+    composeRule.waitForIdle()
+    val before = composeRule.onNodeWithTag("keyboard_docked_container").getBoundsInRoot()
+    val beforeWidth = before.right - before.left
+    val beforeHeight = before.bottom - before.top
+
+    composeRule.onNodeWithTag("one_handed_scale_toggle").performClick()
+    composeRule.waitForIdle()
+
+    val after = composeRule.onNodeWithTag("keyboard_docked_container").getBoundsInRoot()
+    val afterWidth = after.right - after.left
+    val afterHeight = after.bottom - after.top
+    assertEquals(beforeWidth.value, afterWidth.value, 0.5f)
+    assertEquals(beforeHeight.value, afterHeight.value, 0.5f)
+
+    val overlay = composeRule.onNodeWithTag("one_handed_edit_overlay").getBoundsInRoot()
+    assertTrue(
+      "Expected edit overlay (${overlay.bottom}) to sit above keyboard card top (${after.top})",
+      overlay.bottom <= after.top,
+    )
+  }
+
+  @Test
+  fun oneHandedRestoreStaysAnchoredToDockedSideInsteadOfCentering() {
+    val controller =
+      GlideKeyController(
+        dictionary = WordDictionary(emptyList()),
+        inputTarget = SandboxInputTarget(),
+      )
+    val modeState = mutableStateOf(OneHandedMode.LEFT)
+
+    composeRule.setContent {
+      AppleStyleKeyboard(
+        controller = controller,
+        settings = KeyboardSettings(oneHandedMode = modeState.value),
+        isSystemDark = false,
+      )
+    }
+
+    composeRule.waitForIdle()
+    val leftDocked = composeRule.onNodeWithTag("keyboard_docked_container").getBoundsInRoot()
+    assertEquals(0f, leftDocked.left.value, 1f)
+
+    composeRule.mainClock.autoAdvance = false
+    modeState.value = OneHandedMode.OFF
+    composeRule.mainClock.advanceTimeBy(48L)
+    val midLeftRestore = composeRule.onNodeWithTag("keyboard_docked_container").getBoundsInRoot()
+    assertEquals(
+      "Expected LEFT->OFF expansion to keep left edge pinned",
+      leftDocked.left.value,
+      midLeftRestore.left.value,
+      1.5f,
+    )
+
+    composeRule.mainClock.autoAdvance = true
+    composeRule.waitForIdle()
+    val fullBounds = composeRule.onNodeWithTag("keyboard_docked_container").getBoundsInRoot()
+    val fullRight = fullBounds.right.value
+
+    // Switch to RIGHT, then restore to OFF and confirm right edge stays pinned
+    modeState.value = OneHandedMode.RIGHT
+    composeRule.waitForIdle()
+    val rightDocked = composeRule.onNodeWithTag("keyboard_docked_container").getBoundsInRoot()
+    assertEquals(fullRight, rightDocked.right.value, 1.5f)
+
+    composeRule.mainClock.autoAdvance = false
+    modeState.value = OneHandedMode.OFF
+    composeRule.mainClock.advanceTimeBy(48L)
+    val midRightRestore = composeRule.onNodeWithTag("keyboard_docked_container").getBoundsInRoot()
+    assertEquals(
+      "Expected RIGHT->OFF expansion to keep right edge pinned",
+      fullRight,
+      midRightRestore.right.value,
+      1.5f,
+    )
+    composeRule.mainClock.autoAdvance = true
+  }
+
+  @Test
+  @Config(sdk = [36], qualifiers = "w411dp-h891dp-xxhdpi")
+  fun floatingKeyboardCanDragAbovePrevious160DpCap() {
+    val controller =
+      GlideKeyController(
+        dictionary = WordDictionary(emptyList()),
+        inputTarget = SandboxInputTarget(),
+      )
+    val observedY = mutableListOf<Float>()
+
+    composeRule.setContent {
+      androidx.compose.foundation.layout.Box(
+        modifier = androidx.compose.ui.Modifier.fillMaxSize(),
+      ) {
+        AppleStyleKeyboard(
+          controller = controller,
+          settings = KeyboardSettings(
+            oneHandedMode = OneHandedMode.FLOATING,
+            floatingOffsetXFraction = 0.5f,
+            floatingOffsetYDp = 16f,
+          ),
+          isSystemDark = false,
+          onSetFloatingPosition = { _, y -> observedY += y },
+        )
+      }
+    }
+
+    composeRule.waitForIdle()
+    val dragPx = with(composeRule.density) { 320.dp.toPx() }
+    composeRule.onNodeWithTag("one_handed_floating_drag_handle").performTouchInput {
+      down(center)
+      moveBy(Offset(0f, -dragPx))
+      up()
+    }
+    composeRule.waitForIdle()
+
+    val finalY = observedY.lastOrNull() ?: 0f
+    assertTrue("Expected floating Y > 160dp after dragging upward, got $finalY", finalY > 160f)
+  }
+
+  @Test
+  @Config(sdk = [36], qualifiers = "w411dp-h891dp-xxhdpi")
+  fun bottomResizerStaysAlignedAndAccurateWhenDragging() {
+    val controller =
+      GlideKeyController(
+        dictionary = WordDictionary(emptyList()),
+        inputTarget = SandboxInputTarget(),
+      )
+    val settingsState = mutableStateOf(
+      KeyboardSettings(
+        oneHandedMode = OneHandedMode.FLOATING,
+        floatingOffsetXFraction = 0.5f,
+        floatingOffsetYDp = 80f,
+      )
+    )
+    var currentHeight = settingsState.value.oneHandedHeightScale
+    var currentY = settingsState.value.floatingOffsetYDp
+
+    composeRule.setContent {
+      androidx.compose.foundation.layout.Box(
+        modifier = androidx.compose.ui.Modifier.fillMaxSize(),
+      ) {
+        AppleStyleKeyboard(
+          controller = controller,
+          settings = settingsState.value,
+          isSystemDark = false,
+          onSetOneHandedHeightScale = { currentHeight = it },
+          onSetFloatingPosition = { _, y -> currentY = y },
+        )
+      }
+    }
+
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("one_handed_floating_drag_handle").performClick()
+    composeRule.waitForIdle()
+
+    val beforeCard = composeRule.onNodeWithTag("keyboard_floating_card").getBoundsInRoot()
+    val beforeBL = composeRule.onNodeWithTag("resizer_bottom_left").getBoundsInRoot()
+    val beforeBR = composeRule.onNodeWithTag("resizer_bottom_right").getBoundsInRoot()
+    val beforeTL = composeRule.onNodeWithTag("resizer_top_left").getBoundsInRoot()
+    assertEquals("Expected TL bracket 5dp above card", 5f, (beforeCard.top - beforeTL.top).value, 1f)
+    assertEquals("Expected BL bracket 5dp below card", 5f, (beforeBL.bottom - beforeCard.bottom).value, 1f)
+    assertEquals("Expected BR bracket 5dp below card", 5f, (beforeBR.bottom - beforeCard.bottom).value, 1f)
+
+    val dragPx = with(composeRule.density) { -40.dp.toPx() }
+    composeRule.onNodeWithTag("resizer_bottom_right").performTouchInput {
+      down(center)
+      moveBy(Offset(0f, dragPx))
+      up()
+    }
+    composeRule.waitForIdle()
+
+    val afterCard = composeRule.onNodeWithTag("keyboard_floating_card").getBoundsInRoot()
+    val afterBL = composeRule.onNodeWithTag("resizer_bottom_left").getBoundsInRoot()
+    val afterBR = composeRule.onNodeWithTag("resizer_bottom_right").getBoundsInRoot()
+    assertEquals("Expected BL bracket 5dp below card after resize", 5f, (afterBL.bottom - afterCard.bottom).value, 1f)
+    assertEquals("Expected BR bracket 5dp below card after resize", 5f, (afterBR.bottom - afterCard.bottom).value, 1f)
+    // Top edge must stay anchored (within 2.dp) when resizing from bottom handle!
+    assertEquals(beforeCard.top.value, afterCard.top.value, 2.5f)
+    // Bottom edge should follow the 40.dp upward drag closely
+    assertEquals(-40f, (afterCard.bottom - beforeCard.bottom).value, 2.5f)
+  }
+
+  @Test
+  @Config(sdk = [36], qualifiers = "w411dp-h891dp-xxhdpi")
+  fun emojiGridAddsVisibleGapBetweenCategories() {
+    val catalog = SystemEmojiCatalog.getOrBuildBlocking()
+    val firstSmiley = catalog.byCategory[com.example.keyboard.engine.EmojiCategory.SMILEYS]!!.first().emoji
+    val recentSample = listOf("🚀", "🎉", "🔥", "🍕")
+
+    composeRule.setContent {
+      com.example.keyboard.ui.EmojiKeyboardLayer(
+        theme = KeyboardThemePresets.iosLight,
+        totalHeight = 250.dp,
+        transparency = 0f,
+        recentEmojis = recentSample,
+        onEmojiClick = {},
+        onBackToAbc = {},
+        onBackspaceTap = {},
+      )
+    }
+
+    composeRule.waitForIdle()
+    val recentBounds = composeRule.onNodeWithTag("emoji_cell_🚀").getBoundsInRoot()
+    val gapBounds = composeRule.onNodeWithTag("emoji_category_gap_recent").getBoundsInRoot()
+    val smileyBounds = composeRule.onNodeWithTag("emoji_cell_$firstSmiley").getBoundsInRoot()
+
+    val gapWidthDp = (gapBounds.right - gapBounds.left).value
+    val separationDp = (smileyBounds.left - recentBounds.right).value
+    assertTrue("Expected category gap >= 20dp, got $gapWidthDp", gapWidthDp >= 20f)
+    assertTrue("Expected total separation >= 24dp between groups, got $separationDp", separationDp >= 24f)
+  }
 }
 

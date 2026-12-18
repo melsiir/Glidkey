@@ -11,12 +11,18 @@ import android.view.inputmethod.EditorInfo
 import android.widget.PopupWindow
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.down
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.moveBy
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.up
 import androidx.test.core.app.ApplicationProvider
@@ -173,5 +179,37 @@ class ExampleRobolectricTest {
       "Expected right swipe to pick an alternate to the right of index 0 in $alternates, got '$committed'",
       committedIdx > 0,
     )
+  }
+
+  @Test
+  fun `studio playground hides theme language subtitle and settings shows about section`() {
+    composeRule.setContent {
+      com.example.ui.theme.GlideKeyStudioTheme(darkTheme = false, dynamicColor = false) {
+        GlideKeyStudioApp()
+      }
+    }
+    composeRule.waitForIdle()
+
+    // Main Playground title shows without theme/language subtitle underneath
+    composeRule.onNodeWithTag("playground_header_title").assertIsDisplayed()
+    composeRule.onAllNodesWithText("iOS Light • English").assertCountEquals(0)
+
+    // Bottom navigation tabs with iOS SF icons are visible
+    composeRule.onNodeWithTag("nav_playground").assertIsDisplayed()
+    composeRule.onNodeWithTag("nav_themes").assertIsDisplayed()
+    composeRule.onNodeWithTag("nav_settings").assertIsDisplayed()
+
+    // Open Settings tab and scroll to the About section
+    composeRule.onNodeWithTag("nav_settings").performClick()
+    composeRule.waitForIdle()
+
+    composeRule.onNodeWithTag("settings_root_list")
+      .performScrollToNode(hasTestTag("settings_about_section"))
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("settings_about_section").assertIsDisplayed()
+    composeRule.onNodeWithTag("settings_about_author").assertIsDisplayed()
+    composeRule.onNodeWithText("Made with love by Mohammed Elsir").assertIsDisplayed()
+    composeRule.onNodeWithTag("settings_about_github_row").assertIsDisplayed()
+    composeRule.onNodeWithText("GitHub").assertIsDisplayed()
   }
 }

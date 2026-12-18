@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyHorizontalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -42,45 +43,34 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.DirectionsCar
-import androidx.compose.material.icons.outlined.Eco
-import androidx.compose.material.icons.outlined.Flag
-import androidx.compose.material.icons.outlined.Lightbulb
-import androidx.compose.material.icons.outlined.Person
-import androidx.compose.material.icons.outlined.Restaurant
-import androidx.compose.material.icons.outlined.Schedule
-import androidx.compose.material.icons.outlined.SentimentSatisfied
-import androidx.compose.material.icons.outlined.SportsSoccer
-import androidx.compose.material.icons.outlined.Tag
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -89,6 +79,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import com.example.R
 import com.example.keyboard.engine.EmojiCategory
 import com.example.keyboard.engine.EmojiEntry
 import com.example.keyboard.engine.SystemEmojiCatalog
@@ -98,7 +89,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import androidx.compose.runtime.snapshotFlow
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -330,6 +320,10 @@ fun EmojiKeyboardLayer(
             items(
               items = gridModel.items,
               key = { it.key },
+              span = { item ->
+                if (item is HorizontalEmojiItem.CategoryGap) GridItemSpan(maxLineSpan)
+                else GridItemSpan(1)
+              },
             ) { item ->
               when (item) {
                 is HorizontalEmojiItem.EmojiCell -> {
@@ -368,6 +362,14 @@ fun EmojiKeyboardLayer(
                     modifier = Modifier
                       .width(cellSize)
                       .fillMaxHeight()
+                  )
+                }
+                is HorizontalEmojiItem.CategoryGap -> {
+                  Spacer(
+                    modifier = Modifier
+                      .width(if (compactHeight) 20.dp else 26.dp)
+                      .fillMaxHeight()
+                      .testTag("emoji_category_gap_${item.previousCategory.id}")
                   )
                 }
               }
@@ -480,9 +482,11 @@ fun EmojiKeyboardLayer(
             .fillMaxHeight(),
           contentAlignment = Alignment.Center,
         ) {
-          val fitsEvenly = maxWidth >= 240.dp
+          val fitsEvenly = maxWidth >= 220.dp
           val pillSize = if (compactHeight) 27.dp else 31.dp
-          val iconSize = if (compactHeight) 16.5.dp else 18.5.dp
+          val selectedTab =
+            if (activeCategory == EmojiCategory.PEOPLE) EmojiCategory.SMILEYS
+            else activeCategory
           Row(
             modifier =
               if (fitsEvenly) Modifier.fillMaxSize()
@@ -491,8 +495,14 @@ fun EmojiKeyboardLayer(
               if (fitsEvenly) Arrangement.SpaceEvenly else Arrangement.spacedBy(2.dp),
             verticalAlignment = Alignment.CenterVertically,
           ) {
-            EmojiCategory.entries.forEach { category ->
-              val selected = activeCategory == category
+            EMOJI_CATEGORY_TABS.forEach { category ->
+              val selected = selectedTab == category
+              val iconDrawSize =
+                if (category == EmojiCategory.RECENT) {
+                  if (compactHeight) 14.5.dp else 16.5.dp
+                } else {
+                  if (compactHeight) 26.dp else 30.dp
+                }
               Box(
                 modifier =
                   (if (fitsEvenly) Modifier.weight(1f) else Modifier.width(30.dp))
@@ -529,12 +539,12 @@ fun EmojiKeyboardLayer(
                   contentAlignment = Alignment.Center,
                 ) {
                   Icon(
-                    imageVector = iconForCategory(category),
+                    painter = painterResource(drawableResForCategory(category)),
                     contentDescription = null,
                     tint =
                       if (selected) Color(theme.accentColor)
                       else Color(theme.specialKeyTextColor).copy(alpha = 0.65f),
-                    modifier = Modifier.size(iconSize),
+                    modifier = Modifier.size(iconDrawSize),
                   )
                 }
               }
@@ -565,18 +575,42 @@ fun EmojiKeyboardLayer(
   }
 }
 
-private fun iconForCategory(category: EmojiCategory): ImageVector {
+private val EMOJI_CATEGORY_TABS: List<EmojiCategory> = listOf(
+  EmojiCategory.RECENT,
+  EmojiCategory.SMILEYS,
+  EmojiCategory.NATURE,
+  EmojiCategory.FOOD,
+  EmojiCategory.ACTIVITY,
+  EmojiCategory.TRAVEL,
+  EmojiCategory.OBJECTS,
+  EmojiCategory.SYMBOLS,
+  EmojiCategory.FLAGS,
+)
+
+private val EMOJI_GRID_CATEGORY_ORDER: List<EmojiCategory> = listOf(
+  EmojiCategory.SMILEYS,
+  EmojiCategory.PEOPLE,
+  EmojiCategory.NATURE,
+  EmojiCategory.FOOD,
+  EmojiCategory.ACTIVITY,
+  EmojiCategory.TRAVEL,
+  EmojiCategory.OBJECTS,
+  EmojiCategory.SYMBOLS,
+  EmojiCategory.FLAGS,
+)
+
+@DrawableRes
+private fun drawableResForCategory(category: EmojiCategory): Int {
   return when (category) {
-    EmojiCategory.RECENT -> Icons.Outlined.Schedule
-    EmojiCategory.SMILEYS -> Icons.Outlined.SentimentSatisfied
-    EmojiCategory.PEOPLE -> Icons.Outlined.Person
-    EmojiCategory.NATURE -> Icons.Outlined.Eco
-    EmojiCategory.FOOD -> Icons.Outlined.Restaurant
-    EmojiCategory.TRAVEL -> Icons.Outlined.DirectionsCar
-    EmojiCategory.ACTIVITY -> Icons.Outlined.SportsSoccer
-    EmojiCategory.OBJECTS -> Icons.Outlined.Lightbulb
-    EmojiCategory.SYMBOLS -> Icons.Outlined.Tag
-    EmojiCategory.FLAGS -> Icons.Outlined.Flag
+    EmojiCategory.RECENT -> R.drawable.ic_emoji_cat_1_recent
+    EmojiCategory.SMILEYS, EmojiCategory.PEOPLE -> R.drawable.ic_emoji_cat_2_smileys
+    EmojiCategory.NATURE -> R.drawable.ic_emoji_cat_3_nature
+    EmojiCategory.FOOD -> R.drawable.ic_emoji_cat_4_food
+    EmojiCategory.ACTIVITY -> R.drawable.ic_emoji_cat_5_activity
+    EmojiCategory.TRAVEL -> R.drawable.ic_emoji_cat_6_travel
+    EmojiCategory.OBJECTS -> R.drawable.ic_emoji_cat_7_objects
+    EmojiCategory.SYMBOLS -> R.drawable.ic_emoji_cat_8_symbols
+    EmojiCategory.FLAGS -> R.drawable.ic_emoji_cat_9_flags
   }
 }
 
@@ -904,6 +938,11 @@ private sealed interface HorizontalEmojiItem {
   }
 
   data class SpacerSlot(override val key: String) : HorizontalEmojiItem
+
+  data class CategoryGap(
+    val previousCategory: EmojiCategory,
+    override val key: String,
+  ) : HorizontalEmojiItem
 }
 
 private data class HorizontalEmojiGridModel(
@@ -961,8 +1000,20 @@ private fun buildHorizontalEmojiGridModel(
   val startIndices = HashMap<EmojiCategory, Int>(EmojiCategory.entries.size)
   val indexToCategory = ArrayList<EmojiCategory>(catalog.allEntries.size + 64)
 
+  var hasPreviousSection = false
+
   fun appendSection(category: EmojiCategory, entries: List<EmojiEntry>) {
     if (entries.isEmpty()) return
+    if (hasPreviousSection) {
+      val prevCat = indexToCategory.lastOrNull() ?: category
+      items.add(
+        HorizontalEmojiItem.CategoryGap(
+          previousCategory = prevCat,
+          key = "gap_before_${category.id}",
+        )
+      )
+      indexToCategory.add(prevCat)
+    }
     startIndices[category] = items.size
     for (entry in entries) {
       items.add(HorizontalEmojiItem.EmojiCell(category = category, entry = entry))
@@ -976,13 +1027,13 @@ private fun buildHorizontalEmojiGridModel(
         indexToCategory.add(category)
       }
     }
+    hasPreviousSection = true
   }
 
   if (recentEntries.isNotEmpty()) {
     appendSection(EmojiCategory.RECENT, recentEntries)
   }
-  for (cat in EmojiCategory.entries) {
-    if (cat == EmojiCategory.RECENT) continue
+  for (cat in EMOJI_GRID_CATEGORY_ORDER) {
     appendSection(cat, catalog.byCategory[cat].orEmpty())
   }
 

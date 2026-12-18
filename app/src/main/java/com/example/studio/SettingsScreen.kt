@@ -8,6 +8,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,20 +16,28 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.ColorLens
 import androidx.compose.material.icons.outlined.ContentPaste
+import androidx.compose.material.icons.outlined.Favorite
 import androidx.compose.material.icons.outlined.Gesture
 import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.TextFields
 import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -40,8 +49,15 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.BuildConfig
+import com.example.R
 import com.example.keyboard.engine.KeyboardLanguage
 import com.example.keyboard.theme.KeyboardFontOption
 import com.example.keyboard.theme.KeyboardSettings
@@ -141,6 +157,10 @@ private fun SettingsRootHub(
 ) {
   val systemDark = isSystemInDarkTheme()
   val activeTheme = rememberResolvedKeyboardTheme(settings = settings, isSystemDark = systemDark)
+  val uriHandler = LocalUriHandler.current
+  val githubUrl = stringResource(R.string.about_github_url)
+  val authorLine = stringResource(R.string.about_author_line)
+  val aboutSummary = stringResource(R.string.about_summary)
   val activeLang = KeyboardLanguage.fromCode(settings.activeLanguageCode)
   val activeFontLabel =
     if (settings.keyboardFontId == KeyboardFontOption.CUSTOM_FILE_ID && !settings.customFontName.isNullOrBlank()) {
@@ -163,7 +183,8 @@ private fun SettingsRootHub(
     LazyColumn(
       modifier = Modifier
         .fillMaxSize()
-        .widthIn(max = 680.dp),
+        .widthIn(max = 680.dp)
+        .testTag("settings_root_list"),
       contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
       verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
@@ -320,6 +341,95 @@ private fun SettingsRootHub(
             )
           }
           IosSectionFooter("Changes sync live to both the in-app Keyboard sandbox and system keyboard.")
+        }
+      }
+
+      item {
+        Column(modifier = Modifier.testTag("settings_about_section")) {
+          IosSectionHeader("About")
+          IosGroupedCard(contentPadding = PaddingValues(vertical = 4.dp)) {
+            Column(
+              modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+              verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+              Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+              ) {
+                IosSquircleIcon(
+                  icon = Icons.Outlined.Favorite,
+                  containerColor = ApplePink,
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                  Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                  ) {
+                    Text(
+                      text = "GlideKey",
+                      style = MaterialTheme.typography.titleMedium,
+                      color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                      text = "v${BuildConfig.VERSION_NAME}",
+                      style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
+                      color = MaterialTheme.colorScheme.primary,
+                    )
+                  }
+                  Text(
+                    text = authorLine,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.testTag("settings_about_author"),
+                  )
+                }
+              }
+              Text(
+                text = aboutSummary,
+                style = MaterialTheme.typography.labelMedium.copy(lineHeight = 17.sp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            }
+            IosInsetDivider(insetStartDp = 58)
+            Row(
+              modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 56.dp)
+                .clickable { runCatching { uriHandler.openUri(githubUrl) } }
+                .padding(horizontal = 16.dp, vertical = 10.dp)
+                .testTag("settings_about_github_row"),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+              IosSquircleIcon(
+                icon = Icons.Outlined.Code,
+                containerColor = AppleIndigo,
+              )
+              Column(modifier = Modifier.weight(1f)) {
+                Text(
+                  text = "GitHub",
+                  style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                  color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                  text = githubUrl.removePrefix("https://").trimEnd('/'),
+                  style = MaterialTheme.typography.labelMedium,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
+                )
+              }
+              Icon(
+                imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                contentDescription = "Open GitHub page",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+                modifier = Modifier.size(18.dp),
+              )
+            }
+          }
+          IosSectionFooter("100% on-device typing, clipboard, and translation.")
         }
       }
 

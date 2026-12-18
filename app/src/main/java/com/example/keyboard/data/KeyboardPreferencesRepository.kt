@@ -86,6 +86,8 @@ class KeyboardPreferencesRepository(private val context: Context) {
     val ONE_HANDED_VERTICAL_OFFSET_DP = floatPreferencesKey("one_handed_vertical_offset_dp")
     val FLOATING_OFFSET_X_FRACTION = floatPreferencesKey("floating_offset_x_fraction")
     val FLOATING_OFFSET_Y_DP = floatPreferencesKey("floating_offset_y_dp")
+    val TRANSLATE_SOURCE_LANG = stringPreferencesKey("translate_source_lang")
+    val TRANSLATE_TARGET_LANG = stringPreferencesKey("translate_target_lang")
   }
 
   val settingsFlow: Flow<KeyboardSettings> =
@@ -185,6 +187,8 @@ class KeyboardPreferencesRepository(private val context: Context) {
         floatingOffsetYDp =
           (prefs[Keys.FLOATING_OFFSET_Y_DP] ?: KeyboardSettings.DEFAULT_FLOATING_Y_DP)
             .coerceIn(0f, KeyboardSettings.FLOATING_OFFSET_Y_MAX_DP),
+        translateSourceLangCode = prefs[Keys.TRANSLATE_SOURCE_LANG] ?: "en",
+        translateTargetLangCode = prefs[Keys.TRANSLATE_TARGET_LANG] ?: "ar",
       )
     }
 
@@ -523,6 +527,13 @@ class KeyboardPreferencesRepository(private val context: Context) {
     context.glideKeyDataStore.edit {
       it[Keys.FLOATING_OFFSET_X_FRACTION] = xFraction.coerceIn(0f, 1f)
       it[Keys.FLOATING_OFFSET_Y_DP] = yDp.coerceIn(0f, KeyboardSettings.FLOATING_OFFSET_Y_MAX_DP)
+    }
+  }
+
+  suspend fun setTranslateLanguages(sourceCode: String, targetCode: String) {
+    context.glideKeyDataStore.edit {
+      it[Keys.TRANSLATE_SOURCE_LANG] = sourceCode
+      it[Keys.TRANSLATE_TARGET_LANG] = targetCode
     }
   }
 }

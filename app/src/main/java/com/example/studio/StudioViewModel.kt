@@ -445,4 +445,8 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
   fun setFloatingPosition(xFraction: Float, yDp: Float) {
     viewModelScope.launch { repository.setFloatingPosition(xFraction, yDp) }
   }
+
+  fun setTranslateLanguages(sourceCode: String, targetCode: String) {
+    viewModelScope.launch { repository.setTranslateLanguages(sourceCode, targetCode) }
+  }
 }

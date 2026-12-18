@@ -771,6 +771,29 @@ class GlideKeyController(
     syncAutoCapitalization(settings)
   }
 
+  /**
+   * Atomically updates or removes the live translated text currently placed in the target input
+   * field while keeping surrounding host-app text untouched.
+   */
+  fun replaceLiveTranslation(previousLength: Int, nextText: String) {
+    if (previousLength > 0) {
+      if (nextText.isEmpty()) {
+        inputTarget.deleteBeforeCursor(previousLength)
+      } else {
+        inputTarget.replaceWordBeforeCursor(previousLength, nextText)
+      }
+    } else if (nextText.isNotEmpty()) {
+      inputTarget.commitText(nextText)
+    }
+    _uiState.update {
+      it.copy(
+        lastCommittedWasGesture = false,
+        lastGestureWordLength = 0,
+        liveSwipeCandidate = null,
+      )
+    }
+  }
+
   fun onSpaceTrackpadMove(stepDelta: Int) {
     if (stepDelta != 0) {
       inputTarget.moveCursorBy(stepDelta)

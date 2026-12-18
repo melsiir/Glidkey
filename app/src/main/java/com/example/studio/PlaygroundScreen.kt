@@ -140,18 +140,12 @@ fun PlaygroundScreen(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
       ) {
-        Column {
-          Text(
-            text = "GlideKey",
-            style = MaterialTheme.typography.displaySmall.copy(fontSize = 28.sp, lineHeight = 32.sp),
-            color = MaterialTheme.colorScheme.onBackground,
-          )
-          Text(
-            text = "${activeTheme.name} • ${activeLanguage.nativeName}",
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.primary,
-          )
-        }
+        Text(
+          text = "GlideKey",
+          style = MaterialTheme.typography.displaySmall.copy(fontSize = 28.sp, lineHeight = 32.sp),
+          color = MaterialTheme.colorScheme.onBackground,
+          modifier = Modifier.testTag("playground_header_title"),
+        )
 
         Row(
           horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -490,6 +484,7 @@ fun PlaygroundScreen(
           onSetOneHandedHeightScale = { scale -> viewModel.setOneHandedHeightScale(scale) },
           onSetOneHandedVerticalOffsetDp = { offsetDp -> viewModel.setOneHandedVerticalOffsetDp(offsetDp) },
           onSetFloatingPosition = { x, y -> viewModel.setFloatingPosition(x, y) },
+          onSetTranslateLanguages = { src, dst -> viewModel.setTranslateLanguages(src, dst) },
         )
       }
     }
@@ -498,9 +493,9 @@ fun PlaygroundScreen(
   if (isFloatingKeyboard) {
     Box(
       modifier = Modifier
-        .align(Alignment.BottomCenter)
-        .fillMaxWidth()
-        .widthIn(max = 640.dp),
+        .fillMaxSize()
+        .widthIn(max = 640.dp)
+        .align(Alignment.BottomCenter),
     ) {
       AppleStyleKeyboard(
         controller = viewModel.keyboardController,
@@ -535,6 +530,7 @@ fun PlaygroundScreen(
         onSetOneHandedHeightScale = { scale -> viewModel.setOneHandedHeightScale(scale) },
         onSetOneHandedVerticalOffsetDp = { offsetDp -> viewModel.setOneHandedVerticalOffsetDp(offsetDp) },
         onSetFloatingPosition = { x, y -> viewModel.setFloatingPosition(x, y) },
+        onSetTranslateLanguages = { src, dst -> viewModel.setTranslateLanguages(src, dst) },
       )
     }
   }

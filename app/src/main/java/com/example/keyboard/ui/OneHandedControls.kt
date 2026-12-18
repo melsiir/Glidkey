@@ -10,6 +10,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -27,6 +28,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -36,7 +38,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.OpenInFull
-import androidx.compose.material.icons.rounded.OpenWith
 import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material3.Icon
@@ -56,6 +57,10 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -179,11 +184,24 @@ fun ResizableKeyboardFrame(
   onResizeDelta: (edge: ResizeEdge, dxPx: Float, dyPx: Float) -> Unit,
   onResizeEnd: () -> Unit,
   modifier: Modifier = Modifier,
+  topCornerRadius: Dp = cornerRadius,
+  bottomCornerRadius: Dp = cornerRadius,
   outerPadding: Dp = 6.dp,
   showBottomEdge: Boolean = true,
+  leftOutsideOffset: Dp = 5.dp,
+  rightOutsideOffset: Dp = 5.dp,
+  topOutsideOffset: Dp = 5.dp,
+  bottomOutsideOffset: Dp = 5.dp,
   content: @Composable BoxScope.() -> Unit,
 ) {
   val accentColor = Color(theme.accentColor)
+  val borderShape =
+    RoundedCornerShape(
+      topStart = topCornerRadius,
+      topEnd = topCornerRadius,
+      bottomStart = bottomCornerRadius,
+      bottomEnd = bottomCornerRadius,
+    )
   val borderAlpha by animateFloatAsState(
     targetValue = if (isResizeActive) 0.78f else 0f,
     animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
@@ -200,20 +218,25 @@ fun ResizableKeyboardFrame(
           .border(
             width = 1.5.dp,
             color = accentColor.copy(alpha = borderAlpha),
-            shape = RoundedCornerShape(cornerRadius),
+            shape = borderShape,
           )
       )
     }
 
     if (isResizeActive) {
-      // Edge Handles
+      // Constrain all handles to content()'s exact bounds via matchParentSize() so
+      // fillMaxHeight/fillMaxWidth edge handles never inflate the frame and leave a bottom gap.
+      Box(modifier = Modifier.matchParentSize()) {
+      // Edge Handles positioned on the same concentric outer track as the corner brackets
       EdgeResizeHandle(
         edge = ResizeEdge.LEFT,
         accentColor = accentColor,
         onStart = onResizeStart,
         onDelta = onResizeDelta,
         onEnd = onResizeEnd,
-        modifier = Modifier.align(Alignment.CenterStart),
+        modifier = Modifier
+          .align(Alignment.CenterStart)
+          .offset(x = -(leftOutsideOffset + 8.25.dp)),
       )
       EdgeResizeHandle(
         edge = ResizeEdge.RIGHT,
@@ -221,7 +244,9 @@ fun ResizableKeyboardFrame(
         onStart = onResizeStart,
         onDelta = onResizeDelta,
         onEnd = onResizeEnd,
-        modifier = Modifier.align(Alignment.CenterEnd),
+        modifier = Modifier
+          .align(Alignment.CenterEnd)
+          .offset(x = rightOutsideOffset + 8.25.dp),
       )
       EdgeResizeHandle(
         edge = ResizeEdge.TOP,
@@ -229,7 +254,9 @@ fun ResizableKeyboardFrame(
         onStart = onResizeStart,
         onDelta = onResizeDelta,
         onEnd = onResizeEnd,
-        modifier = Modifier.align(Alignment.TopCenter),
+        modifier = Modifier
+          .align(Alignment.TopCenter)
+          .offset(y = -(topOutsideOffset + 8.25.dp)),
       )
       if (showBottomEdge) {
         EdgeResizeHandle(
@@ -238,47 +265,66 @@ fun ResizableKeyboardFrame(
           onStart = onResizeStart,
           onDelta = onResizeDelta,
           onEnd = onResizeEnd,
-          modifier = Modifier.align(Alignment.BottomCenter),
+          modifier = Modifier
+            .align(Alignment.BottomCenter)
+            .offset(y = bottomOutsideOffset + 8.25.dp),
         )
       }
 
-      // 4 Corner Handles (resize both width and height together)
+      // 4 concentric curved corner brackets aligned precisely with the blue perimeter border
       CornerResizeHandle(
         edge = ResizeEdge.TOP_LEFT,
         accentColor = accentColor,
-        theme = theme,
+        cornerRadius = topCornerRadius,
+        offsetX = leftOutsideOffset,
+        offsetY = topOutsideOffset,
         onStart = onResizeStart,
         onDelta = onResizeDelta,
         onEnd = onResizeEnd,
-        modifier = Modifier.align(Alignment.TopStart),
+        modifier = Modifier
+          .align(Alignment.TopStart)
+          .offset(x = -leftOutsideOffset, y = -topOutsideOffset),
       )
       CornerResizeHandle(
         edge = ResizeEdge.TOP_RIGHT,
         accentColor = accentColor,
-        theme = theme,
+        cornerRadius = topCornerRadius,
+        offsetX = rightOutsideOffset,
+        offsetY = topOutsideOffset,
         onStart = onResizeStart,
         onDelta = onResizeDelta,
         onEnd = onResizeEnd,
-        modifier = Modifier.align(Alignment.TopEnd),
+        modifier = Modifier
+          .align(Alignment.TopEnd)
+          .offset(x = rightOutsideOffset, y = -topOutsideOffset),
       )
       CornerResizeHandle(
         edge = ResizeEdge.BOTTOM_LEFT,
         accentColor = accentColor,
-        theme = theme,
+        cornerRadius = bottomCornerRadius,
+        offsetX = leftOutsideOffset,
+        offsetY = bottomOutsideOffset,
         onStart = onResizeStart,
         onDelta = onResizeDelta,
         onEnd = onResizeEnd,
-        modifier = Modifier.align(Alignment.BottomStart),
+        modifier = Modifier
+          .align(Alignment.BottomStart)
+          .offset(x = -leftOutsideOffset, y = bottomOutsideOffset),
       )
       CornerResizeHandle(
         edge = ResizeEdge.BOTTOM_RIGHT,
         accentColor = accentColor,
-        theme = theme,
+        cornerRadius = bottomCornerRadius,
+        offsetX = rightOutsideOffset,
+        offsetY = bottomOutsideOffset,
         onStart = onResizeStart,
         onDelta = onResizeDelta,
         onEnd = onResizeEnd,
-        modifier = Modifier.align(Alignment.BottomEnd),
+        modifier = Modifier
+          .align(Alignment.BottomEnd)
+          .offset(x = rightOutsideOffset, y = bottomOutsideOffset),
       )
+      }
     }
   }
 }
@@ -298,8 +344,8 @@ private fun EdgeResizeHandle(
   Box(
     modifier = modifier
       .then(
-        if (isVerticalEdge) Modifier.width(18.dp).fillMaxHeight(0.62f)
-        else Modifier.fillMaxWidth(0.55f).height(18.dp)
+        if (isVerticalEdge) Modifier.width(20.dp).fillMaxHeight(0.54f)
+        else Modifier.fillMaxWidth(0.46f).height(20.dp)
       )
       .resizePointerTracker(
         edge = edge,
@@ -315,9 +361,9 @@ private fun EdgeResizeHandle(
       modifier = Modifier
         .then(
           if (isVerticalEdge) {
-            Modifier.width(if (isDragging) 5.dp else 4.dp).height(if (isDragging) 42.dp else 32.dp)
+            Modifier.width(if (isDragging) 4.5.dp else 3.5.dp).height(if (isDragging) 42.dp else 32.dp)
           } else {
-            Modifier.width(if (isDragging) 42.dp else 32.dp).height(if (isDragging) 5.dp else 4.dp)
+            Modifier.width(if (isDragging) 42.dp else 32.dp).height(if (isDragging) 4.5.dp else 3.5.dp)
           }
         )
         .shadow(2.dp, CircleShape)
@@ -331,22 +377,48 @@ private fun EdgeResizeHandle(
 private fun CornerResizeHandle(
   edge: ResizeEdge,
   accentColor: Color,
-  theme: KeyboardThemeSpec,
+  cornerRadius: Dp,
+  offsetX: Dp,
+  offsetY: Dp,
   onStart: () -> Unit,
   onDelta: (ResizeEdge, Float, Float) -> Unit,
   onEnd: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
   var isDragging by remember { mutableStateOf(false) }
-  val knobSize by animateDpAsState(
-    targetValue = if (isDragging) 14.dp else 11.dp,
+  val strokeWidth by animateDpAsState(
+    targetValue = if (isDragging) 4.5.dp else 3.5.dp,
     animationSpec = spring(stiffness = Spring.StiffnessMedium),
-    label = "corner_knob_size",
+    label = "corner_bracket_stroke",
   )
+  val straightArm by animateDpAsState(
+    targetValue = if (isDragging) 10.dp else 6.dp,
+    animationSpec = spring(stiffness = Spring.StiffnessMedium),
+    label = "corner_bracket_arm",
+  )
+  val minArm by animateDpAsState(
+    targetValue = if (isDragging) 24.dp else 19.dp,
+    animationSpec = spring(stiffness = Spring.StiffnessMedium),
+    label = "corner_bracket_min_arm",
+  )
+
+  // Concentric centerline radii matching the blue rounded border's exact corner arc center
+  val halfStroke = strokeWidth * 0.5f
+  val rXDp = (cornerRadius + offsetX - halfStroke).coerceAtLeast(0.dp)
+  val rYDp = (cornerRadius + offsetY - halfStroke).coerceAtLeast(0.dp)
+  val canvasWidthDp = maxOf(halfStroke + rXDp + straightArm, minArm)
+  val canvasHeightDp = maxOf(halfStroke + rYDp + straightArm, minArm)
+  val alignment =
+    when (edge) {
+      ResizeEdge.TOP_LEFT -> Alignment.TopStart
+      ResizeEdge.TOP_RIGHT -> Alignment.TopEnd
+      ResizeEdge.BOTTOM_LEFT -> Alignment.BottomStart
+      else -> Alignment.BottomEnd
+    }
 
   Box(
     modifier = modifier
-      .size(28.dp)
+      .size(width = canvasWidthDp, height = canvasHeightDp)
       .resizePointerTracker(
         edge = edge,
         onDragStateChange = { isDragging = it },
@@ -355,16 +427,87 @@ private fun CornerResizeHandle(
         onEnd = onEnd,
       )
       .testTag(edge.tag),
-    contentAlignment = Alignment.Center,
+    contentAlignment = alignment,
   ) {
-    Box(
-      modifier = Modifier
-        .size(knobSize)
-        .shadow(2.dp, CircleShape)
-        .clip(CircleShape)
-        .background(if (theme.isDark) Color(0xFF1C1C1E) else Color.White)
-        .border(width = 2.5.dp, color = accentColor, shape = CircleShape)
-    )
+    Canvas(modifier = Modifier.size(width = canvasWidthDp, height = canvasHeightDp)) {
+      val sw = strokeWidth.toPx()
+      val half = sw * 0.5f
+      val w = size.width
+      val h = size.height
+      val rX = rXDp.toPx().coerceIn(0f, (w - sw).coerceAtLeast(0f))
+      val rY = rYDp.toPx().coerceIn(0f, (h - sw).coerceAtLeast(0f))
+
+      val path = Path().apply {
+        when (edge) {
+          ResizeEdge.TOP_LEFT -> {
+            moveTo(half, h - half)
+            if (rX > 0.5f && rY > 0.5f) {
+              lineTo(half, half + rY)
+              arcTo(
+                rect = Rect(left = half, top = half, right = half + 2f * rX, bottom = half + 2f * rY),
+                startAngleDegrees = 180f,
+                sweepAngleDegrees = 90f,
+                forceMoveTo = false,
+              )
+            } else {
+              lineTo(half, half)
+            }
+            lineTo(w - half, half)
+          }
+          ResizeEdge.TOP_RIGHT -> {
+            moveTo(half, half)
+            if (rX > 0.5f && rY > 0.5f) {
+              lineTo(w - half - rX, half)
+              arcTo(
+                rect = Rect(left = w - half - 2f * rX, top = half, right = w - half, bottom = half + 2f * rY),
+                startAngleDegrees = 270f,
+                sweepAngleDegrees = 90f,
+                forceMoveTo = false,
+              )
+            } else {
+              lineTo(w - half, half)
+            }
+            lineTo(w - half, h - half)
+          }
+          ResizeEdge.BOTTOM_LEFT -> {
+            moveTo(half, half)
+            if (rX > 0.5f && rY > 0.5f) {
+              lineTo(half, h - half - rY)
+              arcTo(
+                rect = Rect(left = half, top = h - half - 2f * rY, right = half + 2f * rX, bottom = h - half),
+                startAngleDegrees = 180f,
+                sweepAngleDegrees = -90f,
+                forceMoveTo = false,
+              )
+            } else {
+              lineTo(half, h - half)
+            }
+            lineTo(w - half, h - half)
+          }
+          else -> {
+            moveTo(w - half, half)
+            if (rX > 0.5f && rY > 0.5f) {
+              lineTo(w - half, h - half - rY)
+              arcTo(
+                rect = Rect(left = w - half - 2f * rX, top = h - half - 2f * rY, right = w - half, bottom = h - half),
+                startAngleDegrees = 0f,
+                sweepAngleDegrees = 90f,
+                forceMoveTo = false,
+              )
+            } else {
+              lineTo(w - half, h - half)
+            }
+            lineTo(half, h - half)
+          }
+        }
+      }
+
+      drawPath(
+        path = path,
+        color = accentColor,
+        style = Stroke(width = sw, cap = StrokeCap.Round, join = StrokeJoin.Round),
+      )
+    }
   }
 }
 
@@ -627,11 +770,11 @@ fun OneHandedEditOverlay(
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-      Icon(
-        imageVector = Icons.Rounded.OpenWith,
-        contentDescription = "Move keyboard",
+      AppleIosMoveArrowsIcon(
         tint = if (isMoving) accentColor else fnColor.copy(alpha = 0.9f),
-        modifier = Modifier.size(15.dp),
+        modifier = Modifier
+          .size(15.dp)
+          .semantics { contentDescription = "Move keyboard" },
       )
       Text(
         text = "Move",

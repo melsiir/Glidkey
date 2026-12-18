@@ -34,12 +34,9 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.ContentPasteOff
-import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -518,16 +515,19 @@ private fun ClipboardGridCard(
               if (snippet.isPinned) Color(theme.accentColor).copy(alpha = 0.14f)
               else Color.Transparent
             )
+            .semantics {
+              contentDescription = if (snippet.isPinned) "Unpin snippet" else "Pin snippet"
+            }
             .clickable(onClick = onTogglePin)
             .testTag("clipboard_pin_${snippet.id}"),
           contentAlignment = Alignment.Center,
         ) {
-          Icon(
-            imageVector = if (snippet.isPinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
-            contentDescription = if (snippet.isPinned) "Unpin snippet" else "Pin snippet",
+          AppleIosPinIcon(
             tint =
               if (snippet.isPinned) Color(theme.accentColor)
               else Color(theme.keyTextColor).copy(alpha = 0.52f),
+            isPinned = snippet.isPinned,
+            isDark = theme.isDark,
             modifier = Modifier.size(15.dp),
           )
         }
@@ -538,14 +538,14 @@ private fun ClipboardGridCard(
           .minimumInteractiveComponentSize()
           .size(30.dp)
           .clip(CircleShape)
+          .semantics { contentDescription = "Delete snippet" }
           .clickable(onClick = onDelete)
           .testTag("clipboard_delete_${snippet.id}"),
         contentAlignment = Alignment.Center,
       ) {
-        Icon(
-          imageVector = Icons.Outlined.DeleteOutline,
-          contentDescription = "Delete snippet",
+        AppleIosTrashIcon(
           tint = Color(theme.keyTextColor).copy(alpha = 0.46f),
+          isDark = theme.isDark,
           modifier = Modifier.size(15.dp),
         )
       }

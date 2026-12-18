@@ -157,6 +157,8 @@ data class KeyboardSettings(
   val oneHandedVerticalOffsetDp: Float = DEFAULT_ONE_HANDED_VERTICAL_OFFSET_DP,
   val floatingOffsetXFraction: Float = DEFAULT_FLOATING_X,
   val floatingOffsetYDp: Float = DEFAULT_FLOATING_Y_DP,
+  val translateSourceLangCode: String = "en",
+  val translateTargetLangCode: String = "ar",
 ) {
   companion object {
     const val ONE_HANDED_WIDTH_MIN = 0.62f
@@ -170,7 +172,7 @@ data class KeyboardSettings(
     const val ONE_HANDED_VERTICAL_OFFSET_MAX_DP = 120f
     const val DEFAULT_ONE_HANDED_VERTICAL_OFFSET_DP = 0f
 
-    const val FLOATING_OFFSET_Y_MAX_DP = 160f
+    const val FLOATING_OFFSET_Y_MAX_DP = 1200f
     const val DEFAULT_FLOATING_X = 0.5f
     const val DEFAULT_FLOATING_Y_DP = 16f
   }

@@ -29,9 +29,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.PushPin
-import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.UploadFile
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -71,6 +68,11 @@ import com.example.keyboard.theme.SpaceSwipeAction
 import com.example.keyboard.theme.TrailStyle
 import com.example.keyboard.theme.rememberKeyboardFontFamily
 import com.example.keyboard.theme.rememberResolvedKeyboardTheme
+import com.example.keyboard.ui.AppleIosPinIcon
+import com.example.keyboard.ui.AppleIosTrashIcon
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -1113,28 +1115,36 @@ fun ClipboardSubScreen(
                       else MaterialTheme.colorScheme.onSurfaceVariant,
                   )
                 }
+                val isDarkSurface = MaterialTheme.colorScheme.background.luminance() < 0.5f
                 if (!item.isSensitive) {
                   IconButton(
                     onClick = { viewModel.togglePinSnippet(item.id) },
-                    modifier = Modifier.testTag("settings_pin_snippet_${item.id}"),
+                    modifier = Modifier
+                      .semantics {
+                        contentDescription = if (item.isPinned) "Unpin snippet" else "Pin snippet"
+                      }
+                      .testTag("settings_pin_snippet_${item.id}"),
                   ) {
-                    Icon(
-                      imageVector = if (item.isPinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
-                      contentDescription = if (item.isPinned) "Unpin snippet" else "Pin snippet",
+                    AppleIosPinIcon(
                       tint =
                         if (item.isPinned) MaterialTheme.colorScheme.primary
                         else MaterialTheme.colorScheme.onSurfaceVariant,
+                      isPinned = item.isPinned,
+                      isDark = isDarkSurface,
+                      modifier = Modifier.size(19.dp),
                     )
                   }
                 }
                 IconButton(
                   onClick = { viewModel.deleteClipboardSnippet(item.id) },
-                  modifier = Modifier.testTag("settings_delete_snippet_${item.id}"),
+                  modifier = Modifier
+                    .semantics { contentDescription = "Delete snippet" }
+                    .testTag("settings_delete_snippet_${item.id}"),
                 ) {
-                  Icon(
-                    imageVector = Icons.Outlined.DeleteOutline,
-                    contentDescription = "Delete snippet",
+                  AppleIosTrashIcon(
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    isDark = isDarkSurface,
+                    modifier = Modifier.size(19.dp),
                   )
                 }
               }

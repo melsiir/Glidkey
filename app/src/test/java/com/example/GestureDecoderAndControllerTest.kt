@@ -804,8 +804,29 @@ class GestureDecoderAndControllerTest {
         R.drawable.ic_sf_xmark_circle_fill,
         R.drawable.ic_keyboard_emoji_light,
         R.drawable.ic_keyboard_emoji_dark,
+        R.drawable.ic_emoji_cat_1_recent,
+        R.drawable.ic_emoji_cat_2_smileys,
+        R.drawable.ic_emoji_cat_3_nature,
+        R.drawable.ic_emoji_cat_4_food,
+        R.drawable.ic_emoji_cat_5_activity,
+        R.drawable.ic_emoji_cat_6_travel,
+        R.drawable.ic_emoji_cat_7_objects,
+        R.drawable.ic_emoji_cat_8_symbols,
+        R.drawable.ic_emoji_cat_9_flags,
+        R.drawable.ic_sf_arrow_4way,
+        R.drawable.ic_sf_pin,
+        R.drawable.ic_sf_pin_fill,
+        R.drawable.ic_sf_pin_slash,
+        R.drawable.ic_sf_pin_slash_fill,
+        R.drawable.ic_sf_return,
+        R.drawable.ic_sf_trash,
+        R.drawable.ic_sf_trash_fill,
+        R.drawable.ic_sf_keyboard,
+        R.drawable.ic_sf_keyboard_fill,
+        R.drawable.ic_sf_paintpalette,
+        R.drawable.ic_sf_paintpalette_fill,
       )
-    assertEquals(17, drawableIds.distinct().size)
+    assertEquals(38, drawableIds.distinct().size)
     assertTrue(drawableIds.all { it != 0 })
   }
 

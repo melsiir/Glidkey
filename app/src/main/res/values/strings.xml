@@ -2,4 +2,7 @@
     <string name="app_name">GlideKey</string>
     <string name="ime_name">GlideKey Keyboard</string>
     <string name="label_subtype_generic">%s</string>
+    <string name="about_author_line">Made with love by Mohammed Elsir</string>
+    <string name="about_github_url">https://github.com/</string>
+    <string name="about_summary">Privacy-first iOS-inspired keyboard with glide typing, multi-language layouts, smart clipboard history, and on-device ML Kit translation.</string>
 </resources>

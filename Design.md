@@ -21,8 +21,7 @@ GlideKey is an iOS 26-inspired custom Input Method Service (`InputMethodService`
     - Aspect ratio ~41:35.
     - Rounded badge outline with centered `×` cross.
   - **Return / Action Key (`AppleReturnIcon` / `DynamicEnterKeyContent`):**
-    - Aspect ratio ~59:52.
-    - Authentic iOS hooked return arrow (top-bar hook curving 90° down, 90° left into a `<` chevron).
+    - Uses `ic_sf_return` SF VectorDrawable with dynamic tinting across keyboard and Studio preview surfaces.
   - **Emoji Key (`AppleIosEmojiIcon`):**
     - Aspect ratio 1:1.
     - Light Theme: Crisp bold circular outline, oval pill eyes, and wide open D-shaped smiling mouth.
@@ -54,6 +53,7 @@ GlideKey is an iOS 26-inspired custom Input Method Service (`InputMethodService`
    - Direct integration with Android's `InputMethodService` and `InputConnection`.
    - Lifecycle-managed Compose window attachment with edge-to-edge system insets handling.
    - Snug, flush window docking with zero gap so browser toolbars and host app contents sit directly against the keyboard tray, combined with frosted background blur, dynamic transparency, and adaptive floating/docked layout modes.
+   - **One-Handed & Floating Ergonomics (`OneHandedControls`):** Smooth spring-animated `LEFT <-> RIGHT` side switching with crossfading side gutter; anchored expansion back to full width (expands from the docked side into the free space rather than centering); non-jumping floating `OneHandedEditOverlay` positioned above the keyboard card with invariant frame padding; L-shaped outer corner brackets and outside edge resize bars; and full-screen floating travel backed by dynamic `MATCH_PARENT` touch-through IME insets.
 2. **Gesture & Swipe Typing:**
    - Multi-point touch tracking, path decimation, and cosine-similarity dictionary scoring (`GestureWordDecoder`).
    - Dynamic real-time gesture trail overlays (Classic Ribbon, Neon Glow, Spark Dots).
@@ -61,25 +61,33 @@ GlideKey is an iOS 26-inspired custom Input Method Service (`InputMethodService`
    - Direct system handoff to Google Voice Typing / Google Speech Services.
    - Smooth fallback to the system voice input method or picker.
 4. **Smart Suggestion & Quick-Paste Strip & Spacebar Trackpad Mode:**
-   - 3-slot word prediction layout with Quick-Paste chip, contextual emoji pills, and collapsible utility bar (Clipboard, Voice Typing, One-Handed, Settings).
+   - 3-slot word prediction layout with Quick-Paste chip, contextual emoji pills, and collapsible utility bar (Clipboard, Translate, Voice Typing, One-Handed, Settings).
    - **iOS Spacebar Trackpad Navigation (`BottomControlRow`, `LocalKeycapContentAlpha`):** Long-pressing or sliding across the Spacebar enters precision cursor trackpad mode (`8dp` step per character for fast, Gboard-grade cursor travel) and fades all keycap glyphs and `SuggestionStrip` items out via GPU render layers with subtle iOS easing, restoring them cleanly on release.
-5. **Clipboard Manager (`ClipboardKeyboardPanel` & `ClipboardHistoryLogic`):**
+5. **On-Device Translator (`OnDeviceTranslatorEngine` & `TranslateKeyboardBar`):**
+   - Powered locally by Google ML Kit On-Device Translation (`com.google.mlkit:translate`) and ML Kit Language ID (`com.google.mlkit:language-id`) for optional auto-detection—no API key, billing, or cloud transmission of typed text.
+   - Smooth toolbar-only `AnimatedContent` transition (`fade` + vertical slide + clipped `SizeTransform`) when opening and closing Translate while keeping the keyboard keys below completely stationary.
+   - Full-width draft input pill without a redundant insert box: streams live debounced (260 ms) translations directly into the target text field using atomic `beginBatchEdit`/`endBatchEdit` replacement; deleting or clearing the translation box deletes the live translation from the target field immediately, while pressing Enter/Done clears the translation box and leaves the translated text in the target field.
+   - Displays an inline on-demand Download button with estimated pack size (`~30 MB`) when a language pack is missing; while downloading, shows the language and pack size, a `LinearProgressIndicator`, and a Cancel button (`×`), plus a full-height 2-column `TranslateLanguagePickerPanel` showing offline availability across 26 supported languages.
+   - Selected source and target languages persist in DataStore via `KeyboardPreferencesRepository`.
+6. **Clipboard Manager (`ClipboardKeyboardPanel` & `ClipboardHistoryLogic`):**
    - Full-height in-keyboard clipboard page matching `MAIN_TYPING` vertical geometry and replacing the suggestion/toolbar strip with a single iOS header bar (enlarged back chevron, `Clipboard` count label, `Clear` action, and privacy toggle switch), transitioning in/out with zero dual-tree overlap, single-sync clipboard refresh, and a GPU-only fade-and-settle reveal.
    - Responsive multi-column grid display (`LazyVerticalGrid`) for pinned and recent snippets, with lock masking for sensitive entries and one-tap paste.
-6. **Emoji Keyboard (`EmojiKeyboardPanel` & `SystemEmojiCatalog`):**
+7. **Emoji Keyboard (`EmojiKeyboardPanel` & `SystemEmojiCatalog`):**
    - Full-width iOS search pill across the top of the Emoji page, expanding edge-to-edge into `EmojiSearchHeaderStrip` without a Cancel button and with a right-tucked clear (`×`) button; the Return key dynamically becomes `Done` (`ImeActionType.DONE`) and dismisses Emoji Search back into the Suggestion strip + QWERTY keyboard in a single frame (zero IME window resize vibration or overlapping frames) with a subtle GPU fade-and-settle inside `SuggestionStrip`.
    - The `EmojiSearchHeaderStrip` horizontal results `LazyRow` resets automatically to index `0` on every search query change or clear, even when consecutive queries all have matches.
-   - Horizontally scrolling continuous multi-row emoji grid (`LazyHorizontalGrid`, iOS-style swipe right across categories) synchronized with the bottom category bar (`Recent`, `Smileys`, `People`, `Nature`, `Food`, `Travel`, `Activity`, `Objects`, `Symbols`, `Flags`) alongside containerless `ABC` and `Delete` keys.
+   - Horizontally scrolling continuous multi-row emoji grid (`LazyHorizontalGrid`, iOS-style swipe right across categories) with generous full-height category gap spacers separating distinct emoji groups, synchronized with the 9 custom iOS bottom category tab icons (`Recent`, `Smileys & People`, `Nature`, `Food`, `Activity`, `Travel`, `Objects`, `Symbols`, `Flags`) alongside containerless `ABC` and `Delete` keys.
    - Exact height parity with `MAIN_TYPING`, zero-overlap single-tree switching with a lightweight GPU-only reveal (eliminating cross-window blur `SizeTransform` lag in external apps), cached `HorizontalEmojiGridModel` (zero rebuild on panel reopen or category tab tap), direct synchronous row calculation, and guarded IME system-bar updates.
-7. **Number & Symbols Layers (`GboardSymbolsLayout` & `NumberPadLayer`):**
+8. **Number & Symbols Layers (`GboardSymbolsLayout` & `NumberPadLayer`):**
    - Dedicated symbols (`?123`) and extended symbols (`=\<`) layers.
    - Dialpad/numberpad layer matching `MAIN_TYPING` vertical height with evenly distributed rows, zero-overlap single-tree switching (no `SizeTransform` IME window resize shake), conditional GPU-only reveal when switching from another surface, continuous backspace repeater, and sub-letter labels.
-8. **Multi-Language Support (`KeyboardLanguage`):**
+9. **Multi-Language Support (`KeyboardLanguage`):**
    - English (QWERTY), Arabic (العربية), Spanish (Español), French (AZERTY), German (QWERTZ).
    - Spacebar swipe to switch languages or switch keyboards, with a crisp bold corner language badge (`space_minimal_lang_badge`) in minimal spacebar mode.
-9. **Companion Studio App:**
+10. **Companion Studio App:**
+   - Cohesive iOS 26 floating liquid-glass bottom pill bar (`IosLiquidGlassBottomBar`) and tablet `NavigationRail` using paired outline/filled SF Symbol-style vector icons (`ic_sf_keyboard`, `ic_sf_paintpalette`, `ic_sf_gearshape`).
+   - Minimal `GlideKey` top title bar in the Keyboard Playground alongside quick language and light/dark toggles.
    - Appearance customization (Light, Dark, OLED Black, iOS Blue, Sunset, Forest, Neon).
-   - Flash-free iOS toggle rows (`IosToggleRow` with `indication = null`), key height scaling, font selection, popup animations, gesture trail width, transparency adjustments.
+   - Flash-free iOS toggle rows (`IosToggleRow` with `indication = null`), key height scaling, font selection, popup animations, gesture trail width, transparency adjustments, and an About section crediting Mohammed Elsir with app info and a GitHub link.
    - Interactive keyboard playground screen to test layout, typing, and voice handoff.
 
 ---
