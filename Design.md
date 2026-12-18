@@ -68,11 +68,12 @@ GlideKey is an iOS 26-inspired custom Input Method Service (`InputMethodService`
    - Responsive multi-column grid display (`LazyVerticalGrid`) for pinned and recent snippets, with lock masking for sensitive entries and one-tap paste.
 6. **Emoji Keyboard (`EmojiKeyboardPanel` & `SystemEmojiCatalog`):**
    - Full-width iOS search pill across the top of the Emoji page, expanding edge-to-edge into `EmojiSearchHeaderStrip` without a Cancel button and with a right-tucked clear (`×`) button; the Return key dynamically becomes `Done` (`ImeActionType.DONE`) and dismisses Emoji Search back into the Suggestion strip + QWERTY keyboard in a single frame (zero IME window resize vibration or overlapping frames) with a subtle GPU fade-and-settle inside `SuggestionStrip`.
+   - The `EmojiSearchHeaderStrip` horizontal results `LazyRow` resets automatically to index `0` on every search query change or clear, even when consecutive queries all have matches.
    - Horizontally scrolling continuous multi-row emoji grid (`LazyHorizontalGrid`, iOS-style swipe right across categories) synchronized with the bottom category bar (`Recent`, `Smileys`, `People`, `Nature`, `Food`, `Travel`, `Activity`, `Objects`, `Symbols`, `Flags`) alongside containerless `ABC` and `Delete` keys.
-   - Pre-indexed `SystemEmojiCatalog` (`byEmoji`, `searchWords`), pre-warmed catalog loading, hoisted category/grid scroll state, cached keycap shadow paths, and zero-overlap instant switching into Emoji Search.
+   - Exact height parity with `MAIN_TYPING`, zero-overlap single-tree switching with a lightweight GPU-only reveal (eliminating cross-window blur `SizeTransform` lag in external apps), cached `HorizontalEmojiGridModel` (zero rebuild on panel reopen or category tab tap), direct synchronous row calculation, and guarded IME system-bar updates.
 7. **Number & Symbols Layers (`GboardSymbolsLayout` & `NumberPadLayer`):**
    - Dedicated symbols (`?123`) and extended symbols (`=\<`) layers.
-   - Dialpad/numberpad layer with continuous backspace repeater and sub-letter labels.
+   - Dialpad/numberpad layer matching `MAIN_TYPING` vertical height with evenly distributed rows, zero-overlap single-tree switching (no `SizeTransform` IME window resize shake), conditional GPU-only reveal when switching from another surface, continuous backspace repeater, and sub-letter labels.
 8. **Multi-Language Support (`KeyboardLanguage`):**
    - English (QWERTY), Arabic (العربية), Spanish (Español), French (AZERTY), German (QWERTZ).
    - Spacebar swipe to switch languages or switch keyboards, with a crisp bold corner language badge (`space_minimal_lang_badge`) in minimal spacebar mode.

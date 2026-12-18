@@ -2039,6 +2039,8 @@ fun NumberPadLayer(
   keyHeight: Dp,
   rowGap: Dp,
   keyGap: Dp = 6.dp,
+  totalHeight: Dp? = null,
+  animateEnter: Boolean = false,
   transparency: Float,
   charScale: Float = 1f,
   cancelToken: Int = 0,
@@ -2057,6 +2059,24 @@ fun NumberPadLayer(
   val scope = rememberCoroutineScope()
   val bounds = remember { KeyBoundsTracker() }
   var pressedKey by remember { mutableStateOf<String?>(null) }
+  val shouldAnimateEnter = remember { animateEnter }
+  val enterProgress = remember { Animatable(if (shouldAnimateEnter) 0f else 1f) }
+  LaunchedEffect(shouldAnimateEnter) {
+    if (shouldAnimateEnter) {
+      enterProgress.animateTo(
+        targetValue = 1f,
+        animationSpec = tween(durationMillis = 120, easing = FastOutSlowInEasing),
+      )
+    }
+  }
+
+  val verticalPad = if (totalHeight != null) 5.dp else 4.dp
+  val resolvedKeyHeight =
+    if (totalHeight != null) {
+      ((totalHeight - verticalPad * 2 - rowGap * 3) / 4f).coerceAtLeast(32.dp)
+    } else {
+      keyHeight
+    }
 
   val currentOnChar by rememberUpdatedState(onCharacterTap)
   val currentOnBackspaceDownFeedback by rememberUpdatedState(onBackspaceDownFeedback)
@@ -2079,7 +2099,16 @@ fun NumberPadLayer(
   Box(
     modifier = Modifier
       .fillMaxWidth()
-      .padding(horizontal = 6.dp, vertical = 4.dp)
+      .then(if (totalHeight != null) Modifier.height(totalHeight) else Modifier)
+      .testTag("number_pad_layer")
+      .graphicsLayer {
+        if (shouldAnimateEnter) {
+          val p = enterProgress.value
+          alpha = p
+          translationY = (1f - p) * 5.dp.toPx()
+        }
+      }
+      .padding(horizontal = 6.dp, vertical = verticalPad)
       .onGloballyPositioned { bounds.updateRoot(it) }
       .pointerInput(cancelToken) {
         val maxDistPx = with(density) { 44.dp.toPx() }
@@ -2164,7 +2193,7 @@ fun NumberPadLayer(
         Row(
           modifier = Modifier
             .fillMaxWidth()
-            .height(keyHeight),
+            .height(resolvedKeyHeight),
           horizontalArrangement = Arrangement.spacedBy(keyGap),
         ) {
           row.forEach { item ->

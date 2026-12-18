@@ -8,7 +8,6 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
@@ -17,8 +16,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
@@ -725,11 +722,10 @@ fun AppleStyleKeyboard(
   val rowGap = if (isLandscape) (vGapDp * 0.65f).coerceAtLeast(2.5f).dp else vGapDp.dp
   val stripHeight = ((if (isLandscape) 30f else 40f) * (1f + (heightScale - 1f) * 0.45f)).dp
   val numRowHeight = ((if (isLandscape) 28f else 38f) * heightScale).dp
-  val numPadKeyHeight = ((if (isLandscape) 34f else 48f) * heightScale).dp
 
   val extraNumRowHeight = if (settings.showNumberRow) numRowHeight + rowGap else 0.dp
   val mainLayerHeight =
-    keyHeight * 4 + rowGap * 3 + 6.dp + extraNumRowHeight + (if (settings.showSuggestionStrip) stripHeight else 4.dp)
+    keyHeight * 4 + rowGap * 3 + 10.dp + extraNumRowHeight + (if (settings.showSuggestionStrip) stripHeight else 4.dp)
 
   val transparency = settings.keyboardTransparency
   val effectiveAlpha =
@@ -1328,36 +1324,11 @@ fun AppleStyleKeyboard(
           AnimatedContent(
           targetState = visualSurface,
           transitionSpec = {
-            val isOpeningEmojiSearch =
-              targetState == KeyboardVisualSurface.MAIN_TYPING &&
-                initialState == KeyboardVisualSurface.EMOJI_GRID &&
-                isEmojiSearching
-            val isClipboardTransition =
-              targetState == KeyboardVisualSurface.CLIPBOARD ||
-                initialState == KeyboardVisualSurface.CLIPBOARD
-            if (isOpeningEmojiSearch || isClipboardTransition) {
-              // Swap immediately without dual-tree overlap or SizeTransform relayout jitter
-              // between heavy key grids and panels; incoming layers run a GPU-only reveal.
-              (EnterTransition.None togetherWith ExitTransition.None) using null
-            } else {
-              val transition =
-                when {
-                  targetState == KeyboardVisualSurface.EMOJI_GRID &&
-                    initialState == KeyboardVisualSurface.MAIN_TYPING ->
-                    (fadeIn(tween(170, easing = FastOutSlowInEasing)) +
-                      slideInVertically(tween(185, easing = FastOutSlowInEasing)) { it / 20 }) togetherWith
-                      fadeOut(tween(110, easing = FastOutSlowInEasing))
-                  targetState == KeyboardVisualSurface.MAIN_TYPING &&
-                    initialState == KeyboardVisualSurface.EMOJI_GRID ->
-                    (fadeIn(tween(170, easing = FastOutSlowInEasing)) +
-                      slideInVertically(tween(185, easing = FastOutSlowInEasing)) { -it / 24 }) togetherWith
-                      fadeOut(tween(110, easing = FastOutSlowInEasing))
-                  else ->
-                    fadeIn(tween(140, easing = FastOutSlowInEasing)) togetherWith
-                      fadeOut(tween(100, easing = FastOutSlowInEasing))
-                }
-              transition using SizeTransform(clip = false)
-            }
+            // All surfaces (MAIN_TYPING, EMOJI_GRID, CLIPBOARD, NUMBER_PAD) share the exact
+            // keyboard height, so swap immediately without dual-tree overlap or SizeTransform
+            // relayout shake in external apps with cross-window blur; incoming panels and the
+            // returning keyboard run a GPU-only reveal.
+            (EnterTransition.None togetherWith ExitTransition.None) using null
           },
           label = "ios_keyboard_layer_transition",
           modifier = Modifier.fillMaxWidth(),
@@ -1417,50 +1388,49 @@ fun AppleStyleKeyboard(
             }
 
             KeyboardVisualSurface.NUMBER_PAD -> {
-              Column(modifier = Modifier.fillMaxWidth()) {
-                Spacer(modifier = Modifier.height(4.dp))
-                NumberPadLayer(
-                  theme = theme,
-                  actionType = uiState.imeActionType,
-                  keyHeight = numPadKeyHeight,
-                  rowGap = rowGap,
-                  keyGap = keyGap,
-                  transparency = transparency,
-                  charScale = charScale,
-                  cancelToken = cancelToken,
-                  isInputActive = { controller.isInputActive },
-                  onCharacterTap = { ch ->
-                    performTapFeedback(KeyClickKind.STANDARD)
-                    controller.onCharacterTap(ch, currentSettings)
-                  },
-                  onBackspaceDownFeedback = {
-                    performTapFeedback(KeyClickKind.MODIFIER, playSound = true, isRepeat = false, triggerHaptic = true)
-                  },
-                  onBackspaceTap = {
-                    controller.onBackspaceTap(currentSettings)
-                  },
-                  onBackspaceRepeatStart = {
-                    controller.onBackspaceRepeatStart(currentSettings)
-                  },
-                  onBackspaceRepeatStep = { deleteWord ->
-                    controller.onBackspaceRepeatStep(deleteWord)
-                  },
-                  onBackspaceRepeatEnd = {
-                    controller.onBackspaceRepeatEnd(currentSettings)
-                  },
-                  onBackspaceRepeatFeedback = { triggerHaptic ->
-                    performTapFeedback(KeyClickKind.MODIFIER, playSound = true, isRepeat = true, triggerHaptic = triggerHaptic)
-                  },
-                  onActionTap = {
-                    performTapFeedback(KeyClickKind.MODIFIER)
-                    controller.onEnterTap(currentSettings)
-                  },
-                  onSwitchToAbc = {
-                    performTapFeedback(KeyClickKind.MODIFIER)
-                    controller.setLayer(KeyboardLayer.QWERTY)
-                  },
-                )
-              }
+              NumberPadLayer(
+                theme = theme,
+                actionType = uiState.imeActionType,
+                keyHeight = keyHeight,
+                rowGap = rowGap,
+                keyGap = keyGap,
+                totalHeight = mainLayerHeight,
+                animateEnter = settledVisualSurface != KeyboardVisualSurface.NUMBER_PAD,
+                transparency = transparency,
+                charScale = charScale,
+                cancelToken = cancelToken,
+                isInputActive = { controller.isInputActive },
+                onCharacterTap = { ch ->
+                  performTapFeedback(KeyClickKind.STANDARD)
+                  controller.onCharacterTap(ch, currentSettings)
+                },
+                onBackspaceDownFeedback = {
+                  performTapFeedback(KeyClickKind.MODIFIER, playSound = true, isRepeat = false, triggerHaptic = true)
+                },
+                onBackspaceTap = {
+                  controller.onBackspaceTap(currentSettings)
+                },
+                onBackspaceRepeatStart = {
+                  controller.onBackspaceRepeatStart(currentSettings)
+                },
+                onBackspaceRepeatStep = { deleteWord ->
+                  controller.onBackspaceRepeatStep(deleteWord)
+                },
+                onBackspaceRepeatEnd = {
+                  controller.onBackspaceRepeatEnd(currentSettings)
+                },
+                onBackspaceRepeatFeedback = { triggerHaptic ->
+                  performTapFeedback(KeyClickKind.MODIFIER, playSound = true, isRepeat = true, triggerHaptic = triggerHaptic)
+                },
+                onActionTap = {
+                  performTapFeedback(KeyClickKind.MODIFIER)
+                  controller.onEnterTap(currentSettings)
+                },
+                onSwitchToAbc = {
+                  performTapFeedback(KeyClickKind.MODIFIER)
+                  controller.setLayer(KeyboardLayer.QWERTY)
+                },
+              )
             }
 
             KeyboardVisualSurface.CLIPBOARD -> {
@@ -1549,15 +1519,18 @@ fun AppleStyleKeyboard(
                 }
               }
 
-              val enteredFromClipboard = remember {
-                settledVisualSurface == KeyboardVisualSurface.CLIPBOARD
+              val enteredFromPanel = remember {
+                !isEmojiSearch &&
+                  (settledVisualSurface == KeyboardVisualSurface.CLIPBOARD ||
+                    settledVisualSurface == KeyboardVisualSurface.EMOJI_GRID ||
+                    settledVisualSurface == KeyboardVisualSurface.NUMBER_PAD)
               }
-              val clipboardReturnProgress = remember {
-                Animatable(if (enteredFromClipboard) 0f else 1f)
+              val panelReturnProgress = remember {
+                Animatable(if (enteredFromPanel) 0f else 1f)
               }
-              LaunchedEffect(enteredFromClipboard) {
-                if (enteredFromClipboard) {
-                  clipboardReturnProgress.animateTo(
+              LaunchedEffect(enteredFromPanel) {
+                if (enteredFromPanel) {
+                  panelReturnProgress.animateTo(
                     targetValue = 1f,
                     animationSpec = tween(durationMillis = 120, easing = FastOutSlowInEasing),
                   )
@@ -1572,10 +1545,10 @@ fun AppleStyleKeyboard(
                 modifier = Modifier
                   .fillMaxWidth()
                   .graphicsLayer {
-                    if (enteredFromClipboard) {
-                      val p = clipboardReturnProgress.value
+                    if (enteredFromPanel) {
+                      val p = panelReturnProgress.value
                       alpha = p
-                      translationY = (1f - p) * (-6.dp.toPx())
+                      translationY = (1f - p) * (-5.dp.toPx())
                     }
                   },
               ) {

@@ -40,6 +40,7 @@ import androidx.compose.foundation.lazy.grid.LazyHorizontalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -138,10 +139,44 @@ fun EmojiKeyboardLayer(
   }
   val activeCategory = selectedCategory ?: internalSelectedCategory
   var skinToneVariants by remember { mutableStateOf<List<String>?>(null) }
-  var activeRowCount by remember { mutableIntStateOf(if (totalHeight < 216.dp) 3 else 4) }
   var showingEmptyRecent by remember {
     mutableStateOf(activeCategory == EmojiCategory.RECENT && recentEmojis.isEmpty())
   }
+
+  val enterProgress = remember { androidx.compose.animation.core.Animatable(0f) }
+  LaunchedEffect(Unit) {
+    enterProgress.animateTo(
+      targetValue = 1f,
+      animationSpec =
+        androidx.compose.animation.core.tween(
+          durationMillis = 120,
+          easing = androidx.compose.animation.core.FastOutSlowInEasing,
+        ),
+    )
+  }
+
+  // Strictly match main keyboard height so switching to Emoji never resizes the IME window
+  val effectiveHeight = totalHeight
+  val compactHeight = effectiveHeight < 216.dp
+  val searchPillHeight = if (compactHeight) 32.dp else 36.dp
+  val bottomBarHeight = if (compactHeight) 36.dp else 42.dp
+  val gridAreaHeight = (effectiveHeight - 6.dp - searchPillHeight - bottomBarHeight).coerceAtLeast(100.dp)
+  val rowCount =
+    when {
+      gridAreaHeight < 130.dp -> 3
+      gridAreaHeight >= 186.dp -> 5
+      else -> 4
+    }
+  val rowGapDp = 3.dp
+  val cellSize =
+    ((gridAreaHeight - 6.dp - rowGapDp * (rowCount - 1)) / rowCount)
+      .coerceIn(32.dp, 46.dp)
+  val emojiFontSp =
+    when {
+      cellSize < 35.dp -> 21.sp
+      cellSize < 40.dp -> 24.sp
+      else -> 26.sp
+    }
 
   val recentEntries = remember(recentEmojis, catalog.byEmoji) {
     recentEmojis.distinct().map { emoji ->
@@ -152,6 +187,15 @@ fun EmojiKeyboardLayer(
         supportsSkinTone = false,
       )
     }
+  }
+
+  val gridModel = remember(catalog, recentEmojis, rowCount) {
+    getOrBuildHorizontalEmojiGridModel(
+      catalog = catalog,
+      recentEmojis = recentEmojis,
+      recentEntries = recentEntries,
+      rowCount = rowCount,
+    )
   }
 
   LaunchedEffect(recentEntries.size) {
@@ -165,9 +209,6 @@ fun EmojiKeyboardLayer(
     }
   }
 
-  // Strictly match main keyboard height so switching to Emoji never resizes the tray unexpectedly
-  val effectiveHeight = totalHeight
-  val compactHeight = effectiveHeight < 216.dp
   val searchFieldBg =
     if (theme.isDark) Color(0xFF3A3A3C).copy(alpha = (0.94f - transparency * 0.25f).coerceIn(0.68f, 0.96f))
     else Color(0xFFE5E5EA).copy(alpha = (0.94f - transparency * 0.25f).coerceIn(0.68f, 0.96f))
@@ -177,13 +218,18 @@ fun EmojiKeyboardLayer(
     modifier = modifier
       .fillMaxWidth()
       .height(effectiveHeight)
+      .graphicsLayer {
+        val p = enterProgress.value
+        alpha = p
+        translationY = (1f - p) * 5.dp.toPx()
+      }
       .padding(horizontal = 6.dp, vertical = 3.dp),
   ) {
       // Top full-width iOS Emoji Search Pill (category tabs moved to bottom bar)
       Row(
         modifier = Modifier
           .fillMaxWidth()
-          .height(if (compactHeight) 32.dp else 36.dp)
+          .height(searchPillHeight)
           .clip(RoundedCornerShape(18.dp))
           .background(searchFieldBg)
           .clickable(
@@ -228,40 +274,11 @@ fun EmojiKeyboardLayer(
       }
 
       // Main Horizontally Scrollable iOS Emoji Grid + Optional Long-Press Skin Tone Overlay
-      BoxWithConstraints(
+      Box(
         modifier = Modifier
           .weight(1f)
           .fillMaxWidth(),
       ) {
-        val rowCount =
-          when {
-            maxHeight < 130.dp -> 3
-            maxHeight >= 186.dp -> 5
-            else -> 4
-          }
-        SideEffect {
-          if (activeRowCount != rowCount) {
-            activeRowCount = rowCount
-          }
-        }
-        val rowGapDp = 3.dp
-        val cellSize =
-          ((maxHeight - 6.dp - rowGapDp * (rowCount - 1)) / rowCount)
-            .coerceIn(32.dp, 46.dp)
-        val emojiFontSp =
-          when {
-            cellSize < 35.dp -> 21.sp
-            cellSize < 40.dp -> 24.sp
-            else -> 26.sp
-          }
-
-        val gridModel = remember(catalog, recentEntries, rowCount) {
-          buildHorizontalEmojiGridModel(
-            catalog = catalog,
-            recentEntries = recentEntries,
-            rowCount = rowCount,
-          )
-        }
 
         LaunchedEffect(gridModel, gridState) {
           snapshotFlow {
@@ -417,7 +434,7 @@ fun EmojiKeyboardLayer(
       Row(
         modifier = Modifier
           .fillMaxWidth()
-          .height(if (compactHeight) 36.dp else 42.dp)
+          .height(bottomBarHeight)
           .padding(top = 2.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -493,12 +510,7 @@ fun EmojiKeyboardLayer(
                           showingEmptyRecent = true
                         } else {
                           showingEmptyRecent = false
-                          val model = buildHorizontalEmojiGridModel(
-                            catalog = catalog,
-                            recentEntries = recentEntries,
-                            rowCount = activeRowCount,
-                          )
-                          val startIdx = model.categoryStartIndices[category] ?: 0
+                          val startIdx = gridModel.categoryStartIndices[category] ?: 0
                           gridScrollScope.launch { gridState.scrollToItem(startIdx) }
                         }
                       },
@@ -608,6 +620,11 @@ fun EmojiSearchHeaderStrip(
         SystemEmojiCatalog.search(searchQuery, catalog)
       }
     }
+  }
+  val visibleResults = remember(results) { results.take(80) }
+  val resultsRowState = rememberLazyListState()
+  LaunchedEffect(searchQuery) {
+    resultsRowState.scrollToItem(0)
   }
 
   val cursorAlpha by rememberInfiniteTransition(label = "emoji_search_cursor_blink").animateFloat(
@@ -737,6 +754,7 @@ fun EmojiSearchHeaderStrip(
         )
       } else {
         LazyRow(
+          state = resultsRowState,
           modifier = Modifier
             .fillMaxSize()
             .testTag("emoji_search_results_row"),
@@ -745,7 +763,7 @@ fun EmojiSearchHeaderStrip(
           contentPadding = PaddingValues(horizontal = 4.dp),
         ) {
           items(
-            items = results.take(80),
+            items = visibleResults,
             key = { "sr_${it.emoji}" },
           ) { entry ->
             Box(
@@ -893,6 +911,45 @@ private data class HorizontalEmojiGridModel(
   val categoryStartIndices: Map<EmojiCategory, Int>,
   val indexToCategory: List<EmojiCategory>,
 )
+
+private data class EmojiGridCacheEntry(
+  val catalog: com.example.keyboard.engine.EmojiCatalogSnapshot,
+  val recentEmojis: List<String>,
+  val rowCount: Int,
+  val model: HorizontalEmojiGridModel,
+)
+
+@Volatile
+private var cachedEmojiGridEntry: EmojiGridCacheEntry? = null
+
+private fun getOrBuildHorizontalEmojiGridModel(
+  catalog: com.example.keyboard.engine.EmojiCatalogSnapshot,
+  recentEmojis: List<String>,
+  recentEntries: List<EmojiEntry>,
+  rowCount: Int,
+): HorizontalEmojiGridModel {
+  val existing = cachedEmojiGridEntry
+  if (
+    existing != null &&
+    existing.catalog === catalog &&
+    existing.rowCount == rowCount &&
+    existing.recentEmojis == recentEmojis
+  ) {
+    return existing.model
+  }
+  val built = buildHorizontalEmojiGridModel(
+    catalog = catalog,
+    recentEntries = recentEntries,
+    rowCount = rowCount,
+  )
+  cachedEmojiGridEntry = EmojiGridCacheEntry(
+    catalog = catalog,
+    recentEmojis = recentEmojis,
+    rowCount = rowCount,
+    model = built,
+  )
+  return built
+}
 
 private fun buildHorizontalEmojiGridModel(
   catalog: com.example.keyboard.engine.EmojiCatalogSnapshot,

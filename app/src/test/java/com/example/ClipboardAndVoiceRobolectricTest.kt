@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import com.example.keyboard.data.ClipboardHistoryLogic
 import com.example.keyboard.data.ClipboardSnippet
 import com.example.keyboard.engine.GlideKeyController
+import com.example.keyboard.engine.ImeActionType
 import com.example.keyboard.engine.KeyboardLayer
 import com.example.keyboard.engine.SandboxInputTarget
 import com.example.keyboard.engine.SystemEmojiCatalog
@@ -33,6 +34,8 @@ import com.example.keyboard.theme.KeyboardThemePresets
 import com.example.keyboard.theme.OneHandedMode
 import com.example.keyboard.ui.AppleStyleKeyboard
 import com.example.keyboard.ui.ClipboardKeyboardPanel
+import androidx.compose.ui.test.swipeLeft
+import com.example.keyboard.ui.EmojiSearchHeaderStrip
 import com.example.keyboard.ui.KeycapContentAlphaSemanticsKey
 import com.example.keyboard.ui.SuggestionStrip
 import org.junit.Assert.assertEquals
@@ -934,6 +937,148 @@ class ClipboardAndVoiceRobolectricTest {
     keyE.performTouchInput { up() }
     composeRule.waitForIdle()
     composeRule.onNodeWithTag("accent_selector_bar").assertDoesNotExist()
+  }
+
+  @Test
+  fun emojiPanelMatchesKeyboardHeightForZeroResizeSwitching() {
+    SystemEmojiCatalog.getOrBuildBlocking()
+    val controller =
+      GlideKeyController(
+        dictionary = WordDictionary(emptyList()),
+        inputTarget = SandboxInputTarget(),
+      )
+
+    composeRule.setContent {
+      AppleStyleKeyboard(
+        controller = controller,
+        settings = KeyboardSettings(showSuggestionStrip = true),
+        isSystemDark = false,
+      )
+    }
+
+    composeRule.waitForIdle()
+    val typingBounds = composeRule.onNodeWithTag("keyboard_docked_container").getBoundsInRoot()
+    val typingHeightDp = typingBounds.bottom - typingBounds.top
+
+    composeRule.onNodeWithTag("key_emoji").performClick()
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("emoji_horizontal_grid").assertIsDisplayed()
+
+    val emojiBounds = composeRule.onNodeWithTag("keyboard_docked_container").getBoundsInRoot()
+    val emojiHeightDp = emojiBounds.bottom - emojiBounds.top
+    assertEquals(typingHeightDp.value, emojiHeightDp.value, 1.5f)
+
+    composeRule.onNodeWithTag("emoji_back_abc").performClick()
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("key_q").assertIsDisplayed()
+    val returnedBounds = composeRule.onNodeWithTag("keyboard_docked_container").getBoundsInRoot()
+    val returnedHeightDp = returnedBounds.bottom - returnedBounds.top
+    assertEquals(typingHeightDp.value, returnedHeightDp.value, 1.5f)
+  }
+
+  @Test
+  fun emojiSearchResultsScrollResetsToStartOnQueryChange() {
+    val catalog = SystemEmojiCatalog.getOrBuildBlocking()
+    val firstSuggested = catalog.defaultSearchPreview.first().emoji
+    val firstSmileMatch = SystemEmojiCatalog.search("smile", catalog).first().emoji
+    val queryState = mutableStateOf("")
+
+    composeRule.setContent {
+      EmojiSearchHeaderStrip(
+        theme = KeyboardThemePresets.iosLight,
+        transparency = 0f,
+        searchQuery = queryState.value,
+        recentEmojis = emptyList(),
+        compactHeight = false,
+        onQueryChange = { queryState.value = it },
+        onEmojiClick = {},
+        onKeyFeedback = {},
+      )
+    }
+
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("emoji_search_result_$firstSuggested").assertIsDisplayed()
+
+    // Swipe right through suggested emojis so the first item scrolls off screen
+    composeRule.onNodeWithTag("emoji_search_results_row").performTouchInput {
+      swipeLeft(startX = right - 10f, endX = left + 10f)
+    }
+    composeRule.waitForIdle()
+
+    // Searching a query with matches must snap back to the start of the results row
+    queryState.value = "smile"
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("emoji_search_result_$firstSmileMatch").assertIsDisplayed()
+
+    // Swipe again within search results, then clear back to suggested emojis
+    composeRule.onNodeWithTag("emoji_search_results_row").performTouchInput {
+      swipeLeft(startX = right - 10f, endX = left + 10f)
+    }
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("emoji_search_clear").performClick()
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("emoji_search_result_$firstSuggested").assertIsDisplayed()
+  }
+
+  @Test
+  fun numberPadMatchesKeyboardHeightForZeroResizeSwitching() {
+    val controller =
+      GlideKeyController(
+        dictionary = WordDictionary(emptyList()),
+        inputTarget = SandboxInputTarget(),
+      )
+    val settingsState = mutableStateOf(KeyboardSettings(showSuggestionStrip = true, showNumberRow = false))
+
+    composeRule.setContent {
+      AppleStyleKeyboard(
+        controller = controller,
+        settings = settingsState.value,
+        isSystemDark = false,
+      )
+    }
+
+    composeRule.waitForIdle()
+    val typingHeight =
+      composeRule.onNodeWithTag("keyboard_docked_container").getBoundsInRoot().let { it.bottom - it.top }
+
+    composeRule.runOnIdle {
+      controller.configureForEditor(
+        isNumeric = true,
+        actionType = ImeActionType.DONE,
+        settings = settingsState.value,
+      )
+    }
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("number_pad_layer").assertIsDisplayed()
+    val numPadHeight =
+      composeRule.onNodeWithTag("keyboard_docked_container").getBoundsInRoot().let { it.bottom - it.top }
+    assertEquals(typingHeight.value, numPadHeight.value, 1.5f)
+
+    // Verify with number row enabled as well (previously ~79.dp mismatch!)
+    settingsState.value = KeyboardSettings(showSuggestionStrip = true, showNumberRow = true)
+    composeRule.runOnIdle {
+      controller.configureForEditor(
+        isNumeric = false,
+        actionType = ImeActionType.RETURN,
+        settings = settingsState.value,
+      )
+    }
+    composeRule.waitForIdle()
+    val typingWithNumRowHeight =
+      composeRule.onNodeWithTag("keyboard_docked_container").getBoundsInRoot().let { it.bottom - it.top }
+
+    composeRule.runOnIdle {
+      controller.configureForEditor(
+        isNumeric = true,
+        actionType = ImeActionType.NEXT,
+        settings = settingsState.value,
+      )
+    }
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("number_pad_layer").assertIsDisplayed()
+    val numPadWithNumRowHeight =
+      composeRule.onNodeWithTag("keyboard_docked_container").getBoundsInRoot().let { it.bottom - it.top }
+    assertEquals(typingWithNumRowHeight.value, numPadWithNumRowHeight.value, 1.5f)
   }
 }
 

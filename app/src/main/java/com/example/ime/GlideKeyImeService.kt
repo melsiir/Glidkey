@@ -100,6 +100,7 @@ class GlideKeyImeService :
   private var lastAppliedBlurRadius: Int = -1
   private var lastAppliedSemRadius: Int = -1
   private var lastAppliedTopCurve: Boolean? = null
+  private var lastAppliedLightNavBars: Boolean? = null
   @Volatile
   private var floatingBoundsRect: android.graphics.Rect? = null
 
@@ -395,8 +396,7 @@ class GlideKeyImeService :
       settings = latestSettings,
     )
     clipboardMonitor.syncFromSystemClipboard()
-    applyCurrentImeWindowAppearance(force = true)
-    window?.window?.decorView?.post { applyCurrentImeWindowAppearance(force = true) }
+    applyCurrentImeWindowAppearance(force = false)
   }
 
   override fun onCurrentInputMethodSubtypeChanged(newSubtype: InputMethodSubtype?) {
@@ -437,6 +437,7 @@ class GlideKeyImeService :
     lastAppliedBlurRadius = -1
     lastAppliedSemRadius = -1
     lastAppliedTopCurve = null
+    lastAppliedLightNavBars = null
     clipboardMonitor.consumePresentedQuickPaste()
     controller.onInputSessionEnded()
   }
@@ -466,6 +467,7 @@ class GlideKeyImeService :
       lastAppliedBlurRadius = -1
       lastAppliedSemRadius = -1
       lastAppliedTopCurve = null
+      lastAppliedLightNavBars = null
     }
     val win = window?.window
     val appWm = getSystemService(WindowManager::class.java)
@@ -495,12 +497,18 @@ class GlideKeyImeService :
     topCurveEnabled: Boolean,
   ) {
     val win = window?.window ?: return
-    WindowCompat.setDecorFitsSystemWindows(win, false)
-    win.navigationBarColor = Color.TRANSPARENT
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-      win.isNavigationBarContrastEnforced = false
+    val lightNavBars = !isDarkTheme
+    if (!win.decorView.isAttachedToWindow || lastAppliedLightNavBars != lightNavBars) {
+      WindowCompat.setDecorFitsSystemWindows(win, false)
+      win.navigationBarColor = Color.TRANSPARENT
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        win.isNavigationBarContrastEnforced = false
+      }
+      WindowCompat.getInsetsController(win, win.decorView).isAppearanceLightNavigationBars = lightNavBars
+      if (win.decorView.isAttachedToWindow) {
+        lastAppliedLightNavBars = lightNavBars
+      }
     }
-    WindowCompat.getInsetsController(win, win.decorView).isAppearanceLightNavigationBars = !isDarkTheme
 
     val wantBlur = frostedBlurRequested && transparency > 0.01f
 
