@@ -1,0 +1,342 @@
+<!-- Arabic (RTL) string resources for GlideKey Studio and IME. -->
+<resources>
+    <string name="app_name">GlideKey</string>
+    <string name="ime_name">لوحة مفاتيح GlideKey</string>
+    <string name="label_subtype_generic">%s</string>
+
+    <!-- Common -->
+    <string name="common_back">رجوع</string>
+    <string name="common_reset">إعادة تعيين</string>
+    <string name="common_selected">محدد</string>
+    <string name="common_active">نشط</string>
+    <string name="common_off">إيقاف</string>
+    <string name="common_enable">تفعيل</string>
+    <string name="common_switch">تبديل</string>
+    <string name="common_default_value">افتراضي (%1$s)</string>
+    <string name="common_off_value">إيقاف (%1$s)</string>
+    <string name="common_dp_value">%1$d dp</string>
+    <string name="common_percent_value">%1$d%%</string>
+    <string name="common_ms_value">%1$d مللي ث</string>
+
+    <!-- Bottom Navigation Tabs -->
+    <string name="tab_keyboard">لوحة المفاتيح</string>
+    <string name="tab_appearance">المظهر</string>
+    <string name="tab_settings">الإعدادات</string>
+
+    <!-- App Language -->
+    <string name="app_language_section">لغة التطبيق</string>
+    <string name="app_language_system">النظام</string>
+    <string name="app_language_english">English</string>
+    <string name="app_language_arabic">العربية</string>
+    <string name="app_language_footer">بدّل لغة واجهة تطبيق GlideKey بين لغة النظام والإنجليزية والعربية (من اليمين لليسار).</string>
+
+    <!-- Keyboard Languages -->
+    <string name="lang_name_en">الإنجليزية</string>
+    <string name="lang_name_ar">العربية</string>
+    <string name="lang_name_fr">الفرنسية</string>
+    <string name="lang_name_es">الإسبانية</string>
+    <string name="lang_name_de">الألمانية</string>
+
+    <!-- Playground -->
+    <string name="playground_switch_language_cd">تبديل اللغة</string>
+    <string name="playground_switch_theme_cd">التبديل بين المظهر الفاتح والداكن</string>
+    <string name="playground_mode_light">فاتح</string>
+    <string name="playground_mode_dark">داكن</string>
+    <string name="playground_empty_title">جرّب الكتابة والسحب هنا</string>
+    <string name="playground_empty_subtitle">تظهر الرسائل المرسلة هنا كفقاعات iMessage</string>
+    <string name="playground_chip_abc">لوحة الأحرف</string>
+    <string name="playground_chip_123">لوحة الأرقام</string>
+    <string name="playground_chip_return">الإدخال: %1$s</string>
+    <string name="playground_composer_placeholder">iMessage</string>
+    <string name="playground_clear_text_cd">مسح النص</string>
+    <string name="playground_send_message_cd">إرسال الرسالة</string>
+    <string name="ime_banner_active_title">لوحة مفاتيح النظام نشطة</string>
+    <string name="ime_banner_active_subtitle">جاهزة في الرسائل والبحث وجميع التطبيقات</string>
+    <string name="ime_banner_select_title">اختر لوحة مفاتيح GlideKey</string>
+    <string name="ime_banner_select_subtitle">اضغط تبديل لتعيين GlideKey كلوحة نشطة</string>
+    <string name="ime_banner_enable_title">تفعيل GlideKey</string>
+    <string name="ime_banner_enable_subtitle">اسمح باستخدام GlideKey من إعدادات لوحة مفاتيح النظام</string>
+
+    <!-- IME Return Actions -->
+    <string name="ime_action_send">إرسال</string>
+    <string name="ime_action_search">بحث</string>
+    <string name="ime_action_go">انتقال</string>
+    <string name="ime_action_done">تم</string>
+    <string name="ime_action_next">التالي</string>
+    <string name="ime_action_return">إدخال</string>
+
+    <!-- Appearance Screen -->
+    <string name="appearance_title">المظهر</string>
+    <string name="appearance_subtitle">سمات Apple وتضبيب Liquid Glass وأزرار مخصصة</string>
+    <string name="appearance_tab_themes">السمات</string>
+    <string name="appearance_tab_glass_blur">الزجاج والتضبيب</string>
+    <string name="appearance_tab_custom">مخصص</string>
+    <string name="appearance_section_mode">الوضع</string>
+    <string name="appearance_section_dynamic">سمة النظام الديناميكية</string>
+    <string name="appearance_section_curated">سمات مختارة</string>
+    <string name="appearance_section_geometry">شكل الأزرار</string>
+    <string name="appearance_section_custom_palette">لوحة ألوان الاستوديو</string>
+    <string name="appearance_corner_radius">استدارة الزوايا</string>
+    <string name="appearance_key_shadows">ظلال الأزرار</string>
+    <string name="appearance_key_shadows_subtitle">عمق ناعم بأسلوب iOS مع ظل سفلي واضح</string>
+    <string name="appearance_key_borders">إطار الأزرار</string>
+    <string name="appearance_key_borders_subtitle">حدود رفيعة وواضحة حول المفاتيح</string>
+    <string name="appearance_top_curve">زوايا علوية دائرية</string>
+    <string name="appearance_top_curve_subtitle">تدوير الزاويتين العلوية اليمنى واليسرى للوحة المفاتيح (iOS 27)</string>
+    <string name="appearance_top_curve_layout_subtitle">تدوير الزاويتين العلوية اليمنى واليسرى مثل iOS 27</string>
+
+    <!-- Appearance Modes -->
+    <string name="appearance_mode_auto">تلقائي (النظام)</string>
+    <string name="appearance_mode_light">فاتح دائماً</string>
+    <string name="appearance_mode_dark">داكن دائماً</string>
+
+    <!-- Frosted Glass & Wallpaper -->
+    <string name="glass_section_frosted">زجاج مصنفر</string>
+    <string name="glass_hw_blur_supported">تضبيب العتاد مدعوم</string>
+    <string name="glass_hw_blur_restricted">التضبيب عبر النوافذ مقيد</string>
+    <string name="glass_hw_blur_supported_subtitle">يعمل تضبيب Gaussian المباشر خلف لوحة المفاتيح</string>
+    <string name="glass_hw_blur_restricted_subtitle">استخدم خلفية مضببة بالأسفل لتأثير الزجاج المصنفر</string>
+    <string name="glass_frosted_title">تضبيب iOS المصنفر</string>
+    <string name="glass_frosted_supported_subtitle">تضبيب المحتوى خلف لوحة المفاتيح عند الشفافية</string>
+    <string name="glass_frosted_restricted_subtitle">التضبيب المباشر عبر النوافذ مقيد بواسطة النظام</string>
+    <string name="glass_transparency_title">شفافية لوحة المفاتيح</string>
+    <string name="glass_transparency_solid">لوحة iOS معتمة (0% شفافية)</string>
+    <string name="glass_transparency_wallpaper">الخلفية المضببة ظاهرة أسفل المفاتيح</string>
+    <string name="glass_transparency_native">تضبيب Gaussian المباشر نشط</string>
+    <string name="glass_transparency_tinted">شفافية ملونة صافية</string>
+    <string name="wallpaper_section">تضبيب الخلفية</string>
+    <string name="wallpaper_toggle_title">خلفية مضببة</string>
+    <string name="wallpaper_toggle_subtitle">عرض خلفية جهازك بتضبيب ناعم خلف المفاتيح</string>
+    <string name="wallpaper_auto_detect">كشف تلقائي</string>
+    <string name="wallpaper_choose_photo">اختر صورة</string>
+    <string name="wallpaper_source_active">مصدر الخلفية: نشط</string>
+    <string name="wallpaper_status_imported">تم استيراد صورة الخلفية وتضبيبها</string>
+    <string name="wallpaper_status_failed">تعذّر تحميل الصورة</string>
+    <string name="wallpaper_status_synced">تمت المزامنة مع خلفية النظام</string>
+    <string name="wallpaper_status_pick_hint">اضغط اختر صورة لتحديد خلفية</string>
+    <string name="wallpaper_status_detected">تم اكتشاف خلفية النظام وتضبيبها</string>
+    <string name="wallpaper_status_restricted">النظام يقيد الوصول — اضغط اختر صورة</string>
+    <string name="wallpaper_blur_radius">درجة التضبيب</string>
+    <string name="wallpaper_scrim_tint">تعتيم الخلفية</string>
+    <string name="wallpaper_scrim_helper">تعتيم خفيف للحفاظ على وضوح الأحرف</string>
+
+    <!-- Custom Theme Builder -->
+    <string name="custom_palette_title">ألوان مخصصة</string>
+    <string name="custom_palette_subtitle">اضغط لتفعيل ألوانك المخصصة</string>
+    <string name="custom_dark_base">قاعدة ظلال للوضع الداكن</string>
+    <string name="custom_dark_base_subtitle">تحسّن عمق المفاتيح مع الخلفيات الداكنة</string>
+    <string name="custom_bg_label">خلفية لوحة المفاتيح</string>
+    <string name="custom_key_label">لون الأزرار</string>
+    <string name="custom_modifier_label">مفاتيح التحكم</string>
+    <string name="custom_accent_label">لون التمييز ومسار السحب</string>
+
+    <!-- Theme Presets -->
+    <string name="theme_material_you_name">Material You (ديناميكي)</string>
+    <string name="theme_material_you_subtitle">يستمد ألوان الأزرار والخلفية من خلفية أندرويد</string>
+    <string name="theme_ios_light_name">iOS فاتح كلاسيكي</string>
+    <string name="theme_ios_light_subtitle">خلفية ألمنيوم أنيقة وأزرار بيضاء ناصعة</string>
+    <string name="theme_ios_dark_name">وضع iOS الداكن</string>
+    <string name="theme_ios_dark_subtitle">أزرار جرافيت مع مسار Apple الأزرق</string>
+    <string name="theme_midnight_oled_name">منتصف الليل OLED</string>
+    <string name="theme_midnight_oled_subtitle">أسود حالك مع لمسات نيلية مضيئة</string>
+    <string name="theme_matcha_sage_name">ماتشا ومريمية</string>
+    <string name="theme_matcha_sage_subtitle">درجات نباتية هادئة مع أخضر زمردي</string>
+    <string name="theme_sunset_coral_name">غروب مرجاني</string>
+    <string name="theme_sunset_coral_subtitle">دفء طيني ناعم مع عاجي فاتح</string>
+    <string name="theme_cyber_mint_name">نعناع سيبراني</string>
+    <string name="theme_cyber_mint_subtitle">أزرار أردوازية داكنة مع وهج نعناعي</string>
+    <string name="theme_custom_name">استوديو مخصص</string>
+    <string name="theme_custom_subtitle">لوحة الألوان الخاصة بك</string>
+
+    <!-- Settings Root Hub -->
+    <string name="settings_title">الإعدادات</string>
+    <string name="settings_subtitle">تصفّح تفضيلات لوحة مفاتيح Apple المنظمة</string>
+    <string name="settings_setup_inactive_title">تم تفعيل GlideKey — غير نشطة</string>
+    <string name="settings_setup_disabled_title">إعداد لوحة مفاتيح GlideKey</string>
+    <string name="settings_setup_body">افتح تبويب لوحة المفاتيح لتفعيل GlideKey أو تعيينها كلوحة نشطة.</string>
+    <string name="settings_section_languages_switching">اللغات والتبديل</string>
+    <string name="settings_nav_languages_title">اللغات</string>
+    <string name="settings_nav_languages_subtitle">لغة التطبيق وتخطيطات المفاتيح وزر الكرة الأرضية</string>
+    <string name="settings_nav_switching_title">الكرة الأرضية والمسافة</string>
+    <string name="settings_nav_switching_subtitle">تبديل اللغات وإيماءات تحريك المؤشر</string>
+    <string name="settings_section_typing_feedback">الكتابة والاستجابة</string>
+    <string name="settings_nav_typing_title">الكتابة الذكية والإيماءات</string>
+    <string name="settings_nav_typing_subtitle">الكتابة بالسحب وشريط الاقتراحات والصوت</string>
+    <string name="settings_swipe_on">السحب مفعّل</string>
+    <string name="settings_tap_only">نقر فقط</string>
+    <string name="settings_nav_clipboard_title">الحافظة</string>
+    <string name="settings_nav_clipboard_subtitle">المقتطفات المثبتة وشريط اللصق السريع</string>
+    <string name="settings_clipboard_pinned_count">%1$d مثبتة</string>
+    <string name="settings_nav_sound_title">الصوت واللمس والنوافذ</string>
+    <string name="settings_nav_sound_subtitle">صوت نقرات iOS وحركة ظهور المفاتيح</string>
+    <string name="settings_feedback_audio_haptic">صوت + لمس</string>
+    <string name="settings_feedback_audio">صوت فقط</string>
+    <string name="settings_feedback_haptic">لمس فقط</string>
+    <string name="settings_feedback_silent">صامت</string>
+    <string name="settings_section_layout_text">التخطيط والنص</string>
+    <string name="settings_nav_layout_title">الحجم والهوامش والوصول</string>
+    <string name="settings_nav_layout_subtitle">الارتفاع وهوامش الأزرار ووضع اليد الواحدة</string>
+    <string name="settings_nav_typography_title">الخط وحجم النص</string>
+    <string name="settings_nav_typography_subtitle">نمط الخط وملفات .ttf/.otf المخصصة والحجم</string>
+    <string name="settings_section_personalization">التخصيص</string>
+    <string name="settings_nav_appearance_title">السمات والزجاج والخلفية</string>
+    <string name="settings_nav_appearance_subtitle">سمات Apple والتضبيب المصنفر والألوان المخصصة</string>
+    <string name="settings_personalization_footer">تتم مزامنة التغييرات فوراً مع لوحة التجربة ولوحة مفاتيح النظام.</string>
+    <string name="settings_section_about">حول</string>
+    <string name="about_author_line">صُنع بحب بواسطة Mohammed Elsir</string>
+    <string name="about_github_url">https://github.com/melsiir/Glidkey</string>
+    <string name="about_github_label">GitHub</string>
+    <string name="about_github_open_cd">فتح صفحة GitHub</string>
+    <string name="about_summary">لوحة مفاتيح تركز على الخصوصية مستوحاة من iOS مع الكتابة بالسحب وتعدد اللغات وحافظة ذكية.</string>
+    <string name="about_footer">الكتابة والحافظة والترجمة تعمل بالكامل على الجهاز.</string>
+
+    <!-- Languages Sub-Screen -->
+    <string name="languages_subtitle">اختر لغة التطبيق وفعّل تخطيطات لوحة المفاتيح</string>
+    <string name="languages_section_enabled">لوحات المفاتيح المفعّلة</string>
+    <string name="languages_active_subtitle">التخطيط النشط حالياً</string>
+    <string name="languages_inactive_subtitle">اضغط على الصف للتبديل الآن</string>
+    <string name="languages_enabled_footer">تبقى لغة واحدة مفعّلة على الأقل. أي تغيير يحدّث مبدّل اللغات فوراً.</string>
+    <string name="languages_section_arabic">لوحة المفاتيح العربية</string>
+    <string name="languages_tashkeel_title">مفتاح التشكيل العربي (◌ً)</string>
+    <string name="languages_tashkeel_subtitle">إظهار مفتاح التشكيل السريع بجانب الإدخال؛ انقر لتنوين الفتح (◌ً) أو اضغط مطولاً لكل الحركات</string>
+    <string name="languages_tashkeel_footer">عند التعطيل، يُخفى مفتاح التشكيل ويطابق زر الإدخال العربي تباعد iOS المدمج.</string>
+
+    <!-- Key Switching Sub-Screen -->
+    <string name="switching_subtitle">إعداد تبديل اللغات وتحريك المؤشر بدقة</string>
+    <string name="switching_section_globe">النقر على زر الكرة الأرضية (🌐)</string>
+    <string name="switching_section_space">السحب على شريط المسافة</string>
+    <string name="switching_cursor_hold_delay">مدة الضغط قبل تحريك المؤشر</string>
+    <string name="switching_cursor_hold_helper">السحب السريع يبدّل اللغة؛ اضغط %1$d مللي ثانية ثم اسحب لتحريك المؤشر</string>
+    <string name="switching_hide_globe_title">إخفاء أيقونة الكرة الأرضية (🌐)</string>
+    <string name="switching_hide_globe_subtitle">توسيع شريط المسافة لأن السحب عليه يبدّل اللغات بالفعل</string>
+    <string name="switching_minimal_space_title">شريط مسافة مبسّط</string>
+    <string name="switching_minimal_space_subtitle">إظهار شارة لغة مدمجة (EN, ع) في الزاوية السفلية اليمنى</string>
+
+    <!-- Space & Globe Enums -->
+    <string name="space_swipe_cursor_label">تحريك المؤشر</string>
+    <string name="space_swipe_cursor_subtitle">اسحب على شريط المسافة لتحريك المؤشر</string>
+    <string name="space_swipe_language_label">تبديل اللغة</string>
+    <string name="space_swipe_language_subtitle">السحب السريع يبدّل اللغة؛ والضغط المطول مع السحب يحرّك المؤشر</string>
+    <string name="space_swipe_keyboard_label">تبديل اللوحة</string>
+    <string name="space_swipe_keyboard_subtitle">اسحب على شريط المسافة لتغيير لوحة مفاتيح النظام</string>
+    <string name="globe_action_language_label">تبديل اللغة</string>
+    <string name="globe_action_language_subtitle">انقر لتبديل اللغة (اضغط مطولاً لفتح القائمة)</string>
+    <string name="globe_action_keyboard_label">تبديل اللوحة</string>
+    <string name="globe_action_keyboard_subtitle">انقر لتبديل لوحة مفاتيح النظام</string>
+
+    <!-- Typing & Gestures Sub-Screen -->
+    <string name="typing_title">الكتابة والإيماءات</string>
+    <string name="typing_subtitle">مسارات السحب وصف الأرقام وأدوات النص الذكية</string>
+    <string name="typing_section_glide">الكتابة بالسحب</string>
+    <string name="typing_swipe_title">اسحب للكتابة</string>
+    <string name="typing_swipe_subtitle">مرّر إصبعك بسلاسة بين الأحرف لتكوين الكلمات</string>
+    <string name="typing_trail_style">نمط المسار المرئي</string>
+    <string name="typing_trail_width">سُمك المسار</string>
+    <string name="typing_section_smart">المساعدة الذكية والصفوف</string>
+    <string name="typing_number_row_title">إظهار صف الأرقام</string>
+    <string name="typing_number_row_subtitle">تثبيت الأرقام 1–0 أعلى صف الأحرف العلوي</string>
+    <string name="typing_suggestions_title">شريط الاقتراحات التنبؤية</string>
+    <string name="typing_suggestions_subtitle">إظهار أفضل 3 توقعات للكلمات فوق المفاتيح</string>
+    <string name="typing_autocap_title">الأحرف الكبيرة التلقائية</string>
+    <string name="typing_autocap_subtitle">تكبير الحرف الأول من كل جملة تلقائياً</string>
+    <string name="typing_double_space_title">نقطة بالمسافة المزدوجة</string>
+    <string name="typing_double_space_subtitle">انقر مرتين على المسافة لإدراج \'. \'</string>
+    <string name="typing_voice_icon_title">أيقونة الإملاء الصوتي</string>
+    <string name="typing_voice_icon_subtitle">إظهار أيقونة الميكروفون في شريط الاقتراحات</string>
+    <string name="typing_emoji_title">اقتراحات الرموز التعبيرية</string>
+    <string name="typing_emoji_subtitle">اقتراح إيموجي مناسبة داخل شريط توقع الكلمات</string>
+    <string name="typing_emoji_min_chars">الحد الأدنى للأحرف للتفعيل</string>
+    <string name="typing_emoji_min_chars_helper">يتطلب %1$d أحرف على الأقل قبل عرض اقتراحات الإيموجي</string>
+
+    <!-- Trail Style Enums -->
+    <string name="trail_ribbon_label">شريط حريري</string>
+    <string name="trail_neon_label">توهج نيون</string>
+    <string name="trail_dots_label">نقاط نابضة</string>
+
+    <!-- Sound & Feedback Sub-Screen -->
+    <string name="sound_title">الصوت واللمس</string>
+    <string name="sound_subtitle">اضبط صوت نقرات الأزرار والاهتزاز ونوافذ الأحرف</string>
+    <string name="sound_section_audio">الصوت والاستجابة اللمسية</string>
+    <string name="sound_click_title">صوت نقرات iOS</string>
+    <string name="sound_click_subtitle">نغمة نقر ناعمة وهادئة (تحترم الوضع الصامت)</string>
+    <string name="sound_volume_title">مستوى صوت النقر</string>
+    <string name="sound_haptic_title">اهتزاز الأزرار</string>
+    <string name="sound_haptic_subtitle">اهتزاز خفيف ودقيق عند النقر والسحب</string>
+    <string name="sound_section_popups">نوافذ المفاتيح المنبثقة</string>
+    <string name="sound_popup_title">فقاعة تكبير الحرف</string>
+    <string name="sound_popup_subtitle">تكبير الحرف أعلى الزر عند النقر عليه</string>
+    <string name="sound_popup_animation">حركة النافذة المنبثقة</string>
+
+    <!-- Key Popup Animation Enums -->
+    <string name="popup_anim_spring">ارتداد مرن</string>
+    <string name="popup_anim_snap">فوري حاد</string>
+    <string name="popup_anim_fade">تلاشي ناعم</string>
+    <string name="popup_anim_none">مباشر</string>
+
+    <!-- Layout & Ergonomics Sub-Screen -->
+    <string name="layout_title">الحجم وهوامش الأزرار</string>
+    <string name="layout_subtitle">تعديل ارتفاع لوحة المفاتيح والتباعد والهوامش الخارجية</string>
+    <string name="layout_section_dimensions">أبعاد لوحة المفاتيح</string>
+    <string name="layout_height_title">ارتفاع لوحة المفاتيح</string>
+    <string name="layout_height_helper" formatted="false">تحجيم الارتفاع الكلي من مدمج (75%) إلى مرتفع (135%)</string>
+    <string name="layout_section_margins">هوامش الأزرار</string>
+    <string name="layout_horizontal_margin_title">الهامش الأفقي بين الأزرار</string>
+    <string name="layout_horizontal_margin_helper">التحكم في المسافة الأفقية بين المفاتيح في كل صف</string>
+    <string name="layout_vertical_margin_title">التباعد العمودي بين الصفوف</string>
+    <string name="layout_vertical_margin_helper">التحكم في المسافة العمودية بين صفوف لوحة المفاتيح</string>
+    <string name="layout_side_margin_title">الهامش الأيمن والأيسر</string>
+    <string name="layout_side_margin_helper">إضافة هامش خارجي لحواف الشاشة أو أغطية الهاتف</string>
+    <string name="layout_bottom_margin_title">الهامش السفلي</string>
+    <string name="layout_bottom_margin_helper">رفع الصف السفلي بشكل مريح فوق شريط الإيماءات</string>
+    <string name="layout_section_one_handed">لوحة اليد الواحدة</string>
+    <string name="layout_one_handed_helper">ثبّت المفاتيح يميناً أو يساراً لسهولة الوصول بالإبهام، أو بدّل إلى العائمة للسحب وتغيير الحجم بحرية.</string>
+    <string name="layout_one_handed_width_title">عرض وضع اليد الواحدة</string>
+    <string name="layout_one_handed_width_helper" formatted="false">عدّل عرض الوصول بالإبهام (62%–94%)، أو استخدم مقابض الحواف والزوايا مباشرة على اللوحة</string>
+
+    <!-- One-Handed Mode Enums -->
+    <string name="one_handed_off">العرض الكامل</string>
+    <string name="one_handed_left">يسار</string>
+    <string name="one_handed_right">يمين</string>
+    <string name="one_handed_floating">عائمة</string>
+
+    <!-- Typography Sub-Screen -->
+    <string name="typography_subtitle">معاينة الأحرف وتغيير حجمها أو استيراد خط مخصص</string>
+    <string name="typography_section_preview">معاينة مباشرة</string>
+    <string name="typography_section_size">حجم الأحرف</string>
+    <string name="typography_size_helper" formatted="false">تحجيم الأحرف والأرقام والرموز ونوافذ التكبير (75%–135%)</string>
+    <string name="typography_section_typeface">خط لوحة المفاتيح</string>
+    <string name="typography_import_button">استيراد خط مخصص (.ttf / .otf)</string>
+    <string name="typography_custom_font_fallback">خط مخصص</string>
+    <string name="typography_status_loaded">تم تحميل الخط المخصص: %1$s</string>
+    <string name="typography_status_error">تعذّر تحميل ملف الخط المحدد</string>
+    <string name="typography_status_active">الخط المخصص النشط: %1$s</string>
+    <string name="typography_status_hint">اختر نمطاً مدمجاً أو حدّد أي ملف خط .ttf / .otf من جهازك</string>
+
+    <!-- Font Option Enums -->
+    <string name="font_ios_clean">iOS كلاسيكي</string>
+    <string name="font_rounded">دائري ناعم</string>
+    <string name="font_cairo">عربي+إنجليزي حديث</string>
+    <string name="font_mono">تقني أحادي</string>
+    <string name="font_serif">كلاسيكي مزخرف</string>
+
+    <!-- Clipboard Sub-Screen -->
+    <string name="clipboard_subtitle">إدارة المقتطفات المثبتة وشرائح اللصق السريع</string>
+    <string name="clipboard_section_history">سجل الحافظة</string>
+    <string name="clipboard_save_title">حفظ سجل الحافظة</string>
+    <string name="clipboard_save_subtitle">الاحتفاظ بالعناصر المنسوخة غير الحساسة جاهزة في اللوحة</string>
+    <string name="clipboard_quick_paste_title">اللصق السريع في شريط الاقتراحات</string>
+    <string name="clipboard_quick_paste_subtitle">عرض النص المنسوخ وأحدث مقتطف مثبت كزر بنقرة واحدة</string>
+    <string name="clipboard_history_footer">اضغط على سهم التوسيع في شريط الاقتراحات للتبديل بين الاقتراحات وأدوات الحافظة والإعدادات.</string>
+    <string name="clipboard_section_pin">تثبيت مقتطف مخصص</string>
+    <string name="clipboard_input_placeholder">بريد إلكتروني أو عنوان أو رد متكرر…</string>
+    <string name="clipboard_pin_button">تثبيت</string>
+    <string name="clipboard_section_saved">المحفوظة والمثبتة (%1$d)</string>
+    <string name="clipboard_clear_unpinned">مسح غير المثبتة</string>
+    <string name="clipboard_empty">لا توجد مقتطفات محفوظة بعد. انسخ أي نص أو ثبّت مقتطفاً بالأعلى.</string>
+    <string name="clipboard_label_sensitive">كلمة مرور (مؤقتة · 5 د)</string>
+    <string name="clipboard_label_pinned">مثبّت</string>
+    <string name="clipboard_label_recent">الأخيرة</string>
+    <string name="clipboard_unpin_cd">إلغاء تثبيت المقتطف</string>
+    <string name="clipboard_pin_cd">تثبيت المقتطف</string>
+    <string name="clipboard_delete_cd">حذف المقتطف</string>
+</resources>

@@ -1,3 +1,4 @@
+// Reusable iOS 27-inspired Compose controls, headers, sliders, switches, and grouped card components.
 package com.example.studio
 
 import androidx.compose.animation.animateColorAsState
@@ -66,7 +67,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.progressBarRangeInfo
@@ -76,8 +79,10 @@ import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 import kotlin.math.roundToInt
 
 /**
@@ -200,6 +205,7 @@ fun IosSlider(
   var isDragging by remember { mutableStateOf(false) }
   var widthPx by remember { mutableFloatStateOf(0f) }
   val density = LocalDensity.current
+  val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
   val thumbRadiusPx = with(density) { 12.dp.toPx() }
 
   val latestOnChange by rememberUpdatedState(onValueChange)
@@ -237,14 +243,15 @@ fun IosSlider(
         }
       }
       .onSizeChanged { widthPx = it.width.toFloat() }
-      .pointerInput(enabled, valueRange, steps) {
+      .pointerInput(enabled, valueRange, steps, isRtl) {
         if (!enabled) return@pointerInput
         awaitEachGesture {
           val down = awaitFirstDown(requireUnconsumed = false)
           down.consume()
           isDragging = true
           val usable = (widthPx - thumbRadiusPx * 2f).coerceAtLeast(1f)
-          val startFraction = ((down.position.x - thumbRadiusPx) / usable).coerceIn(0f, 1f)
+          val rawStart = ((down.position.x - thumbRadiusPx) / usable).coerceIn(0f, 1f)
+          val startFraction = if (isRtl) 1f - rawStart else rawStart
           latestOnChange(snapValue(startFraction))
 
           while (true) {
@@ -255,7 +262,8 @@ fun IosSlider(
               break
             }
             change.consume()
-            val moveFraction = ((change.position.x - thumbRadiusPx) / usable).coerceIn(0f, 1f)
+            val rawMove = ((change.position.x - thumbRadiusPx) / usable).coerceIn(0f, 1f)
+            val moveFraction = if (isRtl) 1f - rawMove else rawMove
             latestOnChange(snapValue(moveFraction))
           }
           isDragging = false
@@ -270,7 +278,9 @@ fun IosSlider(
       val trackHeight = 4.dp.toPx()
       val trackLeft = thumbRadiusPx
       val trackRight = size.width - thumbRadiusPx
-      val activeEnd = trackLeft + usable * fraction
+      val knobX = if (isRtl) trackRight - usable * fraction else trackLeft + usable * fraction
+      val activeLeft = if (isRtl) knobX else trackLeft
+      val activeWidth = if (isRtl) (trackRight - knobX) else (knobX - trackLeft)
       val radius = trackHeight / 2f
 
       // Inactive track
@@ -282,11 +292,11 @@ fun IosSlider(
       )
 
       // Active track
-      if (activeEnd > trackLeft) {
+      if (activeWidth > 0f) {
         drawRoundRect(
           color = activeColor,
-          topLeft = Offset(trackLeft, centerY - radius),
-          size = Size(activeEnd - trackLeft, trackHeight),
+          topLeft = Offset(activeLeft, centerY - radius),
+          size = Size(activeWidth, trackHeight),
           cornerRadius = CornerRadius(radius, radius),
         )
       }
@@ -295,10 +305,12 @@ fun IosSlider(
       if (steps in 1..12) {
         val segments = steps + 1
         for (i in 1 until segments) {
-          val tickX = trackLeft + usable * (i.toFloat() / segments.toFloat())
+          val ratio = i.toFloat() / segments.toFloat()
+          val tickX = if (isRtl) trackRight - usable * ratio else trackLeft + usable * ratio
+          val isTickActive = if (isRtl) tickX >= knobX else tickX <= knobX
           drawCircle(
             color =
-              if (tickX <= activeEnd) Color.White.copy(alpha = 0.55f)
+              if (isTickActive) Color.White.copy(alpha = 0.55f)
               else Color.Gray.copy(alpha = 0.45f),
             radius = 1.4.dp.toPx(),
             center = Offset(tickX, centerY),
@@ -311,17 +323,17 @@ fun IosSlider(
       drawCircle(
         color = Color.Black.copy(alpha = if (isDark) 0.45f else 0.16f),
         radius = knobR + 1.5.dp.toPx(),
-        center = Offset(activeEnd, centerY + 1.2.dp.toPx()),
+        center = Offset(knobX, centerY + 1.2.dp.toPx()),
       )
       drawCircle(
         color = Color.White,
         radius = knobR,
-        center = Offset(activeEnd, centerY),
+        center = Offset(knobX, centerY),
       )
       drawCircle(
         color = thumbBorder,
         radius = knobR,
-        center = Offset(activeEnd, centerY),
+        center = Offset(knobX, centerY),
         style = androidx.compose.ui.graphics.drawscope.Stroke(width = 0.75.dp.toPx()),
       )
     }
@@ -667,7 +679,7 @@ fun IosSliderRow(
             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
             modifier = Modifier.defaultMinSize(minHeight = 48.dp),
           ) {
-            Text("Reset", fontSize = 12.sp)
+            Text(stringResource(R.string.common_reset), fontSize = 12.sp)
           }
         }
         Text(
@@ -729,12 +741,12 @@ fun IosTopBar(
         ) {
           Icon(
             imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
-            contentDescription = "Back",
+            contentDescription = stringResource(R.string.common_back),
             tint = MaterialTheme.colorScheme.primary,
             modifier = Modifier.size(26.dp),
           )
           Text(
-            text = backLabel ?: "Settings",
+            text = backLabel ?: stringResource(R.string.settings_title),
             style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
             color = MaterialTheme.colorScheme.primary,
           )
@@ -836,7 +848,7 @@ fun IosRadioOptionRow(
     if (selected) {
       Icon(
         imageVector = Icons.Rounded.Check,
-        contentDescription = "Selected",
+        contentDescription = stringResource(R.string.common_selected),
         tint = MaterialTheme.colorScheme.primary,
         modifier = Modifier.size(20.dp),
       )

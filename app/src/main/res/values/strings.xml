@@ -1,8 +1,342 @@
+<!-- Default English string resources for GlideKey Studio and IME. -->
 <resources>
     <string name="app_name">GlideKey</string>
     <string name="ime_name">GlideKey Keyboard</string>
     <string name="label_subtype_generic">%s</string>
+
+    <!-- Common -->
+    <string name="common_back">Back</string>
+    <string name="common_reset">Reset</string>
+    <string name="common_selected">Selected</string>
+    <string name="common_active">Active</string>
+    <string name="common_off">Off</string>
+    <string name="common_enable">Enable</string>
+    <string name="common_switch">Switch</string>
+    <string name="common_default_value">Default (%1$s)</string>
+    <string name="common_off_value">Off (%1$s)</string>
+    <string name="common_dp_value">%1$d dp</string>
+    <string name="common_percent_value">%1$d%%</string>
+    <string name="common_ms_value">%1$d ms</string>
+
+    <!-- Bottom Navigation Tabs -->
+    <string name="tab_keyboard">Keyboard</string>
+    <string name="tab_appearance">Appearance</string>
+    <string name="tab_settings">Settings</string>
+
+    <!-- App Language -->
+    <string name="app_language_section">App Language</string>
+    <string name="app_language_system">System</string>
+    <string name="app_language_english">English</string>
+    <string name="app_language_arabic">العربية</string>
+    <string name="app_language_footer">Switch the GlideKey app interface between System Default, English, and Arabic (RTL).</string>
+
+    <!-- Keyboard Languages -->
+    <string name="lang_name_en">English</string>
+    <string name="lang_name_ar">Arabic</string>
+    <string name="lang_name_fr">French</string>
+    <string name="lang_name_es">Spanish</string>
+    <string name="lang_name_de">German</string>
+
+    <!-- Playground -->
+    <string name="playground_switch_language_cd">Switch language</string>
+    <string name="playground_switch_theme_cd">Switch keyboard light or dark theme</string>
+    <string name="playground_mode_light">Light</string>
+    <string name="playground_mode_dark">Dark</string>
+    <string name="playground_empty_title">Test Typing &amp; Glide Trails</string>
+    <string name="playground_empty_subtitle">Messages you send appear here as iMessage bubbles</string>
+    <string name="playground_chip_abc">ABC Keyboard</string>
+    <string name="playground_chip_123">123 Keypad</string>
+    <string name="playground_chip_return">Return: %1$s</string>
+    <string name="playground_composer_placeholder">iMessage</string>
+    <string name="playground_clear_text_cd">Clear text</string>
+    <string name="playground_send_message_cd">Send message</string>
+    <string name="ime_banner_active_title">System Keyboard Active</string>
+    <string name="ime_banner_active_subtitle">Ready across Messages, Search &amp; all apps</string>
+    <string name="ime_banner_select_title">Select GlideKey Keyboard</string>
+    <string name="ime_banner_select_subtitle">Tap Switch to set GlideKey as active</string>
+    <string name="ime_banner_enable_title">Enable GlideKey</string>
+    <string name="ime_banner_enable_subtitle">Allow GlideKey in System Keyboard Settings</string>
+
+    <!-- IME Return Actions -->
+    <string name="ime_action_send">Send</string>
+    <string name="ime_action_search">Search</string>
+    <string name="ime_action_go">Go</string>
+    <string name="ime_action_done">Done</string>
+    <string name="ime_action_next">Next</string>
+    <string name="ime_action_return">Return</string>
+
+    <!-- Appearance Screen -->
+    <string name="appearance_title">Appearance</string>
+    <string name="appearance_subtitle">Apple themes, Liquid Glass blur &amp; custom keycaps</string>
+    <string name="appearance_tab_themes">Themes</string>
+    <string name="appearance_tab_glass_blur">Glass &amp; Blur</string>
+    <string name="appearance_tab_custom">Custom</string>
+    <string name="appearance_section_mode">Mode</string>
+    <string name="appearance_section_dynamic">Dynamic System Theme</string>
+    <string name="appearance_section_curated">Curated Themes</string>
+    <string name="appearance_section_geometry">Keycap Geometry</string>
+    <string name="appearance_section_custom_palette">Custom Studio Palette</string>
+    <string name="appearance_corner_radius">Corner Radius</string>
+    <string name="appearance_key_shadows">Key Drop-Shadows</string>
+    <string name="appearance_key_shadows_subtitle">Soft iOS ambient depth &amp; tactile bottom shadow</string>
+    <string name="appearance_key_borders">Keycap Border Outline</string>
+    <string name="appearance_key_borders_subtitle">Crisp hairline border around keys</string>
+    <string name="appearance_top_curve">Curved Top Corners</string>
+    <string name="appearance_top_curve_subtitle">Round top-left and top-right outer keyboard corners (iOS 27)</string>
+    <string name="appearance_top_curve_layout_subtitle">Round the top-left and top-right corners like iOS 27</string>
+
+    <!-- Appearance Modes -->
+    <string name="appearance_mode_auto">Auto (System)</string>
+    <string name="appearance_mode_light">Always Light</string>
+    <string name="appearance_mode_dark">Always Dark</string>
+
+    <!-- Frosted Glass & Wallpaper -->
+    <string name="glass_section_frosted">Frosted Glass</string>
+    <string name="glass_hw_blur_supported">Hardware Blur Supported</string>
+    <string name="glass_hw_blur_restricted">Cross-Window Blur Restricted</string>
+    <string name="glass_hw_blur_supported_subtitle">Live Gaussian blur runs natively behind the keyboard</string>
+    <string name="glass_hw_blur_restricted_subtitle">Use Blurred Wallpaper below for frosted glass on this device</string>
+    <string name="glass_frosted_title">iOS Frosted Blur</string>
+    <string name="glass_frosted_supported_subtitle">Blur content behind keyboard when transparent</string>
+    <string name="glass_frosted_restricted_subtitle">Native cross-window blur restricted by device OS</string>
+    <string name="glass_transparency_title">Keyboard Transparency</string>
+    <string name="glass_transparency_solid">Solid iOS tray (0% transparency)</string>
+    <string name="glass_transparency_wallpaper">Blurred wallpaper visible beneath keys</string>
+    <string name="glass_transparency_native">Native cross-window Gaussian blur active</string>
+    <string name="glass_transparency_tinted">Clear tinted transparency</string>
+    <string name="wallpaper_section">Wallpaper Blur</string>
+    <string name="wallpaper_toggle_title">Blurred Wallpaper Background</string>
+    <string name="wallpaper_toggle_subtitle">Render your wallpaper with Gaussian blur behind the keys</string>
+    <string name="wallpaper_auto_detect">Auto-Detect</string>
+    <string name="wallpaper_choose_photo">Choose Photo</string>
+    <string name="wallpaper_source_active">Wallpaper Source: Active</string>
+    <string name="wallpaper_status_imported">Wallpaper photo imported and blurred</string>
+    <string name="wallpaper_status_failed">Failed to load image</string>
+    <string name="wallpaper_status_synced">Synced from system wallpaper</string>
+    <string name="wallpaper_status_pick_hint">Tap Choose Photo to pick a wallpaper</string>
+    <string name="wallpaper_status_detected">System wallpaper detected and blurred</string>
+    <string name="wallpaper_status_restricted">System restricted access — tap Choose Photo</string>
+    <string name="wallpaper_blur_radius">Blur Radius</string>
+    <string name="wallpaper_scrim_tint">Wallpaper Scrim Tint</string>
+    <string name="wallpaper_scrim_helper">Subtle dark scrim so keys stay crisp</string>
+
+    <!-- Custom Theme Builder -->
+    <string name="custom_palette_title">Custom Palette</string>
+    <string name="custom_palette_subtitle">Tap to activate custom colors</string>
+    <string name="custom_dark_base">Dark Mode Shadow Base</string>
+    <string name="custom_dark_base_subtitle">Optimizes key depth for dark backgrounds</string>
+    <string name="custom_bg_label">Keyboard Background</string>
+    <string name="custom_key_label">Keycap Color</string>
+    <string name="custom_modifier_label">Modifier Keys</string>
+    <string name="custom_accent_label">Gesture Trail &amp; Accent</string>
+
+    <!-- Theme Presets -->
+    <string name="theme_material_you_name">Material You (Dynamic)</string>
+    <string name="theme_material_you_subtitle">Derives keycaps, tray &amp; accents from Android wallpaper colors</string>
+    <string name="theme_ios_light_name">iOS Classic Light</string>
+    <string name="theme_ios_light_subtitle">Crisp aluminum tray &amp; porcelain keys</string>
+    <string name="theme_ios_dark_name">iOS Dark Mode</string>
+    <string name="theme_ios_dark_subtitle">Graphite keys with Apple blue trail</string>
+    <string name="theme_midnight_oled_name">Midnight OLED</string>
+    <string name="theme_midnight_oled_subtitle">Pure pitch black with electric indigo</string>
+    <string name="theme_matcha_sage_name">Matcha Sage</string>
+    <string name="theme_matcha_sage_subtitle">Calm botanical cream &amp; emerald</string>
+    <string name="theme_sunset_coral_name">Sunset Coral</string>
+    <string name="theme_sunset_coral_subtitle">Warm terracotta blush &amp; soft ivory</string>
+    <string name="theme_cyber_mint_name">Cyber Mint</string>
+    <string name="theme_cyber_mint_subtitle">Deep slate keycaps with mint glow</string>
+    <string name="theme_custom_name">Custom Studio</string>
+    <string name="theme_custom_subtitle">Your personalized palette</string>
+
+    <!-- Settings Root Hub -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_subtitle">Browse organized Apple keyboard preferences</string>
+    <string name="settings_setup_inactive_title">GlideKey Enabled — Not Active</string>
+    <string name="settings_setup_disabled_title">GlideKey Keyboard Setup</string>
+    <string name="settings_setup_body">Open the Keyboard tab to enable or switch GlideKey as your active keyboard.</string>
+    <string name="settings_section_languages_switching">Languages &amp; Switching</string>
+    <string name="settings_nav_languages_title">Languages</string>
+    <string name="settings_nav_languages_subtitle">App language, layouts &amp; Globe key cycle</string>
+    <string name="settings_nav_switching_title">Globe &amp; Spacebar</string>
+    <string name="settings_nav_switching_subtitle">Key switching &amp; cursor slide gestures</string>
+    <string name="settings_section_typing_feedback">Typing &amp; Feedback</string>
+    <string name="settings_nav_typing_title">Smart Typing &amp; Gestures</string>
+    <string name="settings_nav_typing_subtitle">Swipe-to-type, suggestion bar &amp; voice icon</string>
+    <string name="settings_swipe_on">Swipe On</string>
+    <string name="settings_tap_only">Tap Only</string>
+    <string name="settings_nav_clipboard_title">Clipboard</string>
+    <string name="settings_nav_clipboard_subtitle">Pinned snippets &amp; quick-paste bar</string>
+    <string name="settings_clipboard_pinned_count">%1$d pinned</string>
+    <string name="settings_nav_sound_title">Sound, Haptics &amp; Pop-Ups</string>
+    <string name="settings_nav_sound_subtitle">iOS key click volume &amp; key pop animation</string>
+    <string name="settings_feedback_audio_haptic">Audio + Haptic</string>
+    <string name="settings_feedback_audio">Audio On</string>
+    <string name="settings_feedback_haptic">Haptic On</string>
+    <string name="settings_feedback_silent">Silent</string>
+    <string name="settings_section_layout_text">Layout &amp; Text</string>
+    <string name="settings_nav_layout_title">Size, Margins &amp; Reach</string>
+    <string name="settings_nav_layout_subtitle">Height, key margins &amp; one-handed reach</string>
+    <string name="settings_nav_typography_title">Font &amp; Text Size</string>
+    <string name="settings_nav_typography_subtitle">Typeface style, custom .ttf/.otf &amp; size</string>
+    <string name="settings_section_personalization">Personalization</string>
+    <string name="settings_nav_appearance_title">Themes, Glass &amp; Wallpaper</string>
+    <string name="settings_nav_appearance_subtitle">Apple presets, frosted blur &amp; custom palette</string>
+    <string name="settings_personalization_footer">Changes sync live to both the in-app Keyboard sandbox and system keyboard.</string>
+    <string name="settings_section_about">About</string>
     <string name="about_author_line">Made with love by Mohammed Elsir</string>
     <string name="about_github_url">https://github.com/melsiir/Glidkey</string>
+    <string name="about_github_label">GitHub</string>
+    <string name="about_github_open_cd">Open GitHub page</string>
     <string name="about_summary">Privacy-first iOS-inspired keyboard with glide typing, multi-language layouts, and smart clipboard history.</string>
+    <string name="about_footer">100% on-device typing, clipboard, and translation.</string>
+
+    <!-- Languages Sub-Screen -->
+    <string name="languages_subtitle">Choose app language and enable keyboard layouts</string>
+    <string name="languages_section_enabled">Enabled Keyboards</string>
+    <string name="languages_active_subtitle">Currently active keyboard layout</string>
+    <string name="languages_inactive_subtitle">Tap row to switch now</string>
+    <string name="languages_enabled_footer">At least one language stays enabled. Enabling or toggling immediately updates the keyboard switcher.</string>
+    <string name="languages_section_arabic">Arabic Keyboard</string>
+    <string name="languages_tashkeel_title">Arabic Tashkeel Key (◌ً)</string>
+    <string name="languages_tashkeel_subtitle">Show quick diacritics key beside Return; tap for Tanween Fath (◌ً) or hold for all Tashkeel marks</string>
+    <string name="languages_tashkeel_footer">When disabled, the Tashkeel key is hidden and the Arabic Return button matches iOS compact spacing.</string>
+
+    <!-- Key Switching Sub-Screen -->
+    <string name="switching_subtitle">Configure language switching and precision cursor sliding</string>
+    <string name="switching_section_globe">Globe Button (🌐) Tap</string>
+    <string name="switching_section_space">Swipe on Spacebar</string>
+    <string name="switching_cursor_hold_delay">Cursor Hold Delay</string>
+    <string name="switching_cursor_hold_helper">Quick swipe switches language; hold %1$d ms then slide to move cursor</string>
+    <string name="switching_hide_globe_title">Hide Globe Icon (🌐)</string>
+    <string name="switching_hide_globe_subtitle">Expand Spacebar since Spacebar swiping already switches languages</string>
+    <string name="switching_minimal_space_title">Minimal Space Bar</string>
+    <string name="switching_minimal_space_subtitle">Show condensed language badge (EN, ع) in the bottom-right corner</string>
+
+    <!-- Space & Globe Enums -->
+    <string name="space_swipe_cursor_label">Cursor Control</string>
+    <string name="space_swipe_cursor_subtitle">Slide on spacebar to move cursor</string>
+    <string name="space_swipe_language_label">Switch Language</string>
+    <string name="space_swipe_language_subtitle">Quick swipe switches language; hold &amp; slide moves cursor</string>
+    <string name="space_swipe_keyboard_label">Switch Keyboard</string>
+    <string name="space_swipe_keyboard_subtitle">Swipe spacebar to change system keyboard</string>
+    <string name="globe_action_language_label">Switch Language</string>
+    <string name="globe_action_language_subtitle">Tap globe to switch language (hold for picker)</string>
+    <string name="globe_action_keyboard_label">Switch Keyboard</string>
+    <string name="globe_action_keyboard_subtitle">Tap globe to switch system keyboard</string>
+
+    <!-- Typing & Gestures Sub-Screen -->
+    <string name="typing_title">Typing &amp; Gestures</string>
+    <string name="typing_subtitle">Swipe-to-type trails, number row, and smart text helpers</string>
+    <string name="typing_section_glide">Glide Typing</string>
+    <string name="typing_swipe_title">Swipe to Type</string>
+    <string name="typing_swipe_subtitle">Glide smoothly across letters to form words</string>
+    <string name="typing_trail_style">Visual Trail Style</string>
+    <string name="typing_trail_width">Trail Thickness</string>
+    <string name="typing_section_smart">Smart Assist &amp; Rows</string>
+    <string name="typing_number_row_title">Show Number Row</string>
+    <string name="typing_number_row_subtitle">Pin digits 1–0 above the top letter row</string>
+    <string name="typing_suggestions_title">Predictive Suggestion Bar</string>
+    <string name="typing_suggestions_subtitle">Show top 3 word predictions above keys</string>
+    <string name="typing_autocap_title">Auto-Capitalization</string>
+    <string name="typing_autocap_subtitle">Capitalize the first letter of each sentence</string>
+    <string name="typing_double_space_title">Double-Space Period</string>
+    <string name="typing_double_space_subtitle">Double-tap Spacebar to insert \'. \'</string>
+    <string name="typing_voice_icon_title">Speech Recognition Icon</string>
+    <string name="typing_voice_icon_subtitle">Show microphone icon on the suggestion bar</string>
+    <string name="typing_emoji_title">Emoji Suggestions</string>
+    <string name="typing_emoji_subtitle">Suggest relevant emojis in the word prediction bar</string>
+    <string name="typing_emoji_min_chars">Minimum Letters to Trigger</string>
+    <string name="typing_emoji_min_chars_helper">Require at least %1$d letters before showing emoji suggestions</string>
+
+    <!-- Trail Style Enums -->
+    <string name="trail_ribbon_label">Silk Ribbon</string>
+    <string name="trail_neon_label">Neon Glow</string>
+    <string name="trail_dots_label">Pulse Dots</string>
+
+    <!-- Sound & Feedback Sub-Screen -->
+    <string name="sound_title">Sound &amp; Haptics</string>
+    <string name="sound_subtitle">Tune key click acoustics, haptic pulses, and pop-up bubbles</string>
+    <string name="sound_section_audio">Audio &amp; Tactile</string>
+    <string name="sound_click_title">iOS Key Click Sound</string>
+    <string name="sound_click_subtitle">Soft, low-noise tactile tap (respects Silent mode)</string>
+    <string name="sound_volume_title">Click Volume</string>
+    <string name="sound_haptic_title">Haptic Key Feedback</string>
+    <string name="sound_haptic_subtitle">Crisp micro-vibration on key taps and swipes</string>
+    <string name="sound_section_popups">Key Pop-Ups</string>
+    <string name="sound_popup_title">Key Pop-Up Bubble</string>
+    <string name="sound_popup_subtitle">Magnify character above key when tapping</string>
+    <string name="sound_popup_animation">Pop-Up Animation</string>
+
+    <!-- Key Popup Animation Enums -->
+    <string name="popup_anim_spring">Spring Bounce</string>
+    <string name="popup_anim_snap">Crisp Snap</string>
+    <string name="popup_anim_fade">Subtle Fade</string>
+    <string name="popup_anim_none">Instant</string>
+
+    <!-- Layout & Ergonomics Sub-Screen -->
+    <string name="layout_title">Size &amp; Keys Margin</string>
+    <string name="layout_subtitle">Adjust keyboard height, spacing between keys, and outer margins</string>
+    <string name="layout_section_dimensions">Keyboard Dimensions</string>
+    <string name="layout_height_title">Keyboard Height</string>
+    <string name="layout_height_helper" formatted="false">Scale overall keyboard height from compact (75%) to tall (135%)</string>
+    <string name="layout_section_margins">Keys Margin</string>
+    <string name="layout_horizontal_margin_title">Horizontal Keys Margin</string>
+    <string name="layout_horizontal_margin_helper">Control horizontal gap between keycaps across each row</string>
+    <string name="layout_vertical_margin_title">Vertical Row Margin</string>
+    <string name="layout_vertical_margin_helper">Control vertical spacing between keyboard rows</string>
+    <string name="layout_side_margin_title">Left &amp; Right Margin</string>
+    <string name="layout_side_margin_helper">Add outer left &amp; right margin for screen edges or cases</string>
+    <string name="layout_bottom_margin_title">Bottom Margin</string>
+    <string name="layout_bottom_margin_helper">Raise the bottom key row comfortably above gesture navigation</string>
+    <string name="layout_section_one_handed">One-Handed Keyboard</string>
+    <string name="layout_one_handed_helper">Dock keys left or right for effortless thumb reach, or switch to Floating to drag and resize anywhere.</string>
+    <string name="layout_one_handed_width_title">One-Handed Width</string>
+    <string name="layout_one_handed_width_helper" formatted="false">Adjust thumb reach width (62%–94%), or use the outer edge and corner resizers directly on the keyboard</string>
+
+    <!-- One-Handed Mode Enums -->
+    <string name="one_handed_off">Full Width</string>
+    <string name="one_handed_left">Left</string>
+    <string name="one_handed_right">Right</string>
+    <string name="one_handed_floating">Floating</string>
+
+    <!-- Typography Sub-Screen -->
+    <string name="typography_subtitle">Preview key labels, resize characters, or import a custom font</string>
+    <string name="typography_section_preview">Live Preview</string>
+    <string name="typography_section_size">Character Size</string>
+    <string name="typography_size_helper" formatted="false">Scale letters, numbers, symbols, and key pop-ups (75%–135%)</string>
+    <string name="typography_section_typeface">Keyboard Typeface</string>
+    <string name="typography_import_button">Import Custom Font (.ttf / .otf)</string>
+    <string name="typography_custom_font_fallback">Custom Font</string>
+    <string name="typography_status_loaded">Loaded custom font: %1$s</string>
+    <string name="typography_status_error">Could not load selected font file</string>
+    <string name="typography_status_active">Active custom font: %1$s</string>
+    <string name="typography_status_hint">Choose a built-in style or pick any .ttf / .otf font file from your device</string>
+
+    <!-- Font Option Enums -->
+    <string name="font_ios_clean">iOS Classic</string>
+    <string name="font_rounded">Rounded</string>
+    <string name="font_cairo">Modern AR+EN</string>
+    <string name="font_mono">Tech Mono</string>
+    <string name="font_serif">Serif</string>
+
+    <!-- Clipboard Sub-Screen -->
+    <string name="clipboard_subtitle">Manage pinned snippets and quick-paste chips</string>
+    <string name="clipboard_section_history">Clipboard History</string>
+    <string name="clipboard_save_title">Save Clipboard History</string>
+    <string name="clipboard_save_subtitle">Keep recent non-sensitive copied items ready in the keyboard</string>
+    <string name="clipboard_quick_paste_title">Quick-Paste in Suggestion Bar</string>
+    <string name="clipboard_quick_paste_subtitle">Show copied text &amp; top pinned snippet as a one-tap pill</string>
+    <string name="clipboard_history_footer">Tap the &gt; arrow on the left of the suggestion bar anytime to switch between suggestions and Clipboard / Settings tools.</string>
+    <string name="clipboard_section_pin">Pin Custom Snippet</string>
+    <string name="clipboard_input_placeholder">Email, address, or frequent reply…</string>
+    <string name="clipboard_pin_button">Pin</string>
+    <string name="clipboard_section_saved">Saved &amp; Pinned (%1$d)</string>
+    <string name="clipboard_clear_unpinned">Clear Unpinned</string>
+    <string name="clipboard_empty">No snippets saved yet. Copy text in any app or pin a snippet above.</string>
+    <string name="clipboard_label_sensitive">Password (temporary · 5 min)</string>
+    <string name="clipboard_label_pinned">Pinned</string>
+    <string name="clipboard_label_recent">Recent</string>
+    <string name="clipboard_unpin_cd">Unpin snippet</string>
+    <string name="clipboard_pin_cd">Pin snippet</string>
+    <string name="clipboard_delete_cd">Delete snippet</string>
 </resources>

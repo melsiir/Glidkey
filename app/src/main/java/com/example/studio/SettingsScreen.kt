@@ -1,3 +1,4 @@
+// Root iOS Settings hub and RTL-aware navigation host for GlideKey Studio preferences.
 package com.example.studio
 
 import androidx.activity.compose.BackHandler
@@ -49,11 +50,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.BuildConfig
@@ -105,15 +108,16 @@ fun SettingsScreen(
     destination = SettingsDestination.ROOT
   }
 
+  val dirSign = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1 else 1
   AnimatedContent(
     targetState = destination,
     transitionSpec = {
       if (targetState != SettingsDestination.ROOT) {
-        (slideInHorizontally(animationSpec = tween(220)) { it / 3 } + fadeIn(tween(180))) togetherWith
-          (slideOutHorizontally(animationSpec = tween(200)) { -it / 6 } + fadeOut(tween(150)))
+        (slideInHorizontally(animationSpec = tween(220)) { dirSign * it / 3 } + fadeIn(tween(180))) togetherWith
+          (slideOutHorizontally(animationSpec = tween(200)) { -dirSign * it / 6 } + fadeOut(tween(150)))
       } else {
-        (slideInHorizontally(animationSpec = tween(220)) { -it / 3 } + fadeIn(tween(180))) togetherWith
-          (slideOutHorizontally(animationSpec = tween(200)) { it / 6 } + fadeOut(tween(150)))
+        (slideInHorizontally(animationSpec = tween(220)) { -dirSign * it / 3 } + fadeIn(tween(180))) togetherWith
+          (slideOutHorizontally(animationSpec = tween(200)) { dirSign * it / 6 } + fadeOut(tween(150)))
       }
     },
     label = "ios_settings_nav",
@@ -166,15 +170,16 @@ private fun SettingsRootHub(
     if (settings.keyboardFontId == KeyboardFontOption.CUSTOM_FILE_ID && !settings.customFontName.isNullOrBlank()) {
       settings.customFontName.substringBeforeLast('.').take(12)
     } else {
-      (KeyboardFontOption.fromId(settings.keyboardFontId) ?: KeyboardFontOption.IOS_CLEAN).label
+      (KeyboardFontOption.fromId(settings.keyboardFontId) ?: KeyboardFontOption.IOS_CLEAN).localizedLabel()
     }
-  val feedbackSummary =
+  val feedbackSummary = stringResource(
     when {
-      settings.soundFeedbackEnabled && settings.hapticFeedbackEnabled -> "Audio + Haptic"
-      settings.soundFeedbackEnabled -> "Audio On"
-      settings.hapticFeedbackEnabled -> "Haptic On"
-      else -> "Silent"
+      settings.soundFeedbackEnabled && settings.hapticFeedbackEnabled -> R.string.settings_feedback_audio_haptic
+      settings.soundFeedbackEnabled -> R.string.settings_feedback_audio
+      settings.hapticFeedbackEnabled -> R.string.settings_feedback_haptic
+      else -> R.string.settings_feedback_silent
     }
+  )
 
   Box(
     modifier = Modifier.fillMaxSize(),
@@ -190,8 +195,8 @@ private fun SettingsRootHub(
     ) {
       item {
         IosTopBar(
-          title = "Settings",
-          subtitle = "Browse organized Apple keyboard preferences",
+          title = stringResource(R.string.settings_title),
+          subtitle = stringResource(R.string.settings_subtitle),
         )
       }
 
@@ -208,14 +213,15 @@ private fun SettingsRootHub(
               )
               Column(modifier = Modifier.weight(1f)) {
                 Text(
-                  text =
-                    if (imeStatus.isEnabled) "GlideKey Enabled — Not Active"
-                    else "GlideKey Keyboard Setup",
+                  text = stringResource(
+                    if (imeStatus.isEnabled) R.string.settings_setup_inactive_title
+                    else R.string.settings_setup_disabled_title
+                  ),
                   style = MaterialTheme.typography.titleMedium,
                   color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
-                  text = "Open the Keyboard tab to enable or switch GlideKey as your active keyboard.",
+                  text = stringResource(R.string.settings_setup_body),
                   style = MaterialTheme.typography.labelMedium,
                   color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -227,13 +233,13 @@ private fun SettingsRootHub(
 
       item {
         Column {
-          IosSectionHeader("Languages & Switching")
+          IosSectionHeader(stringResource(R.string.settings_section_languages_switching))
           IosGroupedCard(contentPadding = PaddingValues(vertical = 4.dp)) {
             IosSettingsNavRow(
               icon = Icons.Outlined.Language,
               iconBg = AppleBlue,
-              title = "Languages",
-              subtitle = "Active layouts & Globe key cycle",
+              title = stringResource(R.string.settings_nav_languages_title),
+              subtitle = stringResource(R.string.settings_nav_languages_subtitle),
               valueSummary = "${activeLang.shortBadge} (${settings.enabledLanguageCodes.size})",
               onClick = { onNavigate(SettingsDestination.LANGUAGES) },
               modifier = Modifier.testTag("settings_nav_languages"),
@@ -242,9 +248,9 @@ private fun SettingsRootHub(
             IosSettingsNavRow(
               icon = Icons.Outlined.SwapHoriz,
               iconBg = AppleIndigo,
-              title = "Globe & Spacebar",
-              subtitle = "Key switching & cursor slide gestures",
-              valueSummary = settings.spaceSwipeAction.label,
+              title = stringResource(R.string.settings_nav_switching_title),
+              subtitle = stringResource(R.string.settings_nav_switching_subtitle),
+              valueSummary = settings.spaceSwipeAction.localizedLabel(),
               onClick = { onNavigate(SettingsDestination.KEY_SWITCHING) },
               modifier = Modifier.testTag("settings_nav_key_switching"),
             )
@@ -254,14 +260,17 @@ private fun SettingsRootHub(
 
       item {
         Column {
-          IosSectionHeader("Typing & Feedback")
+          IosSectionHeader(stringResource(R.string.settings_section_typing_feedback))
           IosGroupedCard(contentPadding = PaddingValues(vertical = 4.dp)) {
             IosSettingsNavRow(
               icon = Icons.Outlined.Gesture,
               iconBg = AppleEmerald,
-              title = "Smart Typing & Gestures",
-              subtitle = "Swipe-to-type, suggestion bar & voice icon",
-              valueSummary = if (settings.gestureTypingEnabled) "Swipe On" else "Tap Only",
+              title = stringResource(R.string.settings_nav_typing_title),
+              subtitle = stringResource(R.string.settings_nav_typing_subtitle),
+              valueSummary = stringResource(
+                if (settings.gestureTypingEnabled) R.string.settings_swipe_on
+                else R.string.settings_tap_only
+              ),
               onClick = { onNavigate(SettingsDestination.TYPING_GESTURES) },
               modifier = Modifier.testTag("settings_nav_typing_gestures"),
             )
@@ -269,13 +278,16 @@ private fun SettingsRootHub(
             IosSettingsNavRow(
               icon = Icons.Outlined.ContentPaste,
               iconBg = AppleBlue,
-              title = "Clipboard",
-              subtitle = "Pinned snippets & quick-paste bar",
+              title = stringResource(R.string.settings_nav_clipboard_title),
+              subtitle = stringResource(R.string.settings_nav_clipboard_subtitle),
               valueSummary =
                 when {
-                  pinnedSnippetCount > 0 -> "$pinnedSnippetCount pinned"
-                  settings.clipboardEnabled -> "Active"
-                  else -> "Off"
+                  pinnedSnippetCount > 0 ->
+                    stringResource(R.string.settings_clipboard_pinned_count, pinnedSnippetCount)
+                  settings.clipboardEnabled ->
+                    stringResource(R.string.common_active)
+                  else ->
+                    stringResource(R.string.common_off)
                 },
               onClick = { onNavigate(SettingsDestination.CLIPBOARD) },
               modifier = Modifier.testTag("settings_nav_clipboard"),
@@ -284,8 +296,8 @@ private fun SettingsRootHub(
             IosSettingsNavRow(
               icon = Icons.Outlined.AutoAwesome,
               iconBg = AppleOrange,
-              title = "Sound, Haptics & Pop-Ups",
-              subtitle = "iOS key click volume & key pop animation",
+              title = stringResource(R.string.settings_nav_sound_title),
+              subtitle = stringResource(R.string.settings_nav_sound_subtitle),
               valueSummary = feedbackSummary,
               onClick = { onNavigate(SettingsDestination.SOUND_FEEDBACK) },
               modifier = Modifier.testTag("settings_nav_sound_feedback"),
@@ -296,18 +308,18 @@ private fun SettingsRootHub(
 
       item {
         Column {
-          IosSectionHeader("Layout & Text")
+          IosSectionHeader(stringResource(R.string.settings_section_layout_text))
           IosGroupedCard(contentPadding = PaddingValues(vertical = 4.dp)) {
             IosSettingsNavRow(
               icon = Icons.Outlined.Tune,
               iconBg = AppleTeal,
-              title = "Size, Margins & Reach",
-              subtitle = "Height, key margins & one-handed reach",
+              title = stringResource(R.string.settings_nav_layout_title),
+              subtitle = stringResource(R.string.settings_nav_layout_subtitle),
               valueSummary =
                 if (settings.oneHandedMode == OneHandedMode.OFF) {
-                  "${(settings.keyboardHeightScale * 100f).roundToInt()}%"
+                  stringResource(R.string.common_percent_value, (settings.keyboardHeightScale * 100f).roundToInt())
                 } else {
-                  "${settings.oneHandedMode.label} · ${(settings.oneHandedWidthFraction * 100f).roundToInt()}%"
+                  "${settings.oneHandedMode.localizedLabel()} · ${(settings.oneHandedWidthFraction * 100f).roundToInt()}%"
                 },
               onClick = { onNavigate(SettingsDestination.LAYOUT_ERGONOMICS) },
               modifier = Modifier.testTag("settings_nav_layout_ergonomics"),
@@ -316,8 +328,8 @@ private fun SettingsRootHub(
             IosSettingsNavRow(
               icon = Icons.Outlined.TextFields,
               iconBg = ApplePurple,
-              title = "Font & Text Size",
-              subtitle = "Typeface style, custom .ttf/.otf & size",
+              title = stringResource(R.string.settings_nav_typography_title),
+              subtitle = stringResource(R.string.settings_nav_typography_subtitle),
               valueSummary = "$activeFontLabel · ${(settings.characterSizeScale * 100f).roundToInt()}%",
               onClick = { onNavigate(SettingsDestination.TYPOGRAPHY) },
               modifier = Modifier.testTag("settings_nav_typography"),
@@ -328,25 +340,25 @@ private fun SettingsRootHub(
 
       item {
         Column {
-          IosSectionHeader("Personalization")
+          IosSectionHeader(stringResource(R.string.settings_section_personalization))
           IosGroupedCard(contentPadding = PaddingValues(vertical = 4.dp)) {
             IosSettingsNavRow(
               icon = Icons.Outlined.ColorLens,
               iconBg = ApplePink,
-              title = "Themes, Glass & Wallpaper",
-              subtitle = "Apple presets, frosted blur & custom palette",
-              valueSummary = activeTheme.name,
+              title = stringResource(R.string.settings_nav_appearance_title),
+              subtitle = stringResource(R.string.settings_nav_appearance_subtitle),
+              valueSummary = activeTheme.localizedName(),
               onClick = onOpenAppearance,
               modifier = Modifier.testTag("settings_nav_appearance"),
             )
           }
-          IosSectionFooter("Changes sync live to both the in-app Keyboard sandbox and system keyboard.")
+          IosSectionFooter(stringResource(R.string.settings_personalization_footer))
         }
       }
 
       item {
         Column(modifier = Modifier.testTag("settings_about_section")) {
-          IosSectionHeader("About")
+          IosSectionHeader(stringResource(R.string.settings_section_about))
           IosGroupedCard(contentPadding = PaddingValues(vertical = 4.dp)) {
             Column(
               modifier = Modifier
@@ -368,7 +380,7 @@ private fun SettingsRootHub(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                   ) {
                     Text(
-                      text = "GlideKey",
+                      text = stringResource(R.string.app_name),
                       style = MaterialTheme.typography.titleMedium,
                       color = MaterialTheme.colorScheme.onSurface,
                     )
@@ -409,7 +421,7 @@ private fun SettingsRootHub(
               )
               Column(modifier = Modifier.weight(1f)) {
                 Text(
-                  text = "GitHub",
+                  text = stringResource(R.string.about_github_label),
                   style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
                   color = MaterialTheme.colorScheme.onSurface,
                 )
@@ -423,13 +435,13 @@ private fun SettingsRootHub(
               }
               Icon(
                 imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
-                contentDescription = "Open GitHub page",
+                contentDescription = stringResource(R.string.about_github_open_cd),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
                 modifier = Modifier.size(18.dp),
               )
             }
           }
-          IosSectionFooter("100% on-device typing, clipboard, and translation.")
+          IosSectionFooter(stringResource(R.string.about_footer))
         }
       }
 

@@ -1,3 +1,4 @@
+// Settings sub-screens for app/keyboard languages, switching, gestures, sound, layout, typography, and clipboard.
 package com.example.studio
 
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -51,13 +52,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.keyboard.audio.KeyClickKind
 import com.example.keyboard.audio.KeyClickSoundPlayer
 import com.example.keyboard.engine.KeyboardLanguage
+import com.example.keyboard.theme.AppLanguage
 import com.example.keyboard.theme.GlobeKeyAction
 import com.example.keyboard.theme.KeyPopupAnimation
 import com.example.keyboard.theme.KeyboardFontManager
@@ -98,7 +102,7 @@ private fun SettingsSubScreenScaffold(
         IosTopBar(
           title = title,
           subtitle = subtitle,
-          backLabel = "Settings",
+          backLabel = stringResource(R.string.settings_title),
           onBack = onBack,
         )
       }
@@ -114,14 +118,37 @@ fun LanguagesSubScreen(
   viewModel: StudioViewModel,
   onBack: () -> Unit,
 ) {
+  val context = LocalContext.current
+  val currentAppLanguage = AppLanguage.fromCode(settings.appLanguageCode)
+
   SettingsSubScreenScaffold(
-    title = "Languages",
-    subtitle = "Enable layouts and cycle them from the 🌐 Globe key",
+    title = stringResource(R.string.settings_nav_languages_title),
+    subtitle = stringResource(R.string.languages_subtitle),
     onBack = onBack,
   ) {
     item {
       Column {
-        IosSectionHeader("Enabled Keyboards")
+        IosSectionHeader(stringResource(R.string.app_language_section))
+        IosGroupedCard {
+          val appLangLabels = AppLanguage.entries.associateWith { it.localizedLabel() }
+          IosSegmentedControl(
+            items = AppLanguage.entries,
+            selectedItem = currentAppLanguage,
+            onSelect = { selected ->
+              viewModel.setAppLanguage(selected)
+              applySystemPerAppLocale(context, selected)
+            },
+            labelProvider = { appLangLabels[it].orEmpty() },
+            itemTestTag = { "app_language_${it.code}" },
+          )
+        }
+        IosSectionFooter(stringResource(R.string.app_language_footer))
+      }
+    }
+
+    item {
+      Column {
+        IosSectionHeader(stringResource(R.string.languages_section_enabled))
         IosGroupedCard {
           KeyboardLanguage.entries.forEachIndexed { idx, lang ->
             if (idx > 0) {
@@ -129,6 +156,7 @@ fun LanguagesSubScreen(
             }
             val isEnabled = lang.code in settings.enabledLanguageCodes
             val isActive = lang.code == settings.activeLanguageCode
+            val localizedName = lang.localizedDisplayName()
             Row(
               modifier = Modifier
                 .fillMaxWidth()
@@ -148,7 +176,9 @@ fun LanguagesSubScreen(
                   horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                   Text(
-                    text = "${lang.displayName} (${lang.nativeName})",
+                    text =
+                      if (localizedName == lang.nativeName) localizedName
+                      else "$localizedName (${lang.nativeName})",
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurface,
                   )
@@ -160,7 +190,7 @@ fun LanguagesSubScreen(
                         .padding(horizontal = 8.dp, vertical = 2.dp),
                     ) {
                       Text(
-                        text = "Active",
+                        text = stringResource(R.string.common_active),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary,
                       )
@@ -168,9 +198,10 @@ fun LanguagesSubScreen(
                   }
                 }
                 Text(
-                  text =
-                    if (isActive) "Currently active keyboard layout"
-                    else "Tap row to switch now",
+                  text = stringResource(
+                    if (isActive) R.string.languages_active_subtitle
+                    else R.string.languages_inactive_subtitle
+                  ),
                   style = MaterialTheme.typography.labelMedium,
                   color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -184,23 +215,23 @@ fun LanguagesSubScreen(
             }
           }
         }
-        IosSectionFooter("At least one language stays enabled. Enabling or toggling immediately updates the keyboard switcher.")
+        IosSectionFooter(stringResource(R.string.languages_enabled_footer))
       }
     }
 
     item {
       Column {
-        IosSectionHeader("Arabic Keyboard")
+        IosSectionHeader(stringResource(R.string.languages_section_arabic))
         IosGroupedCard {
           IosToggleRow(
-            title = "Arabic Tashkeel Key (\u25CC\u064B)",
-            subtitle = "Show quick diacritics key beside Return; tap for Tanween Fath (\u25CC\u064B) or hold for all Tashkeel marks",
+            title = stringResource(R.string.languages_tashkeel_title),
+            subtitle = stringResource(R.string.languages_tashkeel_subtitle),
             checked = settings.arabicTashkeelKeyEnabled,
             onCheckedChange = { viewModel.setArabicTashkeelKeyEnabled(it) },
             testTag = "toggle_arabic_tashkeel_key",
           )
         }
-        IosSectionFooter("When disabled, the Tashkeel key is hidden and the Arabic Return button matches iOS compact spacing.")
+        IosSectionFooter(stringResource(R.string.languages_tashkeel_footer))
       }
     }
   }
@@ -213,23 +244,24 @@ fun KeySwitchingSubScreen(
   onBack: () -> Unit,
 ) {
   SettingsSubScreenScaffold(
-    title = "Globe & Spacebar",
-    subtitle = "Configure language switching and precision cursor sliding",
+    title = stringResource(R.string.settings_nav_switching_title),
+    subtitle = stringResource(R.string.switching_subtitle),
     onBack = onBack,
   ) {
     item {
       Column {
-        IosSectionHeader("Globe Button (🌐) Tap")
+        IosSectionHeader(stringResource(R.string.switching_section_globe))
         IosGroupedCard {
+          val globeLabels = GlobeKeyAction.entries.associateWith { it.localizedLabel() }
           IosSegmentedControl(
             items = GlobeKeyAction.entries,
             selectedItem = settings.globeKeyAction,
             onSelect = { viewModel.setGlobeKeyAction(it) },
-            labelProvider = { it.label },
+            labelProvider = { globeLabels[it].orEmpty() },
             itemTestTag = { "globe_action_${it.name.lowercase()}" },
           )
           Text(
-            text = settings.globeKeyAction.subtitle,
+            text = settings.globeKeyAction.localizedSubtitle(),
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
@@ -239,17 +271,18 @@ fun KeySwitchingSubScreen(
 
     item {
       Column {
-        IosSectionHeader("Swipe on Spacebar")
+        IosSectionHeader(stringResource(R.string.switching_section_space))
         IosGroupedCard {
+          val spaceLabels = SpaceSwipeAction.entries.associateWith { it.localizedLabel() }
           IosSegmentedControl(
             items = SpaceSwipeAction.entries,
             selectedItem = settings.spaceSwipeAction,
             onSelect = { viewModel.setSpaceSwipeAction(it) },
-            labelProvider = { it.label },
+            labelProvider = { spaceLabels[it].orEmpty() },
             itemTestTag = { "space_swipe_${it.name.lowercase()}" },
           )
           Text(
-            text = settings.spaceSwipeAction.subtitle,
+            text = settings.spaceSwipeAction.localizedSubtitle(),
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
@@ -260,8 +293,8 @@ fun KeySwitchingSubScreen(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
               IosInsetDivider()
               IosSliderRow(
-                title = "Cursor Hold Delay",
-                valueLabel = "${settings.spaceCursorHoldDelayMs} ms",
+                title = stringResource(R.string.switching_cursor_hold_delay),
+                valueLabel = stringResource(R.string.common_ms_value, settings.spaceCursorHoldDelayMs),
                 value = settings.spaceCursorHoldDelayMs.toFloat().coerceIn(100f, 500f),
                 onValueChange = { raw ->
                   val snapped = ((raw / 25f).roundToInt() * 25).coerceIn(100, 500)
@@ -269,8 +302,10 @@ fun KeySwitchingSubScreen(
                 },
                 valueRange = 100f..500f,
                 steps = 15,
-                helperText =
-                  "Quick swipe switches language; hold ${settings.spaceCursorHoldDelayMs} ms then slide to move cursor",
+                helperText = stringResource(
+                  R.string.switching_cursor_hold_helper,
+                  settings.spaceCursorHoldDelayMs,
+                ),
                 sliderTestTag = "slider_space_cursor_hold_delay",
               )
             }
@@ -282,8 +317,8 @@ fun KeySwitchingSubScreen(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
               IosInsetDivider()
               IosToggleRow(
-                title = "Hide Globe Icon (🌐)",
-                subtitle = "Expand Spacebar since Spacebar swiping already switches languages",
+                title = stringResource(R.string.switching_hide_globe_title),
+                subtitle = stringResource(R.string.switching_hide_globe_subtitle),
                 checked = settings.hideGlobeWhenSpaceSwipe,
                 onCheckedChange = { viewModel.setHideGlobeWhenSpaceSwipe(it) },
                 testTag = "toggle_hide_globe",
@@ -297,8 +332,8 @@ fun KeySwitchingSubScreen(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
               IosInsetDivider()
               IosToggleRow(
-                title = "Minimal Space Bar",
-                subtitle = "Show condensed language badge (EN, ع) in the bottom-right corner",
+                title = stringResource(R.string.switching_minimal_space_title),
+                subtitle = stringResource(R.string.switching_minimal_space_subtitle),
                 checked = settings.minimalSpaceBar,
                 onCheckedChange = { viewModel.setMinimalSpaceBar(it) },
                 testTag = "toggle_minimal_space_bar",
@@ -318,17 +353,17 @@ fun TypingGesturesSubScreen(
   onBack: () -> Unit,
 ) {
   SettingsSubScreenScaffold(
-    title = "Typing & Gestures",
-    subtitle = "Swipe-to-type trails, number row, and smart text helpers",
+    title = stringResource(R.string.typing_title),
+    subtitle = stringResource(R.string.typing_subtitle),
     onBack = onBack,
   ) {
     item {
       Column {
-        IosSectionHeader("Glide Typing")
+        IosSectionHeader(stringResource(R.string.typing_section_glide))
         IosGroupedCard {
           IosToggleRow(
-            title = "Swipe to Type",
-            subtitle = "Glide smoothly across letters to form words",
+            title = stringResource(R.string.typing_swipe_title),
+            subtitle = stringResource(R.string.typing_swipe_subtitle),
             checked = settings.gestureTypingEnabled,
             onCheckedChange = { viewModel.setGestureTypingEnabled(it) },
             testTag = "toggle_gesture_typing",
@@ -338,20 +373,24 @@ fun TypingGesturesSubScreen(
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
               IosInsetDivider()
               Text(
-                text = "Visual Trail Style",
+                text = stringResource(R.string.typing_trail_style),
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurface,
               )
+              val trailLabels = TrailStyle.entries.associateWith { it.localizedLabel() }
               IosSegmentedControl(
                 items = TrailStyle.entries,
                 selectedItem = settings.gestureTrailStyle,
                 onSelect = { viewModel.setGestureTrailStyle(it) },
-                labelProvider = { it.label },
+                labelProvider = { trailLabels[it].orEmpty() },
               )
               IosInsetDivider()
               IosSliderRow(
-                title = "Trail Thickness",
-                valueLabel = "${settings.gestureTrailWidthDp.roundToInt()} dp",
+                title = stringResource(R.string.typing_trail_width),
+                valueLabel = stringResource(
+                  R.string.common_dp_value,
+                  settings.gestureTrailWidthDp.roundToInt(),
+                ),
                 value = settings.gestureTrailWidthDp.coerceIn(4f, 14f),
                 onValueChange = { viewModel.setGestureTrailWidth(it) },
                 valueRange = 4f..14f,
@@ -364,51 +403,51 @@ fun TypingGesturesSubScreen(
 
     item {
       Column {
-        IosSectionHeader("Smart Assist & Rows")
+        IosSectionHeader(stringResource(R.string.typing_section_smart))
         IosGroupedCard {
           IosToggleRow(
-            title = "Show Number Row",
-            subtitle = "Pin digits 1–0 above the top letter row",
+            title = stringResource(R.string.typing_number_row_title),
+            subtitle = stringResource(R.string.typing_number_row_subtitle),
             checked = settings.showNumberRow,
             onCheckedChange = { viewModel.setShowNumberRow(it) },
             testTag = "toggle_number_row",
           )
           IosInsetDivider()
           IosToggleRow(
-            title = "Predictive Suggestion Bar",
-            subtitle = "Show top 3 word predictions above keys",
+            title = stringResource(R.string.typing_suggestions_title),
+            subtitle = stringResource(R.string.typing_suggestions_subtitle),
             checked = settings.showSuggestionStrip,
             onCheckedChange = { viewModel.setShowSuggestionStrip(it) },
             testTag = "toggle_suggestion_strip",
           )
           IosInsetDivider()
           IosToggleRow(
-            title = "Auto-Capitalization",
-            subtitle = "Capitalize the first letter of each sentence",
+            title = stringResource(R.string.typing_autocap_title),
+            subtitle = stringResource(R.string.typing_autocap_subtitle),
             checked = settings.autoCapitalizeEnabled,
             onCheckedChange = { viewModel.setAutoCapitalize(it) },
             testTag = "toggle_auto_cap",
           )
           IosInsetDivider()
           IosToggleRow(
-            title = "Double-Space Period",
-            subtitle = "Double-tap Spacebar to insert '. '",
+            title = stringResource(R.string.typing_double_space_title),
+            subtitle = stringResource(R.string.typing_double_space_subtitle),
             checked = settings.doubleSpacePeriodEnabled,
             onCheckedChange = { viewModel.setDoubleSpacePeriod(it) },
             testTag = "toggle_double_space",
           )
           IosInsetDivider()
           IosToggleRow(
-            title = "Speech Recognition Icon",
-            subtitle = "Show microphone icon on the suggestion bar",
+            title = stringResource(R.string.typing_voice_icon_title),
+            subtitle = stringResource(R.string.typing_voice_icon_subtitle),
             checked = settings.showVoiceTypingKey,
             onCheckedChange = { viewModel.setShowVoiceTypingKey(it) },
             testTag = "toggle_show_voice_key",
           )
           IosInsetDivider()
           IosToggleRow(
-            title = "Emoji Suggestions",
-            subtitle = "Suggest relevant emojis in the word prediction bar",
+            title = stringResource(R.string.typing_emoji_title),
+            subtitle = stringResource(R.string.typing_emoji_subtitle),
             checked = settings.showContextualEmojiSuggestions,
             onCheckedChange = { viewModel.setShowContextualEmojiSuggestions(it) },
             testTag = "toggle_contextual_emoji",
@@ -418,7 +457,7 @@ fun TypingGesturesSubScreen(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
               IosInsetDivider()
               Text(
-                text = "Minimum Letters to Trigger",
+                text = stringResource(R.string.typing_emoji_min_chars),
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurface,
               )
@@ -430,7 +469,10 @@ fun TypingGesturesSubScreen(
                 itemTestTag = { "emoji_min_chars_$it" },
               )
               Text(
-                text = "Require at least ${settings.emojiSuggestionMinChars.coerceIn(3, 6)} letters before showing emoji suggestions",
+                text = stringResource(
+                  R.string.typing_emoji_min_chars_helper,
+                  settings.emojiSuggestionMinChars.coerceIn(3, 6),
+                ),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
               )
@@ -452,17 +494,17 @@ fun SoundFeedbackSubScreen(
   val soundPlayer = remember(context) { KeyClickSoundPlayer.getInstance(context) }
 
   SettingsSubScreenScaffold(
-    title = "Sound & Haptics",
-    subtitle = "Tune key click acoustics, haptic pulses, and pop-up bubbles",
+    title = stringResource(R.string.sound_title),
+    subtitle = stringResource(R.string.sound_subtitle),
     onBack = onBack,
   ) {
     item {
       Column {
-        IosSectionHeader("Audio & Tactile")
+        IosSectionHeader(stringResource(R.string.sound_section_audio))
         IosGroupedCard {
           IosToggleRow(
-            title = "iOS Key Click Sound",
-            subtitle = "Soft, low-noise tactile tap (respects Silent mode)",
+            title = stringResource(R.string.sound_click_title),
+            subtitle = stringResource(R.string.sound_click_subtitle),
             checked = settings.soundFeedbackEnabled,
             onCheckedChange = { enabled ->
               viewModel.setSoundFeedbackEnabled(enabled)
@@ -477,8 +519,11 @@ fun SoundFeedbackSubScreen(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
               IosInsetDivider()
               IosSliderRow(
-                title = "Click Volume",
-                valueLabel = "${(settings.soundFeedbackVolume * 100f).roundToInt()}%",
+                title = stringResource(R.string.sound_volume_title),
+                valueLabel = stringResource(
+                  R.string.common_percent_value,
+                  (settings.soundFeedbackVolume * 100f).roundToInt(),
+                ),
                 value = settings.soundFeedbackVolume.coerceIn(0.10f, 1.0f),
                 onValueChange = { viewModel.setSoundFeedbackVolume(it) },
                 onValueChangeFinished = {
@@ -493,8 +538,8 @@ fun SoundFeedbackSubScreen(
           IosInsetDivider()
 
           IosToggleRow(
-            title = "Haptic Key Feedback",
-            subtitle = "Crisp micro-vibration on key taps and swipes",
+            title = stringResource(R.string.sound_haptic_title),
+            subtitle = stringResource(R.string.sound_haptic_subtitle),
             checked = settings.hapticFeedbackEnabled,
             onCheckedChange = { viewModel.setHapticFeedback(it) },
             testTag = "toggle_haptic",
@@ -505,11 +550,11 @@ fun SoundFeedbackSubScreen(
 
     item {
       Column {
-        IosSectionHeader("Key Pop-Ups")
+        IosSectionHeader(stringResource(R.string.sound_section_popups))
         IosGroupedCard {
           IosToggleRow(
-            title = "Key Pop-Up Bubble",
-            subtitle = "Magnify character above key when tapping",
+            title = stringResource(R.string.sound_popup_title),
+            subtitle = stringResource(R.string.sound_popup_subtitle),
             checked = settings.keyPopupEnabled,
             onCheckedChange = { viewModel.setKeyPopupEnabled(it) },
             testTag = "toggle_key_popup",
@@ -519,15 +564,16 @@ fun SoundFeedbackSubScreen(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
               IosInsetDivider()
               Text(
-                text = "Pop-Up Animation",
+                text = stringResource(R.string.sound_popup_animation),
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurface,
               )
+              val animLabels = KeyPopupAnimation.entries.associateWith { it.localizedLabel() }
               IosSegmentedControl(
                 items = KeyPopupAnimation.entries,
                 selectedItem = settings.keyPopupAnimation,
                 onSelect = { viewModel.setKeyPopupAnimation(it) },
-                labelProvider = { it.label },
+                labelProvider = { animLabels[it].orEmpty() },
               )
             }
           }
@@ -550,19 +596,21 @@ fun LayoutErgonomicsSubScreen(
   val bottomMarginDpInt = settings.bottomMarginDp.roundToInt()
 
   SettingsSubScreenScaffold(
-    title = "Size & Keys Margin",
-    subtitle = "Adjust keyboard height, spacing between keys, and outer margins",
+    title = stringResource(R.string.layout_title),
+    subtitle = stringResource(R.string.layout_subtitle),
     onBack = onBack,
   ) {
     item {
       Column {
-        IosSectionHeader("Keyboard Dimensions")
+        IosSectionHeader(stringResource(R.string.layout_section_dimensions))
         IosGroupedCard {
+          val heightText = stringResource(R.string.common_percent_value, heightPct)
           IosSliderRow(
-            title = "Keyboard Height",
+            title = stringResource(R.string.layout_height_title),
             valueLabel =
-              if (abs(settings.keyboardHeightScale - 1.0f) < 0.01f) "Default (100%)"
-              else "$heightPct%",
+              if (abs(settings.keyboardHeightScale - 1.0f) < 0.01f)
+                stringResource(R.string.common_default_value, heightText)
+              else heightText,
             value = settings.keyboardHeightScale.coerceIn(0.75f, 1.35f),
             onValueChange = { raw ->
               val snapped = ((raw * 20f).roundToInt() / 20f).coerceIn(0.75f, 1.35f)
@@ -570,7 +618,7 @@ fun LayoutErgonomicsSubScreen(
             },
             valueRange = 0.75f..1.35f,
             steps = 11,
-            helperText = "Scale overall keyboard height from compact (75%) to tall (135%)",
+            helperText = stringResource(R.string.layout_height_helper),
             onReset =
               if (abs(settings.keyboardHeightScale - 1.0f) >= 0.01f) {
                 { viewModel.setKeyboardHeightScale(1.0f) }
@@ -583,8 +631,8 @@ fun LayoutErgonomicsSubScreen(
           IosInsetDivider()
 
           IosToggleRow(
-            title = "Curved Top Corners",
-            subtitle = "Round the top-left and top-right corners like iOS 27",
+            title = stringResource(R.string.appearance_top_curve),
+            subtitle = stringResource(R.string.appearance_top_curve_layout_subtitle),
             checked = settings.keyboardTopCurveEnabled,
             onCheckedChange = { viewModel.setKeyboardTopCurveEnabled(it) },
             testTag = "toggle_keyboard_top_curve_layout",
@@ -595,18 +643,21 @@ fun LayoutErgonomicsSubScreen(
 
     item {
       Column {
-        IosSectionHeader("Keys Margin")
+        IosSectionHeader(stringResource(R.string.layout_section_margins))
         IosGroupedCard {
+          val paddingText = stringResource(R.string.common_dp_value, paddingDpInt)
           IosSliderRow(
-            title = "Horizontal Keys Margin",
-            valueLabel = if (paddingDpInt == 6) "Default (6 dp)" else "$paddingDpInt dp",
+            title = stringResource(R.string.layout_horizontal_margin_title),
+            valueLabel =
+              if (paddingDpInt == 6) stringResource(R.string.common_default_value, paddingText)
+              else paddingText,
             value = settings.keyPaddingDp.coerceIn(2f, 12f),
             onValueChange = { raw ->
               viewModel.setKeyPaddingDp(raw.roundToInt().toFloat().coerceIn(2f, 12f))
             },
             valueRange = 2f..12f,
             steps = 9,
-            helperText = "Control horizontal gap between keycaps across each row",
+            helperText = stringResource(R.string.layout_horizontal_margin_helper),
             onReset =
               if (paddingDpInt != 6) {
                 { viewModel.setKeyPaddingDp(6f) }
@@ -618,16 +669,19 @@ fun LayoutErgonomicsSubScreen(
 
           IosInsetDivider()
 
+          val rowSpacingText = stringResource(R.string.common_dp_value, rowSpacingDpInt)
           IosSliderRow(
-            title = "Vertical Row Margin",
-            valueLabel = if (rowSpacingDpInt == 10) "Default (10 dp)" else "$rowSpacingDpInt dp",
+            title = stringResource(R.string.layout_vertical_margin_title),
+            valueLabel =
+              if (rowSpacingDpInt == 10) stringResource(R.string.common_default_value, rowSpacingText)
+              else rowSpacingText,
             value = settings.rowSpacingDp.coerceIn(3f, 16f),
             onValueChange = { raw ->
               viewModel.setRowSpacingDp(raw.roundToInt().toFloat().coerceIn(3f, 16f))
             },
             valueRange = 3f..16f,
             steps = 12,
-            helperText = "Control vertical spacing between keyboard rows",
+            helperText = stringResource(R.string.layout_vertical_margin_helper),
             onReset =
               if (rowSpacingDpInt != 10) {
                 { viewModel.setRowSpacingDp(10f) }
@@ -639,16 +693,20 @@ fun LayoutErgonomicsSubScreen(
 
           IosInsetDivider()
 
+          val sideMarginText = stringResource(R.string.common_dp_value, marginDpInt)
           IosSliderRow(
-            title = "Left & Right Margin",
-            valueLabel = if (settings.sideMarginDp <= 0.5f) "Off (0 dp)" else "$marginDpInt dp",
+            title = stringResource(R.string.layout_side_margin_title),
+            valueLabel =
+              if (settings.sideMarginDp <= 0.5f)
+                stringResource(R.string.common_off_value, stringResource(R.string.common_dp_value, 0))
+              else sideMarginText,
             value = settings.sideMarginDp.coerceIn(0f, 24f),
             onValueChange = { raw ->
               viewModel.setSideMarginDp(raw.roundToInt().toFloat().coerceIn(0f, 24f))
             },
             valueRange = 0f..24f,
             steps = 23,
-            helperText = "Add outer left & right margin for screen edges or cases",
+            helperText = stringResource(R.string.layout_side_margin_helper),
             onReset =
               if (settings.sideMarginDp > 0.5f) {
                 { viewModel.setSideMarginDp(0f) }
@@ -660,16 +718,19 @@ fun LayoutErgonomicsSubScreen(
 
           IosInsetDivider()
 
+          val bottomMarginText = stringResource(R.string.common_dp_value, bottomMarginDpInt)
           IosSliderRow(
-            title = "Bottom Margin",
-            valueLabel = if (bottomMarginDpInt == 8) "Default (8 dp)" else "$bottomMarginDpInt dp",
+            title = stringResource(R.string.layout_bottom_margin_title),
+            valueLabel =
+              if (bottomMarginDpInt == 8) stringResource(R.string.common_default_value, bottomMarginText)
+              else bottomMarginText,
             value = settings.bottomMarginDp.coerceIn(0f, 28f),
             onValueChange = { raw ->
               viewModel.setBottomMarginDp(raw.roundToInt().toFloat().coerceIn(0f, 28f))
             },
             valueRange = 0f..28f,
             steps = 27,
-            helperText = "Raise the bottom key row comfortably above gesture navigation",
+            helperText = stringResource(R.string.layout_bottom_margin_helper),
             onReset =
               if (bottomMarginDpInt != 8) {
                 { viewModel.setBottomMarginDp(8f) }
@@ -688,17 +749,18 @@ fun LayoutErgonomicsSubScreen(
           .coerceIn(KeyboardSettings.ONE_HANDED_WIDTH_MIN, KeyboardSettings.ONE_HANDED_WIDTH_MAX) * 100f)
           .roundToInt()
       Column {
-        IosSectionHeader("One-Handed Keyboard")
+        IosSectionHeader(stringResource(R.string.layout_section_one_handed))
         IosGroupedCard {
+          val modeLabels = OneHandedMode.entries.associateWith { it.localizedLabel() }
           IosSegmentedControl(
             items = OneHandedMode.entries,
             selectedItem = settings.oneHandedMode,
             onSelect = { viewModel.setOneHandedMode(it) },
-            labelProvider = { it.label },
+            labelProvider = { modeLabels[it].orEmpty() },
             itemTestTag = { "setting_one_handed_${it.name.lowercase()}" },
           )
           Text(
-            text = "Dock keys left or right for effortless thumb reach, or switch to Floating to drag and resize anywhere.",
+            text = stringResource(R.string.layout_one_handed_helper),
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
@@ -706,9 +768,12 @@ fun LayoutErgonomicsSubScreen(
           AnimatedVisibility(visible = settings.oneHandedMode != OneHandedMode.OFF) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
               IosInsetDivider()
+              val widthText = stringResource(R.string.common_percent_value, widthPct)
               IosSliderRow(
-                title = "One-Handed Width",
-                valueLabel = if (widthPct == 78) "Default (78%)" else "$widthPct%",
+                title = stringResource(R.string.layout_one_handed_width_title),
+                valueLabel =
+                  if (widthPct == 78) stringResource(R.string.common_default_value, widthText)
+                  else widthText,
                 value =
                   settings.oneHandedWidthFraction.coerceIn(
                     KeyboardSettings.ONE_HANDED_WIDTH_MIN,
@@ -725,7 +790,7 @@ fun LayoutErgonomicsSubScreen(
                 },
                 valueRange = KeyboardSettings.ONE_HANDED_WIDTH_MIN..KeyboardSettings.ONE_HANDED_WIDTH_MAX,
                 steps = 15,
-                helperText = "Adjust thumb reach width (62%–94%), or use the outer edge and corner resizers directly on the keyboard",
+                helperText = stringResource(R.string.layout_one_handed_width_helper),
                 onReset =
                   if (widthPct != 78) {
                     { viewModel.setOneHandedWidthFraction(KeyboardSettings.DEFAULT_ONE_HANDED_WIDTH) }
@@ -753,6 +818,8 @@ fun TypographySubScreen(
   val activeFontFamily = rememberKeyboardFontFamily(settings)
   var fontStatusMessage by remember { mutableStateOf<String?>(null) }
   var fontStatusError by remember { mutableStateOf(false) }
+  val loadedFmt = stringResource(R.string.typography_status_loaded)
+  val loadErrorText = stringResource(R.string.typography_status_error)
 
   val fontPickerLauncher =
     rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -760,10 +827,10 @@ fun TypographySubScreen(
         viewModel.importCustomFont(uri) { result ->
           result.onSuccess { name ->
             fontStatusError = false
-            fontStatusMessage = "Loaded custom font: $name"
+            fontStatusMessage = String.format(loadedFmt, name)
           }.onFailure { err ->
             fontStatusError = true
-            fontStatusMessage = err.message ?: "Could not load selected font file"
+            fontStatusMessage = err.message ?: loadErrorText
           }
         }
       }
@@ -772,13 +839,13 @@ fun TypographySubScreen(
   val pct = (settings.characterSizeScale * 100f).roundToInt()
 
   SettingsSubScreenScaffold(
-    title = "Font & Text Size",
-    subtitle = "Preview key labels, resize characters, or import a custom font",
+    title = stringResource(R.string.settings_nav_typography_title),
+    subtitle = stringResource(R.string.typography_subtitle),
     onBack = onBack,
   ) {
     item {
       Column {
-        IosSectionHeader("Live Preview")
+        IosSectionHeader(stringResource(R.string.typography_section_preview))
         IosGroupedCard {
           Row(
             modifier = Modifier
@@ -831,11 +898,14 @@ fun TypographySubScreen(
 
     item {
       Column {
-        IosSectionHeader("Character Size")
+        IosSectionHeader(stringResource(R.string.typography_section_size))
         IosGroupedCard {
+          val pctText = stringResource(R.string.common_percent_value, pct)
           IosSliderRow(
-            title = "Character Size",
-            valueLabel = if (pct == 100) "Default (100%)" else "$pct%",
+            title = stringResource(R.string.typography_section_size),
+            valueLabel =
+              if (pct == 100) stringResource(R.string.common_default_value, pctText)
+              else pctText,
             value = settings.characterSizeScale.coerceIn(0.75f, 1.35f),
             onValueChange = { raw ->
               val snappedPct = ((raw * 100f) / 5f).roundToInt() * 5
@@ -843,7 +913,7 @@ fun TypographySubScreen(
             },
             valueRange = 0.75f..1.35f,
             steps = 11,
-            helperText = "Scale letters, numbers, symbols, and key pop-ups (75%–135%)",
+            helperText = stringResource(R.string.typography_size_helper),
             onReset = if (pct != 100) { { viewModel.setCharacterSizeScale(1.0f) } } else null,
             sliderTestTag = "slider_character_size",
           )
@@ -853,7 +923,7 @@ fun TypographySubScreen(
 
     item {
       Column {
-        IosSectionHeader("Keyboard Typeface")
+        IosSectionHeader(stringResource(R.string.typography_section_typeface))
         IosGroupedCard {
           LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(KeyboardFontOption.entries) { option ->
@@ -862,7 +932,7 @@ fun TypographySubScreen(
                 KeyboardFontManager.resolveFontFamily(option.id, null)
               }
               IosFontPillChip(
-                label = option.label,
+                label = option.localizedLabel(),
                 selected = selected,
                 fontFamily = previewFamily,
                 onClick = { viewModel.setKeyboardFontId(option.id) },
@@ -878,7 +948,7 @@ fun TypographySubScreen(
                   )
                 }
                 val shortName =
-                  (settings.customFontName ?: "Custom Font")
+                  (settings.customFontName ?: stringResource(R.string.typography_custom_font_fallback))
                     .substringBeforeLast('.')
                     .take(18)
                 IosFontPillChip(
@@ -920,7 +990,7 @@ fun TypographySubScreen(
               modifier = Modifier.size(18.dp),
             )
             Spacer(modifier = Modifier.width(8.dp))
-            Text("Import Custom Font (.ttf / .otf)", fontWeight = FontWeight.Medium)
+            Text(stringResource(R.string.typography_import_button), fontWeight = FontWeight.Medium)
           }
 
           val statusText =
@@ -929,9 +999,9 @@ fun TypographySubScreen(
                 settings.keyboardFontId == KeyboardFontOption.CUSTOM_FILE_ID &&
                 !settings.customFontName.isNullOrBlank()
               ) {
-                "Active custom font: ${settings.customFontName}"
+                stringResource(R.string.typography_status_active, settings.customFontName)
               } else {
-                "Choose a built-in style or pick any .ttf / .otf font file from your device"
+                stringResource(R.string.typography_status_hint)
               }
           Text(
             text = statusText,
@@ -992,38 +1062,38 @@ fun ClipboardSubScreen(
   var newPinnedDraft by remember { mutableStateOf("") }
 
   SettingsSubScreenScaffold(
-    title = "Clipboard",
-    subtitle = "Manage pinned snippets and quick-paste chips",
+    title = stringResource(R.string.settings_nav_clipboard_title),
+    subtitle = stringResource(R.string.clipboard_subtitle),
     onBack = onBack,
   ) {
     item {
       Column {
-        IosSectionHeader("Clipboard History")
+        IosSectionHeader(stringResource(R.string.clipboard_section_history))
         IosGroupedCard {
           IosToggleRow(
-            title = "Save Clipboard History",
-            subtitle = "Keep recent non-sensitive copied items ready in the keyboard",
+            title = stringResource(R.string.clipboard_save_title),
+            subtitle = stringResource(R.string.clipboard_save_subtitle),
             checked = settings.clipboardEnabled,
             onCheckedChange = { viewModel.setClipboardEnabled(it) },
             testTag = "toggle_clipboard_enabled",
           )
           IosInsetDivider()
           IosToggleRow(
-            title = "Quick-Paste in Suggestion Bar",
-            subtitle = "Show copied text & top pinned snippet as a one-tap pill",
+            title = stringResource(R.string.clipboard_quick_paste_title),
+            subtitle = stringResource(R.string.clipboard_quick_paste_subtitle),
             checked = settings.showQuickPasteSuggestion,
             onCheckedChange = { viewModel.setShowQuickPasteSuggestion(it) },
             enabled = settings.clipboardEnabled,
             testTag = "toggle_quick_paste_suggestion",
           )
         }
-        IosSectionFooter("Tap the > arrow on the left of the suggestion bar anytime to switch between suggestions and Clipboard / Settings tools.")
+        IosSectionFooter(stringResource(R.string.clipboard_history_footer))
       }
     }
 
     item {
       Column {
-        IosSectionHeader("Pin Custom Snippet")
+        IosSectionHeader(stringResource(R.string.clipboard_section_pin))
         IosGroupedCard {
           Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1033,7 +1103,7 @@ fun ClipboardSubScreen(
             OutlinedTextField(
               value = newPinnedDraft,
               onValueChange = { newPinnedDraft = it },
-              placeholder = { Text("Email, address, or frequent reply…") },
+              placeholder = { Text(stringResource(R.string.clipboard_input_placeholder)) },
               singleLine = true,
               shape = RoundedCornerShape(14.dp),
               modifier = Modifier
@@ -1051,7 +1121,7 @@ fun ClipboardSubScreen(
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("button_add_pinned_snippet"),
             ) {
-              Text("Pin", fontWeight = FontWeight.SemiBold)
+              Text(stringResource(R.string.clipboard_pin_button), fontWeight = FontWeight.SemiBold)
             }
           }
         }
@@ -1065,24 +1135,27 @@ fun ClipboardSubScreen(
           horizontalArrangement = Arrangement.SpaceBetween,
           verticalAlignment = Alignment.CenterVertically,
         ) {
-          IosSectionHeader("Saved & Pinned (${snippets.size})")
+          IosSectionHeader(stringResource(R.string.clipboard_section_saved, snippets.size))
           if (snippets.any { !it.isPinned }) {
             TextButton(
               onClick = { viewModel.clearUnpinnedClipboard() },
               modifier = Modifier.defaultMinSize(minHeight = 48.dp),
             ) {
-              Text("Clear Unpinned", color = Color(0xFFFF3B30), fontSize = 13.sp)
+              Text(stringResource(R.string.clipboard_clear_unpinned), color = Color(0xFFFF3B30), fontSize = 13.sp)
             }
           }
         }
         IosGroupedCard {
           if (snippets.isEmpty()) {
             Text(
-              text = "No snippets saved yet. Copy text in any app or pin a snippet above.",
+              text = stringResource(R.string.clipboard_empty),
               style = MaterialTheme.typography.bodyMedium,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
           } else {
+            val unpinCd = stringResource(R.string.clipboard_unpin_cd)
+            val pinCd = stringResource(R.string.clipboard_pin_cd)
+            val deleteCd = stringResource(R.string.clipboard_delete_cd)
             snippets.forEachIndexed { idx, item ->
               if (idx > 0) {
                 IosInsetDivider()
@@ -1103,12 +1176,13 @@ fun ClipboardSubScreen(
                     overflow = TextOverflow.Ellipsis,
                   )
                   Text(
-                    text =
+                    text = stringResource(
                       when {
-                        item.isSensitive -> "Password (temporary · 5 min)"
-                        item.isPinned -> "Pinned"
-                        else -> "Recent"
-                      },
+                        item.isSensitive -> R.string.clipboard_label_sensitive
+                        item.isPinned -> R.string.clipboard_label_pinned
+                        else -> R.string.clipboard_label_recent
+                      }
+                    ),
                     style = MaterialTheme.typography.labelMedium,
                     color =
                       if (item.isPinned) MaterialTheme.colorScheme.primary
@@ -1121,7 +1195,7 @@ fun ClipboardSubScreen(
                     onClick = { viewModel.togglePinSnippet(item.id) },
                     modifier = Modifier
                       .semantics {
-                        contentDescription = if (item.isPinned) "Unpin snippet" else "Pin snippet"
+                        contentDescription = if (item.isPinned) unpinCd else pinCd
                       }
                       .testTag("settings_pin_snippet_${item.id}"),
                   ) {
@@ -1138,7 +1212,7 @@ fun ClipboardSubScreen(
                 IconButton(
                   onClick = { viewModel.deleteClipboardSnippet(item.id) },
                   modifier = Modifier
-                    .semantics { contentDescription = "Delete snippet" }
+                    .semantics { contentDescription = deleteCd }
                     .testTag("settings_delete_snippet_${item.id}"),
                 ) {
                   AppleIosTrashIcon(

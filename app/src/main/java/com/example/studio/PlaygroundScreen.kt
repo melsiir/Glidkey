@@ -1,3 +1,4 @@
+// Interactive iMessage-style sandbox screen for testing GlideKey typing, trails, and setup status.
 package com.example.studio
 
 import android.content.Context
@@ -70,12 +71,14 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.keyboard.engine.ImeActionType
 import com.example.keyboard.engine.KeyboardLanguage
 import com.example.keyboard.engine.KeyboardLayer
@@ -141,7 +144,7 @@ fun PlaygroundScreen(
         horizontalArrangement = Arrangement.SpaceBetween,
       ) {
         Text(
-          text = "GlideKey",
+          text = stringResource(R.string.app_name),
           style = MaterialTheme.typography.displaySmall.copy(fontSize = 28.sp, lineHeight = 32.sp),
           color = MaterialTheme.colorScheme.onBackground,
           modifier = Modifier.testTag("playground_header_title"),
@@ -154,7 +157,7 @@ fun PlaygroundScreen(
           GlassHeaderPill(
             icon = Icons.Outlined.Language,
             label = activeLanguage.shortBadge,
-            contentDescription = "Switch language",
+            contentDescription = stringResource(R.string.playground_switch_language_cd),
             onClick = { viewModel.cycleActiveLanguage() },
             testTag = "quick_language_toggle",
           )
@@ -162,8 +165,11 @@ fun PlaygroundScreen(
             icon =
               if (activeTheme.isDark) Icons.Outlined.LightMode
               else Icons.Outlined.DarkMode,
-            label = if (activeTheme.isDark) "Light" else "Dark",
-            contentDescription = "Switch keyboard light or dark theme",
+            label = stringResource(
+              if (activeTheme.isDark) R.string.playground_mode_light
+              else R.string.playground_mode_dark
+            ),
+            contentDescription = stringResource(R.string.playground_switch_theme_cd),
             onClick = { viewModel.toggleLightDark(activeTheme.isDark) },
             testTag = "quick_theme_toggle",
           )
@@ -230,16 +236,12 @@ fun PlaygroundScreen(
                   )
                 }
                 Text(
-                  text =
-                    if (activeLanguage == KeyboardLanguage.ARABIC) "جرّب الكتابة أو السحب هنا"
-                    else "Test Typing & Glide Trails",
+                  text = stringResource(R.string.playground_empty_title),
                   style = MaterialTheme.typography.titleMedium,
                   color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
-                  text =
-                    if (activeLanguage == KeyboardLanguage.ARABIC) "اسحب بين الأحرف أو اضغط الإرسال للمعاينة"
-                    else "Messages you send appear here as iMessage bubbles",
+                  text = stringResource(R.string.playground_empty_subtitle),
                   style = MaterialTheme.typography.labelMedium,
                   color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -294,9 +296,10 @@ fun PlaygroundScreen(
           ) {
             SandboxPillChip(
               icon = Icons.Outlined.Dialpad,
-              label =
-                if (keyboardUiState.layer == KeyboardLayer.NUMBER_PAD) "ABC Keyboard"
-                else "123 Keypad",
+              label = stringResource(
+                if (keyboardUiState.layer == KeyboardLayer.NUMBER_PAD) R.string.playground_chip_abc
+                else R.string.playground_chip_123
+              ),
               highlighted = keyboardUiState.layer == KeyboardLayer.NUMBER_PAD,
               onClick = {
                 val nextNumeric = keyboardUiState.layer != KeyboardLayer.NUMBER_PAD
@@ -305,7 +308,10 @@ fun PlaygroundScreen(
             )
             SandboxPillChip(
               icon = Icons.Outlined.SwapHoriz,
-              label = "Return: ${keyboardUiState.imeActionType.name.lowercase().replaceFirstChar { it.uppercase() }}",
+              label = stringResource(
+                R.string.playground_chip_return,
+                keyboardUiState.imeActionType.localizedLabel(),
+              ),
               highlighted = false,
               onClick = {
                 val modes = ImeActionType.entries
@@ -340,9 +346,7 @@ fun PlaygroundScreen(
             Box(modifier = Modifier.weight(1f)) {
               if (composer.text.isEmpty()) {
                 Text(
-                  text =
-                    if (activeLanguage == KeyboardLanguage.ARABIC) "iMessage • اكتب أو اسحب..."
-                    else "iMessage",
+                  text = stringResource(R.string.playground_composer_placeholder),
                   style = MaterialTheme.typography.bodyMedium,
                   color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -373,7 +377,7 @@ fun PlaygroundScreen(
               ) {
                 Icon(
                   imageVector = Icons.Outlined.Close,
-                  contentDescription = "Clear text",
+                  contentDescription = stringResource(R.string.playground_clear_text_cd),
                   tint = MaterialTheme.colorScheme.onSurfaceVariant,
                   modifier = Modifier.size(18.dp),
                 )
@@ -399,7 +403,7 @@ fun PlaygroundScreen(
               ) {
                 Icon(
                   imageVector = Icons.Rounded.ArrowUpward,
-                  contentDescription = "Send message",
+                  contentDescription = stringResource(R.string.playground_send_message_cd),
                   tint = Color.White,
                   modifier = Modifier.size(19.dp),
                 )
@@ -618,22 +622,24 @@ private fun ImeSetupBanner(
         )
         Column {
           Text(
-            text =
+            text = stringResource(
               when {
-                imeStatus.isSelected -> "System Keyboard Active"
-                imeStatus.isEnabled -> "Select GlideKey Keyboard"
-                else -> "Enable GlideKey"
-              },
+                imeStatus.isSelected -> R.string.ime_banner_active_title
+                imeStatus.isEnabled -> R.string.ime_banner_select_title
+                else -> R.string.ime_banner_enable_title
+              }
+            ),
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurface,
           )
           Text(
-            text =
+            text = stringResource(
               when {
-                imeStatus.isSelected -> "Ready across Messages, Search & all apps"
-                imeStatus.isEnabled -> "Tap Switch to set GlideKey as active"
-                else -> "Allow GlideKey in System Keyboard Settings"
-              },
+                imeStatus.isSelected -> R.string.ime_banner_active_subtitle
+                imeStatus.isEnabled -> R.string.ime_banner_select_subtitle
+                else -> R.string.ime_banner_enable_subtitle
+              }
+            ),
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
@@ -656,7 +662,7 @@ private fun ImeSetupBanner(
               .defaultMinSize(minHeight = 48.dp)
               .testTag("enable_ime_button"),
           ) {
-            Text("Enable", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Text(stringResource(R.string.common_enable), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
           }
         }
         !imeStatus.isSelected -> {
@@ -672,7 +678,7 @@ private fun ImeSetupBanner(
               .defaultMinSize(minHeight = 48.dp)
               .testTag("switch_ime_button"),
           ) {
-            Text("Switch", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Text(stringResource(R.string.common_switch), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
           }
         }
       }

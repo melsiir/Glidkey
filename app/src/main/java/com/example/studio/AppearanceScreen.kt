@@ -1,3 +1,4 @@
+// Appearance studio screen for browsing themes, Liquid Glass blur, wallpaper tinting, and custom palettes.
 package com.example.studio
 
 import android.os.Build
@@ -5,6 +6,7 @@ import android.view.WindowManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -78,12 +80,14 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.keyboard.theme.KeyboardSettings
 import com.example.keyboard.theme.KeyboardThemePresets
 import com.example.keyboard.theme.KeyboardThemeSpec
@@ -99,10 +103,10 @@ import com.example.ui.theme.AppleIndigo
 import com.example.ui.theme.ApplePink
 import kotlin.math.roundToInt
 
-private enum class AppearanceSection(val label: String) {
-  THEMES("Themes"),
-  GLASS_BLUR("Glass & Blur"),
-  CUSTOM("Custom"),
+private enum class AppearanceSection(@StringRes val labelRes: Int) {
+  THEMES(R.string.appearance_tab_themes),
+  GLASS_BLUR(R.string.appearance_tab_glass_blur),
+  CUSTOM(R.string.appearance_tab_custom),
 }
 
 private val BACKGROUND_SWATCHES = listOf(
@@ -182,8 +186,8 @@ fun AppearanceScreen(
     ) {
       item {
         IosTopBar(
-          title = "Appearance",
-          subtitle = "Apple themes, Liquid Glass blur & custom keycaps",
+          title = stringResource(R.string.appearance_title),
+          subtitle = stringResource(R.string.appearance_subtitle),
         )
       }
 
@@ -202,11 +206,12 @@ fun AppearanceScreen(
 
       // Clean iOS Segmented Picker separating Themes / Glass & Blur / Custom
       item {
+        val sectionLabels = AppearanceSection.entries.associateWith { stringResource(it.labelRes) }
         IosSegmentedControl(
           items = AppearanceSection.entries,
           selectedItem = selectedSection,
           onSelect = { selectedSection = it },
-          labelProvider = { it.label },
+          labelProvider = { sectionLabels[it].orEmpty() },
           itemTestTag = { "appearance_tab_${it.name.lowercase()}" },
         )
       }
@@ -215,13 +220,14 @@ fun AppearanceScreen(
         AppearanceSection.THEMES -> {
           item {
             Column {
-              IosSectionHeader("Mode")
+              IosSectionHeader(stringResource(R.string.appearance_section_mode))
               IosGroupedCard {
+                val modeLabels = ThemeAppearanceMode.entries.associateWith { it.localizedLabel() }
                 IosSegmentedControl(
                   items = ThemeAppearanceMode.entries,
                   selectedItem = settings.appearanceMode,
                   onSelect = { viewModel.setAppearanceMode(it) },
-                  labelProvider = { it.label },
+                  labelProvider = { modeLabels[it].orEmpty() },
                   itemTestTag = { "appearance_${it.name.lowercase()}" },
                 )
               }
@@ -230,7 +236,7 @@ fun AppearanceScreen(
 
           item {
             Column {
-              IosSectionHeader("Dynamic System Theme")
+              IosSectionHeader(stringResource(R.string.appearance_section_dynamic))
               MaterialYouThemeCard(
                 previewSpec = materialYouSpec,
                 selected = settings.selectedThemeId == KeyboardThemePresets.MATERIAL_YOU_ID,
@@ -240,7 +246,7 @@ fun AppearanceScreen(
           }
 
           item {
-            IosSectionHeader("Curated Themes")
+            IosSectionHeader(stringResource(R.string.appearance_section_curated))
           }
 
           val pairs = KeyboardThemePresets.presets.chunked(2)
@@ -277,11 +283,11 @@ fun AppearanceScreen(
         AppearanceSection.CUSTOM -> {
           item {
             Column {
-              IosSectionHeader("Keycap Geometry")
+              IosSectionHeader(stringResource(R.string.appearance_section_geometry))
               IosGroupedCard {
                 IosSliderRow(
-                  title = "Corner Radius",
-                  valueLabel = "${settings.keyCornerRadiusDp.roundToInt()} dp",
+                  title = stringResource(R.string.appearance_corner_radius),
+                  valueLabel = stringResource(R.string.common_dp_value, settings.keyCornerRadiusDp.roundToInt()),
                   value = settings.keyCornerRadiusDp,
                   onValueChange = {
                     viewModel.updateKeyStyling(it, settings.showKeyShadows, settings.showKeyBorders)
@@ -290,8 +296,8 @@ fun AppearanceScreen(
                 )
                 IosInsetDivider()
                 IosToggleRow(
-                  title = "Key Drop-Shadows",
-                  subtitle = "Soft iOS ambient depth & tactile bottom shadow",
+                  title = stringResource(R.string.appearance_key_shadows),
+                  subtitle = stringResource(R.string.appearance_key_shadows_subtitle),
                   checked = settings.showKeyShadows,
                   onCheckedChange = {
                     viewModel.updateKeyStyling(settings.keyCornerRadiusDp, it, settings.showKeyBorders)
@@ -299,8 +305,8 @@ fun AppearanceScreen(
                 )
                 IosInsetDivider()
                 IosToggleRow(
-                  title = "Keycap Border Outline",
-                  subtitle = "Crisp hairline border around keys",
+                  title = stringResource(R.string.appearance_key_borders),
+                  subtitle = stringResource(R.string.appearance_key_borders_subtitle),
                   checked = settings.showKeyBorders,
                   onCheckedChange = {
                     viewModel.updateKeyStyling(settings.keyCornerRadiusDp, settings.showKeyShadows, it)
@@ -308,8 +314,8 @@ fun AppearanceScreen(
                 )
                 IosInsetDivider()
                 IosToggleRow(
-                  title = "Curved Top Corners",
-                  subtitle = "Round top-left and top-right outer keyboard corners (iOS 27)",
+                  title = stringResource(R.string.appearance_top_curve),
+                  subtitle = stringResource(R.string.appearance_top_curve_subtitle),
                   checked = settings.keyboardTopCurveEnabled,
                   onCheckedChange = { viewModel.setKeyboardTopCurveEnabled(it) },
                   testTag = "toggle_keyboard_top_curve",
@@ -320,7 +326,7 @@ fun AppearanceScreen(
 
           item {
             Column {
-              IosSectionHeader("Custom Studio Palette")
+              IosSectionHeader(stringResource(R.string.appearance_section_custom_palette))
               CustomThemeBuilderCard(
                 settings = settings,
                 onSelectCustom = { viewModel.selectTheme(KeyboardThemePresets.CUSTOM_ID) },
@@ -362,7 +368,7 @@ private fun FrostedGlassAndWallpaperSection(
     }
   }
 
-  var wallpaperStatusMessage by remember { mutableStateOf<String?>(null) }
+  var wallpaperStatusMessageRes by remember { mutableStateOf<Int?>(null) }
   var wallpaperStatusError by remember { mutableStateOf(false) }
 
   val photoPickerLauncher = rememberLauncherForActivityResult(
@@ -371,10 +377,10 @@ private fun FrostedGlassAndWallpaperSection(
     if (uri != null) {
       viewModel.importWallpaperFromUri(uri) { success ->
         if (success) {
-          wallpaperStatusMessage = "Wallpaper photo imported and blurred"
+          wallpaperStatusMessageRes = R.string.wallpaper_status_imported
           wallpaperStatusError = false
         } else {
-          wallpaperStatusMessage = "Failed to load image"
+          wallpaperStatusMessageRes = R.string.wallpaper_status_failed
           wallpaperStatusError = true
         }
       }
@@ -383,7 +389,7 @@ private fun FrostedGlassAndWallpaperSection(
 
   Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
     Column {
-      IosSectionHeader("Frosted Glass")
+      IosSectionHeader(stringResource(R.string.glass_section_frosted))
       IosGroupedCard {
         Row(
           verticalAlignment = Alignment.CenterVertically,
@@ -396,16 +402,18 @@ private fun FrostedGlassAndWallpaperSection(
           )
           Column(modifier = Modifier.weight(1f)) {
             Text(
-              text =
-                if (systemBlurEnabled) "Hardware Blur Supported"
-                else "Cross-Window Blur Restricted",
+              text = stringResource(
+                if (systemBlurEnabled) R.string.glass_hw_blur_supported
+                else R.string.glass_hw_blur_restricted
+              ),
               style = MaterialTheme.typography.labelLarge,
               color = MaterialTheme.colorScheme.onSurface,
             )
             Text(
-              text =
-                if (systemBlurEnabled) "Live Gaussian blur runs natively behind the keyboard"
-                else "Use Blurred Wallpaper below for frosted glass on this device",
+              text = stringResource(
+                if (systemBlurEnabled) R.string.glass_hw_blur_supported_subtitle
+                else R.string.glass_hw_blur_restricted_subtitle
+              ),
               style = MaterialTheme.typography.labelMedium,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -415,10 +423,11 @@ private fun FrostedGlassAndWallpaperSection(
         IosInsetDivider()
 
         IosToggleRow(
-          title = "iOS Frosted Blur",
-          subtitle =
-            if (systemBlurEnabled) "Blur content behind keyboard when transparent"
-            else "Native cross-window blur restricted by device OS",
+          title = stringResource(R.string.glass_frosted_title),
+          subtitle = stringResource(
+            if (systemBlurEnabled) R.string.glass_frosted_supported_subtitle
+            else R.string.glass_frosted_restricted_subtitle
+          ),
           checked = settings.frostedBlurEnabled,
           onCheckedChange = { viewModel.setFrostedBlurEnabled(it) },
           testTag = "toggle_frosted_blur",
@@ -427,41 +436,45 @@ private fun FrostedGlassAndWallpaperSection(
         IosInsetDivider()
 
         IosSliderRow(
-          title = "Keyboard Transparency",
-          valueLabel = "${(settings.keyboardTransparency * 100f).roundToInt()}%",
+          title = stringResource(R.string.glass_transparency_title),
+          valueLabel = stringResource(
+            R.string.common_percent_value,
+            (settings.keyboardTransparency * 100f).roundToInt(),
+          ),
           value = settings.keyboardTransparency,
           onValueChange = { viewModel.setKeyboardTransparency(it) },
           valueRange = 0f..0.70f,
-          helperText =
+          helperText = stringResource(
             when {
               settings.keyboardTransparency <= 0.01f && !settings.useWallpaperBackground ->
-                "Solid iOS tray (0% transparency)"
+                R.string.glass_transparency_solid
               settings.useWallpaperBackground ->
-                "Blurred wallpaper visible beneath keys"
+                R.string.glass_transparency_wallpaper
               settings.frostedBlurEnabled && systemBlurEnabled ->
-                "Native cross-window Gaussian blur active"
+                R.string.glass_transparency_native
               else ->
-                "Clear tinted transparency"
-            },
+                R.string.glass_transparency_tinted
+            }
+          ),
           sliderTestTag = "slider_keyboard_transparency",
         )
       }
     }
 
     Column {
-      IosSectionHeader("Wallpaper Blur")
+      IosSectionHeader(stringResource(R.string.wallpaper_section))
       IosGroupedCard {
         IosToggleRow(
-          title = "Blurred Wallpaper Background",
-          subtitle = "Render your wallpaper with Gaussian blur behind the keys",
+          title = stringResource(R.string.wallpaper_toggle_title),
+          subtitle = stringResource(R.string.wallpaper_toggle_subtitle),
           checked = settings.useWallpaperBackground,
           onCheckedChange = { enabled ->
             viewModel.setUseWallpaperBackground(enabled)
             if (enabled && settings.wallpaperImagePath == null) {
               viewModel.detectAndSetSystemWallpaper { success ->
-                wallpaperStatusMessage =
-                  if (success) "Synced from system wallpaper"
-                  else "Tap Choose Photo to pick a wallpaper"
+                wallpaperStatusMessageRes =
+                  if (success) R.string.wallpaper_status_synced
+                  else R.string.wallpaper_status_pick_hint
                 wallpaperStatusError = false
               }
             }
@@ -481,10 +494,10 @@ private fun FrostedGlassAndWallpaperSection(
                 onClick = {
                   viewModel.detectAndSetSystemWallpaper { success ->
                     if (success) {
-                      wallpaperStatusMessage = "System wallpaper detected and blurred"
+                      wallpaperStatusMessageRes = R.string.wallpaper_status_detected
                       wallpaperStatusError = false
                     } else {
-                      wallpaperStatusMessage = "System restricted access — tap Choose Photo"
+                      wallpaperStatusMessageRes = R.string.wallpaper_status_restricted
                       wallpaperStatusError = true
                     }
                   }
@@ -502,7 +515,7 @@ private fun FrostedGlassAndWallpaperSection(
               ) {
                 Icon(Icons.Outlined.Wallpaper, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("Auto-Detect", fontSize = 13.sp, maxLines = 1)
+                Text(stringResource(R.string.wallpaper_auto_detect), fontSize = 13.sp, maxLines = 1)
               }
 
               OutlinedButton(
@@ -519,13 +532,13 @@ private fun FrostedGlassAndWallpaperSection(
               ) {
                 Icon(Icons.Outlined.UploadFile, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("Choose Photo", fontSize = 13.sp, maxLines = 1)
+                Text(stringResource(R.string.wallpaper_choose_photo), fontSize = 13.sp, maxLines = 1)
               }
             }
 
-            if (wallpaperStatusMessage != null) {
+            wallpaperStatusMessageRes?.let { msgRes ->
               Text(
-                text = wallpaperStatusMessage!!,
+                text = stringResource(msgRes),
                 style = MaterialTheme.typography.labelMedium,
                 color =
                   if (wallpaperStatusError) MaterialTheme.colorScheme.error
@@ -540,18 +553,18 @@ private fun FrostedGlassAndWallpaperSection(
                 verticalAlignment = Alignment.CenterVertically,
               ) {
                 Text(
-                  text = "Wallpaper Source: Active",
+                  text = stringResource(R.string.wallpaper_source_active),
                   style = MaterialTheme.typography.labelMedium,
                   color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 TextButton(
                   onClick = {
                     viewModel.clearWallpaper()
-                    wallpaperStatusMessage = null
+                    wallpaperStatusMessageRes = null
                   },
                   modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                 ) {
-                  Text("Reset", fontSize = 13.sp)
+                  Text(stringResource(R.string.common_reset), fontSize = 13.sp)
                 }
               }
             }
@@ -559,8 +572,11 @@ private fun FrostedGlassAndWallpaperSection(
             IosInsetDivider()
 
             IosSliderRow(
-              title = "Blur Radius",
-              valueLabel = "${settings.wallpaperBlurRadiusDp.roundToInt()} dp",
+              title = stringResource(R.string.wallpaper_blur_radius),
+              valueLabel = stringResource(
+                R.string.common_dp_value,
+                settings.wallpaperBlurRadiusDp.roundToInt(),
+              ),
               value = settings.wallpaperBlurRadiusDp.coerceIn(8f, 50f),
               onValueChange = { viewModel.setWallpaperBlurRadiusDp(it.roundToInt().toFloat()) },
               valueRange = 8f..50f,
@@ -571,15 +587,18 @@ private fun FrostedGlassAndWallpaperSection(
             IosInsetDivider()
 
             IosSliderRow(
-              title = "Wallpaper Scrim Tint",
-              valueLabel = "${(settings.wallpaperDimAmount * 100f).roundToInt()}%",
+              title = stringResource(R.string.wallpaper_scrim_tint),
+              valueLabel = stringResource(
+                R.string.common_percent_value,
+                (settings.wallpaperDimAmount * 100f).roundToInt(),
+              ),
               value = settings.wallpaperDimAmount.coerceIn(0f, 0.60f),
               onValueChange = {
                 viewModel.setWallpaperDimAmount(((it * 20f).roundToInt() / 20f).coerceIn(0f, 0.60f))
               },
               valueRange = 0f..0.60f,
               steps = 11,
-              helperText = "Subtle dark scrim so keys stay crisp",
+              helperText = stringResource(R.string.wallpaper_scrim_helper),
               sliderTestTag = "slider_wallpaper_dim_amount",
             )
           }
@@ -686,7 +705,7 @@ private fun LiveThemePreviewCard(
               verticalAlignment = Alignment.CenterVertically,
             ) {
               Text(
-                text = theme.name,
+                text = theme.localizedName(),
                 style = MaterialTheme.typography.titleMedium,
                 color = Color(theme.suggestionTextColor),
               )
@@ -697,7 +716,7 @@ private fun LiveThemePreviewCard(
                   .padding(horizontal = 10.dp, vertical = 4.dp),
               ) {
                 Text(
-                  text = trailStyle.label,
+                  text = trailStyle.localizedLabel(),
                   color = Color(theme.onAccentColor),
                   fontSize = 11.sp,
                   fontWeight = FontWeight.SemiBold,
@@ -934,7 +953,7 @@ private fun ThemePresetCard(
           ) {
             Icon(
               imageVector = Icons.Outlined.Check,
-              contentDescription = "Selected",
+              contentDescription = stringResource(R.string.common_selected),
               tint = Color.White,
               modifier = Modifier.size(13.dp),
             )
@@ -943,13 +962,13 @@ private fun ThemePresetCard(
       }
 
       Text(
-        text = preset.name,
+        text = preset.localizedName(),
         style = MaterialTheme.typography.labelLarge,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
       )
       Text(
-        text = preset.subtitle,
+        text = preset.localizedSubtitle(),
         style = MaterialTheme.typography.labelMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         maxLines = 2,
@@ -1027,11 +1046,11 @@ private fun MaterialYouThemeCard(
 
       Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Text(
-          text = "Material You (Dynamic)",
+          text = stringResource(R.string.theme_material_you_name),
           style = MaterialTheme.typography.titleMedium,
         )
         Text(
-          text = "Derives keycaps, tray & accents from Android wallpaper colors",
+          text = stringResource(R.string.theme_material_you_subtitle),
           style = MaterialTheme.typography.labelMedium,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -1047,7 +1066,7 @@ private fun MaterialYouThemeCard(
         ) {
           Icon(
             imageVector = Icons.Outlined.Check,
-            contentDescription = "Selected",
+            contentDescription = stringResource(R.string.common_selected),
             tint = Color.White,
             modifier = Modifier.size(15.dp),
           )
@@ -1080,9 +1099,9 @@ private fun CustomThemeBuilderCard(
       ) {
         IosSquircleIcon(icon = Icons.Outlined.ColorLens, containerColor = ApplePink)
         Column {
-          Text("Custom Palette", style = MaterialTheme.typography.titleMedium)
+          Text(stringResource(R.string.custom_palette_title), style = MaterialTheme.typography.titleMedium)
           Text(
-            "Tap to activate custom colors",
+            stringResource(R.string.custom_palette_subtitle),
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
@@ -1096,7 +1115,7 @@ private fun CustomThemeBuilderCard(
             .padding(horizontal = 10.dp, vertical = 4.dp),
         ) {
           Text(
-            "Active",
+            stringResource(R.string.common_active),
             color = MaterialTheme.colorScheme.primary,
             style = MaterialTheme.typography.labelMedium,
           )
@@ -1107,8 +1126,8 @@ private fun CustomThemeBuilderCard(
     IosInsetDivider()
 
     IosToggleRow(
-      title = "Dark Mode Shadow Base",
-      subtitle = "Optimizes key depth for dark backgrounds",
+      title = stringResource(R.string.custom_dark_base),
+      subtitle = stringResource(R.string.custom_dark_base_subtitle),
       checked = settings.customUseDarkBase,
       onCheckedChange = { dark ->
         onUpdatePalette(
@@ -1123,7 +1142,7 @@ private fun CustomThemeBuilderCard(
     )
 
     SwatchPickerRow(
-      label = "Keyboard Background",
+      label = stringResource(R.string.custom_bg_label),
       swatches = BACKGROUND_SWATCHES,
       selectedColor = settings.customBackgroundColor,
       onPick = { bg ->
@@ -1139,7 +1158,7 @@ private fun CustomThemeBuilderCard(
     )
 
     SwatchPickerRow(
-      label = "Keycap Color",
+      label = stringResource(R.string.custom_key_label),
       swatches = KEYCAP_SWATCHES,
       selectedColor = settings.customKeyColor,
       onPick = { key ->
@@ -1155,7 +1174,7 @@ private fun CustomThemeBuilderCard(
     )
 
     SwatchPickerRow(
-      label = "Modifier Keys",
+      label = stringResource(R.string.custom_modifier_label),
       swatches = SPECIAL_SWATCHES,
       selectedColor = settings.customSpecialKeyColor,
       onPick = { sp ->
@@ -1171,7 +1190,7 @@ private fun CustomThemeBuilderCard(
     )
 
     SwatchPickerRow(
-      label = "Gesture Trail & Accent",
+      label = stringResource(R.string.custom_accent_label),
       swatches = ACCENT_SWATCHES,
       selectedColor = settings.customAccentColor,
       onPick = { ac ->

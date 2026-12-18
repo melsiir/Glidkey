@@ -1,3 +1,4 @@
+// Main entry activity and adaptive iOS-style tab shell for GlideKey Studio.
 package com.example
 
 import android.os.Bundle
@@ -37,6 +38,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
@@ -60,29 +62,32 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.keyboard.theme.AppLanguage
 import com.example.keyboard.theme.KeyboardThemePresets
 import com.example.studio.AppearanceScreen
 import com.example.studio.PlaygroundScreen
+import com.example.studio.ProvideAppLocale
 import com.example.studio.SettingsScreen
 import com.example.studio.StudioViewModel
 import com.example.studio.isStudioDarkSurface
 import com.example.ui.theme.GlideKeyStudioTheme
 
 private enum class StudioTab(
-  val label: String,
+  @StringRes val labelRes: Int,
   @DrawableRes val selectedIconRes: Int,
   @DrawableRes val unselectedIconRes: Int,
   val testTag: String,
 ) {
-  PLAYGROUND("Keyboard", R.drawable.ic_sf_keyboard_fill, R.drawable.ic_sf_keyboard, "nav_playground"),
-  THEMES("Appearance", R.drawable.ic_sf_paintpalette_fill, R.drawable.ic_sf_paintpalette, "nav_themes"),
-  SETTINGS("Settings", R.drawable.ic_sf_gearshape_fill, R.drawable.ic_sf_gearshape, "nav_settings"),
+  PLAYGROUND(R.string.tab_keyboard, R.drawable.ic_sf_keyboard_fill, R.drawable.ic_sf_keyboard, "nav_playground"),
+  THEMES(R.string.tab_appearance, R.drawable.ic_sf_paintpalette_fill, R.drawable.ic_sf_paintpalette, "nav_themes"),
+  SETTINGS(R.string.tab_settings, R.drawable.ic_sf_gearshape_fill, R.drawable.ic_sf_gearshape, "nav_settings"),
 }
 
 class MainActivity : ComponentActivity() {
@@ -94,8 +99,10 @@ class MainActivity : ComponentActivity() {
       val settings by studioViewModel.settings.collectAsState()
       val effectiveDark = settings.resolveEffectiveDark(isSystemInDarkTheme())
       val useDynamic = settings.selectedThemeId == KeyboardThemePresets.MATERIAL_YOU_ID
-      GlideKeyStudioTheme(darkTheme = effectiveDark, dynamicColor = useDynamic) {
-        GlideKeyStudioApp(studioViewModel = studioViewModel)
+      ProvideAppLocale(appLanguage = AppLanguage.fromCode(settings.appLanguageCode)) {
+        GlideKeyStudioTheme(darkTheme = effectiveDark, dynamicColor = useDynamic) {
+          GlideKeyStudioApp(studioViewModel = studioViewModel)
+        }
       }
     }
   }
@@ -105,6 +112,7 @@ class MainActivity : ComponentActivity() {
 fun GlideKeyStudioApp(
   studioViewModel: StudioViewModel = viewModel(),
 ) {
+  val settings by studioViewModel.settings.collectAsState()
   var currentTab by rememberSaveable { mutableStateOf(StudioTab.PLAYGROUND) }
   var settingsResetTrigger by rememberSaveable { mutableIntStateOf(0) }
 
@@ -116,6 +124,8 @@ fun GlideKeyStudioApp(
   BackHandler(enabled = currentTab != StudioTab.PLAYGROUND) {
     currentTab = StudioTab.PLAYGROUND
   }
+
+  ProvideAppLocale(appLanguage = AppLanguage.fromCode(settings.appLanguageCode)) {
 
   BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
     val useRail = maxWidth >= 700.dp
@@ -135,6 +145,7 @@ fun GlideKeyStudioApp(
           ) {
             StudioTab.entries.forEach { tab ->
               val selected = currentTab == tab
+              val tabLabel = stringResource(tab.labelRes)
               NavigationRailItem(
                 selected = selected,
                 onClick = {
@@ -146,11 +157,11 @@ fun GlideKeyStudioApp(
                 icon = {
                   Icon(
                     painter = painterResource(if (selected) tab.selectedIconRes else tab.unselectedIconRes),
-                    contentDescription = tab.label,
+                    contentDescription = tabLabel,
                     modifier = Modifier.size(22.dp),
                   )
                 },
-                label = { Text(tab.label) },
+                label = { Text(tabLabel) },
                 modifier = Modifier.testTag(tab.testTag),
               )
             }
@@ -195,6 +206,7 @@ fun GlideKeyStudioApp(
         }
       }
     }
+  }
   }
 }
 
@@ -287,14 +299,15 @@ private fun IosLiquidGlassBottomBar(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
           ) {
+            val tabLabel = stringResource(tab.labelRes)
             Icon(
               painter = painterResource(if (selected) tab.selectedIconRes else tab.unselectedIconRes),
-              contentDescription = tab.label,
+              contentDescription = tabLabel,
               tint = tint,
               modifier = Modifier.size(22.dp),
             )
             Text(
-              text = tab.label,
+              text = tabLabel,
               fontSize = 11.sp,
               fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
               color = tint,

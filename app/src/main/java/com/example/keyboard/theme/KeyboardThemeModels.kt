@@ -1,7 +1,19 @@
+// Defines keyboard theme specs, appearance enums, app language options, and persisted settings models.
 package com.example.keyboard.theme
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+
+enum class AppLanguage(val code: String, val tag: String?) {
+  SYSTEM("system", null),
+  ENGLISH("en", "en"),
+  ARABIC("ar", "ar");
+
+  companion object {
+    fun fromCode(code: String?): AppLanguage =
+      entries.firstOrNull { it.code == code } ?: SYSTEM
+  }
+}
 
 enum class ThemeAppearanceMode(val label: String) {
   AUTO("Auto (System)"),
@@ -159,6 +171,7 @@ data class KeyboardSettings(
   val floatingOffsetYDp: Float = DEFAULT_FLOATING_Y_DP,
   val translateSourceLangCode: String = "en",
   val translateTargetLangCode: String = "ar",
+  val appLanguageCode: String = AppLanguage.SYSTEM.code,
 ) {
   companion object {
     const val ONE_HANDED_WIDTH_MIN = 0.62f

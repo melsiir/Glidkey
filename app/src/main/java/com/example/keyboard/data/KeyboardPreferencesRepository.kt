@@ -1,3 +1,4 @@
+// Persists GlideKey Studio and IME preferences using Jetpack DataStore.
 package com.example.keyboard.data
 
 import android.content.Context
@@ -10,6 +11,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.keyboard.theme.AppLanguage
 import com.example.keyboard.theme.GlobeKeyAction
 import com.example.keyboard.theme.KeyPopupAnimation
 import com.example.keyboard.theme.KeyboardFontOption
@@ -88,6 +90,7 @@ class KeyboardPreferencesRepository(private val context: Context) {
     val FLOATING_OFFSET_Y_DP = floatPreferencesKey("floating_offset_y_dp")
     val TRANSLATE_SOURCE_LANG = stringPreferencesKey("translate_source_lang")
     val TRANSLATE_TARGET_LANG = stringPreferencesKey("translate_target_lang")
+    val APP_LANGUAGE = stringPreferencesKey("app_language")
   }
 
   val settingsFlow: Flow<KeyboardSettings> =
@@ -189,6 +192,7 @@ class KeyboardPreferencesRepository(private val context: Context) {
             .coerceIn(0f, KeyboardSettings.FLOATING_OFFSET_Y_MAX_DP),
         translateSourceLangCode = prefs[Keys.TRANSLATE_SOURCE_LANG] ?: "en",
         translateTargetLangCode = prefs[Keys.TRANSLATE_TARGET_LANG] ?: "ar",
+        appLanguageCode = AppLanguage.fromCode(prefs[Keys.APP_LANGUAGE]).code,
       )
     }
 
@@ -534,6 +538,12 @@ class KeyboardPreferencesRepository(private val context: Context) {
     context.glideKeyDataStore.edit {
       it[Keys.TRANSLATE_SOURCE_LANG] = sourceCode
       it[Keys.TRANSLATE_TARGET_LANG] = targetCode
+    }
+  }
+
+  suspend fun setAppLanguage(language: AppLanguage) {
+    context.glideKeyDataStore.edit {
+      it[Keys.APP_LANGUAGE] = language.code
     }
   }
 }

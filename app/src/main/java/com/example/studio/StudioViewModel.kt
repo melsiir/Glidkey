@@ -1,3 +1,4 @@
+// Coordinates Studio UI state, sandbox keyboard controller, clipboard monitoring, and settings persistence.
 package com.example.studio
 
 import android.app.Application
@@ -17,6 +18,7 @@ import com.example.keyboard.engine.GlideKeyController
 import com.example.keyboard.engine.ImeActionType
 import com.example.keyboard.engine.SandboxInputTarget
 import com.example.keyboard.engine.WordDictionary
+import com.example.keyboard.theme.AppLanguage
 import com.example.keyboard.theme.GlobeKeyAction
 import com.example.keyboard.theme.KeyPopupAnimation
 import com.example.keyboard.theme.KeyboardFontManager
@@ -448,5 +450,9 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
   fun setTranslateLanguages(sourceCode: String, targetCode: String) {
     viewModelScope.launch { repository.setTranslateLanguages(sourceCode, targetCode) }
+  }
+
+  fun setAppLanguage(language: AppLanguage) {
+    viewModelScope.launch { repository.setAppLanguage(language) }
   }
 }
