@@ -114,9 +114,10 @@ import com.example.keyboard.engine.KeyLayoutCoords
 import com.example.keyboard.engine.KeyPoint
 import com.example.keyboard.engine.KeyboardLanguage
 import com.example.keyboard.engine.KeyboardLayer
-import com.example.keyboard.engine.MlKitTranslateBackend
+// Temporarily disabled while Translation feature is turned off:
+// import com.example.keyboard.engine.MlKitTranslateBackend
 import com.example.keyboard.engine.ShiftState
-import com.example.keyboard.engine.SupportedTranslationLanguages
+// import com.example.keyboard.engine.SupportedTranslationLanguages
 import com.example.keyboard.engine.SystemEmojiCatalog
 import com.example.keyboard.engine.TranslateBackend
 import com.example.keyboard.engine.TranslationLanguage
@@ -738,6 +739,8 @@ fun AppleStyleKeyboard(
     }
   }
 
+  // Temporarily disabled while ML Kit translation dependencies are commented out:
+  /*
   LaunchedEffect(isTranslatingMode, translateBackend) {
     if (isTranslatingMode) {
       val backend =
@@ -815,6 +818,7 @@ fun AppleStyleKeyboard(
       onFailure = { error -> TranslationResultState.Error(error.message ?: "Translation failed") },
     )
   }
+  */
 
   val context = LocalContext.current
   val baseTheme = rememberResolvedKeyboardTheme(settings = settings, isSystemDark = isSystemDark)
@@ -1703,6 +1707,8 @@ fun AppleStyleKeyboard(
             }
 
             KeyboardVisualSurface.TRANSLATE_PICKER -> {
+              // Temporarily disabled while Translation feature is turned off:
+              /*
               val utilityPanelHeight = keyHeight * 4 + rowGap * 3 + 10.dp + extraNumRowHeight
               val totalPickerHeight = stripHeight + utilityPanelHeight
               val activePickerCode =
@@ -1732,6 +1738,7 @@ fun AppleStyleKeyboard(
                   translatePickerTarget = TranslatePickerTarget.NONE
                 },
               )
+              */
             }
 
             KeyboardVisualSurface.MAIN_TYPING -> {
@@ -1838,6 +1845,8 @@ fun AppleStyleKeyboard(
                 ) { mode ->
                 when (mode) {
                 HeaderStripMode.TRANSLATE -> {
+                  // Temporarily disabled while Translation feature is turned off:
+                  /*
                   val pasteAvailable =
                     if (settings.clipboardEnabled && !quickPasteText.isNullOrBlank()) quickPasteText
                     else null
@@ -1972,6 +1981,7 @@ fun AppleStyleKeyboard(
                       translateRetryNonce++
                     },
                   )
+                  */
                 }
                 HeaderStripMode.EMOJI_SEARCH -> {
                   EmojiSearchHeaderStrip(
@@ -2030,6 +2040,8 @@ fun AppleStyleKeyboard(
                       controller.setLayer(KeyboardLayer.CLIPBOARD)
                     },
                     onOpenTranslate = {
+                      // Temporarily disabled while Translation feature is turned off:
+                      /*
                       performTapFeedback(KeyClickKind.MODIFIER, playSound = false)
                       isStripToolsExpanded = false
                       emojiSearchLayer = KeyboardLayer.QWERTY
@@ -2037,6 +2049,7 @@ fun AppleStyleKeyboard(
                       finalizeLiveTranslation()
                       translatePickerTarget = TranslatePickerTarget.NONE
                       isTranslatingMode = true
+                      */
                     },
                     onToggleOneHanded = toggleOneHandedFromToolbar,
                     onOpenVoice =

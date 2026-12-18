@@ -1,6 +1,8 @@
 // Google ML Kit on-device translation engine, language registry, model manager, and testable backend abstraction.
 package com.example.keyboard.engine
 
+// Temporarily disabled to reduce APK size; uncomment together with libs.mlkit.translate & libs.mlkit.language.id in app/build.gradle.kts.
+/*
 import com.google.android.gms.tasks.Task
 import com.google.mlkit.common.model.DownloadConditions
 import com.google.mlkit.common.model.RemoteModelManager
@@ -14,6 +16,7 @@ import com.google.mlkit.nl.translate.TranslatorOptions
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+*/
 
 data class TranslationLanguage(
   val code: String,
@@ -30,6 +33,7 @@ data class TranslationLanguage(
   }
 }
 
+/*
 object SupportedTranslationLanguages {
   val AUTO = TranslationLanguage(TranslationLanguage.AUTO_CODE, "Auto-detect", "Detect", packSizeMb = 0)
 
@@ -79,6 +83,7 @@ object SupportedTranslationLanguages {
 
   fun targetOptions(): List<TranslationLanguage> = ALL_LANGUAGES
 }
+*/
 
 sealed interface TranslationResultState {
   data object Idle : TranslationResultState
@@ -111,6 +116,7 @@ interface TranslateBackend {
   fun close() {}
 }
 
+/*
 class MlKitTranslateBackend : TranslateBackend {
   private val modelManager = RemoteModelManager.getInstance()
   private var languageIdentifier: LanguageIdentifier? = null
@@ -219,3 +225,4 @@ private suspend fun <T> Task<T>.awaitTask(): T =
       continuation.cancel()
     }
   }
+*/

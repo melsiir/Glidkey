@@ -63,12 +63,9 @@ GlideKey is an iOS 26-inspired custom Input Method Service (`InputMethodService`
 4. **Smart Suggestion & Quick-Paste Strip & Spacebar Trackpad Mode:**
    - 3-slot word prediction layout with Quick-Paste chip, contextual emoji pills, and collapsible utility bar (Clipboard, Translate, Voice Typing, One-Handed, Settings).
    - **iOS Spacebar Trackpad Navigation (`BottomControlRow`, `LocalKeycapContentAlpha`):** Long-pressing or sliding across the Spacebar enters precision cursor trackpad mode (`8dp` step per character for fast, Gboard-grade cursor travel) and fades all keycap glyphs and `SuggestionStrip` items out via GPU render layers with subtle iOS easing, restoring them cleanly on release.
-5. **On-Device Translator (`OnDeviceTranslatorEngine` & `TranslateKeyboardBar`):**
-   - Powered locally by Google ML Kit On-Device Translation (`com.google.mlkit:translate`) and ML Kit Language ID (`com.google.mlkit:language-id`) for optional auto-detection—no API key, billing, or cloud transmission of typed text.
-   - Smooth toolbar-only `AnimatedContent` transition (`fade` + vertical slide + clipped `SizeTransform`) when opening and closing Translate while keeping the keyboard keys below completely stationary.
-   - Full-width draft input pill without a redundant insert box: streams live debounced (260 ms) translations directly into the target text field using atomic `beginBatchEdit`/`endBatchEdit` replacement; deleting or clearing the translation box deletes the live translation from the target field immediately, while pressing Enter/Done clears the translation box and leaves the translated text in the target field.
-   - Displays an inline on-demand Download button with estimated pack size (`~30 MB`) when a language pack is missing; while downloading, shows the language and pack size, a `LinearProgressIndicator`, and a Cancel button (`×`), plus a full-height 2-column `TranslateLanguagePickerPanel` showing offline availability across 26 supported languages.
-   - Selected source and target languages persist in DataStore via `KeyboardPreferencesRepository`.
+5. **On-Device Translator (`OnDeviceTranslatorEngine` & `TranslateKeyboardBar` — Temporarily Disabled):**
+   - Preserved in source and commented out at the dependency (`libs.mlkit.translate`, `libs.mlkit.language-id`) and calling UI sites to keep APK size minimal (~12 MB) until re-enabled.
+   - When active, runs locally via Google ML Kit On-Device Translation and Language ID with smooth toolbar-only transitions, live in-field translation, and pack size/progress/cancel controls.
 6. **Clipboard Manager (`ClipboardKeyboardPanel` & `ClipboardHistoryLogic`):**
    - Full-height in-keyboard clipboard page matching `MAIN_TYPING` vertical geometry and replacing the suggestion/toolbar strip with a single iOS header bar (enlarged back chevron, `Clipboard` count label, `Clear` action, and privacy toggle switch), transitioning in/out with zero dual-tree overlap, single-sync clipboard refresh, and a GPU-only fade-and-settle reveal.
    - Responsive multi-column grid display (`LazyVerticalGrid`) for pinned and recent snippets, with lock masking for sensitive entries and one-tap paste.

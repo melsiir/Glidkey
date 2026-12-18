@@ -62,9 +62,30 @@ private class FakeTranslateBackend(
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "w411dp-h891dp-xxhdpi")
 class TranslateKeyboardRobolectricTest {
-
   @get:Rule
   val composeRule = createComposeRule()
+
+  @Test
+  fun translateButtonIsHiddenWhenTranslationDisabled() {
+    val target = SandboxInputTarget()
+    val controller = GlideKeyController(dictionary = WordDictionary(emptyList()), inputTarget = target)
+
+    composeRule.setContent {
+      AppleStyleKeyboard(
+        controller = controller,
+        settings = KeyboardSettings(showSuggestionStrip = true),
+        isSystemDark = false,
+      )
+    }
+
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("strip_tools_toggle").performClick()
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("strip_translate_button").assertDoesNotExist()
+  }
+
+  // Temporarily disabled while Translation feature is turned off (uncomment when re-enabling ML Kit translation).
+  /*
 
   @Test
   fun translateWritesLiveIntoTargetDeletesWhenClearedAndKeepsTextOnEnter() {
@@ -210,4 +231,5 @@ class TranslateKeyboardRobolectricTest {
     assertEquals("es" to "en", savedPairs.lastOrNull())
     assertEquals("hi", target.state.value.text)
   }
+  */
 }

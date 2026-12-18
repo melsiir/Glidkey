@@ -1588,6 +1588,8 @@ fun SuggestionStrip(
               isDark = theme.isDark || isClipboardActive,
             )
           }
+          // Temporarily disabled while Translation feature is turned off:
+          /*
           IosStripIconTool(
             contentDescription = "Translate",
             active = isTranslateActive,
@@ -1602,6 +1604,7 @@ fun SuggestionStrip(
               tint = if (isTranslateActive) Color(theme.accentColor) else functionKeyIconColor,
             )
           }
+          */
           if (showVoiceKey && onOpenVoice != null) {
             IosStripIconTool(
               contentDescription = "Google Voice Typing",

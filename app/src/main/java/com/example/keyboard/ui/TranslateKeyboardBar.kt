@@ -65,10 +65,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.keyboard.engine.SupportedTranslationLanguages
-import com.example.keyboard.engine.TranslationLanguage
-import com.example.keyboard.engine.TranslationResultState
-import com.example.keyboard.theme.KeyboardThemeSpec
+// Temporarily disabled while Translation feature is turned off:
+// import com.example.keyboard.engine.SupportedTranslationLanguages
+// import com.example.keyboard.engine.TranslationLanguage
+// import com.example.keyboard.engine.TranslationResultState
+// import com.example.keyboard.theme.KeyboardThemeSpec
 
 enum class TranslatePickerTarget {
   NONE,
@@ -112,6 +113,8 @@ fun AppleIosTranslateIcon(
   }
 }
 
+// Translation UI components temporarily disabled while ML Kit dependencies are commented out.
+/*
 @Composable
 fun TranslateHeaderStrip(
   theme: KeyboardThemeSpec,
@@ -698,3 +701,4 @@ fun TranslateLanguagePickerPanel(
     }
   }
 }
+*/

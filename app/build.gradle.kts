@@ -121,8 +121,9 @@ dependencies {
   // implementation(libs.firebase.appcheck.debug)
   implementation(libs.kotlinx.coroutines.android)
   implementation(libs.kotlinx.coroutines.core)
-  implementation(libs.mlkit.translate)
-  implementation(libs.mlkit.language.id)
+  // Temporarily disabled to keep APK size small (~12 MB); uncomment to re-enable on-device translation:
+  // implementation(libs.mlkit.translate)
+  // implementation(libs.mlkit.language.id)
   // implementation(libs.logging.interceptor)
   // implementation(libs.moshi.kotlin)
   // implementation(libs.okhttp)

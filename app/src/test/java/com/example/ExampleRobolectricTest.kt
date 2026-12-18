@@ -211,5 +211,6 @@ class ExampleRobolectricTest {
     composeRule.onNodeWithText("Made with love by Mohammed Elsir").assertIsDisplayed()
     composeRule.onNodeWithTag("settings_about_github_row").assertIsDisplayed()
     composeRule.onNodeWithText("GitHub").assertIsDisplayed()
+    composeRule.onNodeWithText("github.com/melsiir/Glidkey").assertIsDisplayed()
   }
 }
