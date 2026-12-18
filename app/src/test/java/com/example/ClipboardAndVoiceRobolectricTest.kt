@@ -729,21 +729,35 @@ class ClipboardAndVoiceRobolectricTest {
         ClipboardSnippet(id = "c1", text = "First copied snippet", createdAtMs = 200L),
         ClipboardSnippet(id = "c2", text = "Second copied snippet", createdAtMs = 100L),
       )
+    var syncCount = 0
 
     composeRule.setContent {
       AppleStyleKeyboard(
         controller = controller,
-        settings = KeyboardSettings(),
+        settings = KeyboardSettings(minimalSpaceBar = true),
         isSystemDark = false,
         clipboardSnippets = snippets,
+        onSyncSystemClipboard = { syncCount++ },
       )
     }
+
+    composeRule.onNodeWithTag("space_minimal_lang_badge").assertIsDisplayed()
+    val typingContainerBounds = composeRule.onNodeWithTag("keyboard_docked_container").getBoundsInRoot()
+    val typingHeightDp = typingContainerBounds.bottom - typingContainerBounds.top
 
     // Open clipboard via the tools strip
     composeRule.onNodeWithTag("strip_tools_toggle").performClick()
     composeRule.waitForIdle()
     composeRule.onNodeWithTag("strip_clipboard_button").performClick()
     composeRule.waitForIdle()
+
+    // Should sync once on open rather than firing redundant main-thread syncs
+    assertEquals(1, syncCount)
+
+    // Clipboard height matches MAIN_TYPING height cleanly without resize jitter
+    val clipboardContainerBounds = composeRule.onNodeWithTag("keyboard_docked_container").getBoundsInRoot()
+    val clipboardHeightDp = clipboardContainerBounds.bottom - clipboardContainerBounds.top
+    assertEquals(typingHeightDp.value, clipboardHeightDp.value, 1.5f)
 
     // Toolbar icons and old ABC/Keyboard back button must be absent on clipboard page
     composeRule.onNodeWithTag("strip_tools_voice_button").assertDoesNotExist()

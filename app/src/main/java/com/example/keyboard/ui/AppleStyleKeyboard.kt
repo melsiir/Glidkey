@@ -801,6 +801,11 @@ fun AppleStyleKeyboard(
       KeyboardLayer.SYMBOLS_EXT -> KeyboardVisualSurface.MAIN_TYPING
     }
 
+  var settledVisualSurface by remember { mutableStateOf(visualSurface) }
+  LaunchedEffect(visualSurface) {
+    settledVisualSurface = visualSurface
+  }
+
   val setOneHandedModeState: (OneHandedMode) -> Unit = { next ->
     localOneHandedMode = next
     if (next != OneHandedMode.LEFT && next != OneHandedMode.RIGHT) {
@@ -1327,9 +1332,12 @@ fun AppleStyleKeyboard(
               targetState == KeyboardVisualSurface.MAIN_TYPING &&
                 initialState == KeyboardVisualSurface.EMOJI_GRID &&
                 isEmojiSearching
-            if (isOpeningEmojiSearch) {
+            val isClipboardTransition =
+              targetState == KeyboardVisualSurface.CLIPBOARD ||
+                initialState == KeyboardVisualSurface.CLIPBOARD
+            if (isOpeningEmojiSearch || isClipboardTransition) {
               // Swap immediately without dual-tree overlap or SizeTransform relayout jitter
-              // between the heavy Emoji grid and the QWERTY + Search strip.
+              // between heavy key grids and panels; incoming layers run a GPU-only reveal.
               (EnterTransition.None togetherWith ExitTransition.None) using null
             } else {
               val transition =
@@ -1456,7 +1464,7 @@ fun AppleStyleKeyboard(
             }
 
             KeyboardVisualSurface.CLIPBOARD -> {
-              val utilityPanelHeight = keyHeight * 4 + rowGap * 3 + 6.dp + extraNumRowHeight
+              val utilityPanelHeight = keyHeight * 4 + rowGap * 3 + 10.dp + extraNumRowHeight
               val totalClipboardHeight = stripHeight + utilityPanelHeight
               ClipboardKeyboardPanel(
                 snippets = clipboardSnippets,
@@ -1541,11 +1549,36 @@ fun AppleStyleKeyboard(
                 }
               }
 
+              val enteredFromClipboard = remember {
+                settledVisualSurface == KeyboardVisualSurface.CLIPBOARD
+              }
+              val clipboardReturnProgress = remember {
+                Animatable(if (enteredFromClipboard) 0f else 1f)
+              }
+              LaunchedEffect(enteredFromClipboard) {
+                if (enteredFromClipboard) {
+                  clipboardReturnProgress.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(durationMillis = 120, easing = FastOutSlowInEasing),
+                  )
+                }
+              }
+
               CompositionLocalProvider(
                 LocalKeycapContentAlpha provides keycapContentAlphaState,
                 LocalSpaceTrackpadActive provides isSpaceCursorMode,
               ) {
-              Column(modifier = Modifier.fillMaxWidth()) {
+              Column(
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .graphicsLayer {
+                    if (enteredFromClipboard) {
+                      val p = clipboardReturnProgress.value
+                      alpha = p
+                      translationY = (1f - p) * (-6.dp.toPx())
+                    }
+                  },
+              ) {
                 if (isEmojiSearch) {
                   EmojiSearchHeaderStrip(
                     theme = theme,
@@ -1595,7 +1628,7 @@ fun AppleStyleKeyboard(
                     },
                     onOpenClipboard = {
                       performTapFeedback(KeyClickKind.MODIFIER, playSound = false)
-                      onSyncSystemClipboard?.invoke()
+                      isStripToolsExpanded = false
                       controller.setLayer(KeyboardLayer.CLIPBOARD)
                     },
                     onToggleOneHanded = toggleOneHandedFromToolbar,
@@ -3596,18 +3629,18 @@ private fun BottomControlRow(
           ) {
             Text(
               text = language.shortBadge,
-              color = Color(theme.keyTextColor).copy(alpha = 0.48f),
+              color = Color(theme.keyTextColor).copy(alpha = 0.58f),
               fontFamily = LocalKeyboardFontFamily.current,
-              fontWeight = FontWeight.Medium,
+              fontWeight = FontWeight.Bold,
               fontSize = if (keyHeight < 38.dp) 9.5.sp else 10.5.sp,
-              letterSpacing = if (isArabicBadge) 0.sp else (-0.4).sp,
+              letterSpacing = if (isArabicBadge) 0.sp else (-0.3).sp,
               style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)),
               maxLines = 1,
               softWrap = false,
               modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .graphicsLayer {
-                  scaleX = if (isArabicBadge) 0.88f else 0.78f
+                  scaleX = if (isArabicBadge) 0.90f else 0.84f
                   transformOrigin = TransformOrigin(1f, 1f)
                 }
                 .testTag("space_minimal_lang_badge"),

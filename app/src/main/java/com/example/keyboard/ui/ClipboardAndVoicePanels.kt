@@ -86,11 +86,23 @@ fun ClipboardKeyboardPanel(
   horizontalInset: Dp = 6.dp,
   modifier: Modifier = Modifier,
 ) {
+  val enterProgress = remember { androidx.compose.animation.core.Animatable(0f) }
+  LaunchedEffect(Unit) {
+    enterProgress.animateTo(
+      targetValue = 1f,
+      animationSpec =
+        tween(
+          durationMillis = 120,
+          easing = androidx.compose.animation.core.FastOutSlowInEasing,
+        ),
+    )
+  }
+
   LaunchedEffect(clipboardEnabled) {
     if (clipboardEnabled) {
       while (isActive) {
-        onPruneExpired()
         delay(15_000L)
+        onPruneExpired()
       }
     }
   }
@@ -105,7 +117,12 @@ fun ClipboardKeyboardPanel(
   Column(
     modifier = modifier
       .fillMaxWidth()
-      .height(panelHeight),
+      .height(panelHeight)
+      .graphicsLayer {
+        val p = enterProgress.value
+        alpha = p
+        translationY = (1f - p) * 6.dp.toPx()
+      },
   ) {
     // Unified top bar occupying the toolbar slot: bigger '<' Chevron | Clipboard label | Clear + Switch
     Row(

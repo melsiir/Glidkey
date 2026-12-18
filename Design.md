@@ -64,7 +64,7 @@ GlideKey is an iOS 26-inspired custom Input Method Service (`InputMethodService`
    - 3-slot word prediction layout with Quick-Paste chip, contextual emoji pills, and collapsible utility bar (Clipboard, Voice Typing, One-Handed, Settings).
    - **iOS Spacebar Trackpad Navigation (`BottomControlRow`, `LocalKeycapContentAlpha`):** Long-pressing or sliding across the Spacebar enters precision cursor trackpad mode (`8dp` step per character for fast, Gboard-grade cursor travel) and fades all keycap glyphs and `SuggestionStrip` items out via GPU render layers with subtle iOS easing, restoring them cleanly on release.
 5. **Clipboard Manager (`ClipboardKeyboardPanel` & `ClipboardHistoryLogic`):**
-   - Full-height in-keyboard clipboard page replacing the suggestion/toolbar strip with a single iOS header bar (enlarged back chevron, `Clipboard` count label, `Clear` action, and privacy toggle switch).
+   - Full-height in-keyboard clipboard page matching `MAIN_TYPING` vertical geometry and replacing the suggestion/toolbar strip with a single iOS header bar (enlarged back chevron, `Clipboard` count label, `Clear` action, and privacy toggle switch), transitioning in/out with zero dual-tree overlap, single-sync clipboard refresh, and a GPU-only fade-and-settle reveal.
    - Responsive multi-column grid display (`LazyVerticalGrid`) for pinned and recent snippets, with lock masking for sensitive entries and one-tap paste.
 6. **Emoji Keyboard (`EmojiKeyboardPanel` & `SystemEmojiCatalog`):**
    - Full-width iOS search pill across the top of the Emoji page, expanding edge-to-edge into `EmojiSearchHeaderStrip` without a Cancel button and with a right-tucked clear (`×`) button; the Return key dynamically becomes `Done` (`ImeActionType.DONE`) and dismisses Emoji Search back into the Suggestion strip + QWERTY keyboard in a single frame (zero IME window resize vibration or overlapping frames) with a subtle GPU fade-and-settle inside `SuggestionStrip`.
@@ -75,7 +75,7 @@ GlideKey is an iOS 26-inspired custom Input Method Service (`InputMethodService`
    - Dialpad/numberpad layer with continuous backspace repeater and sub-letter labels.
 8. **Multi-Language Support (`KeyboardLanguage`):**
    - English (QWERTY), Arabic (العربية), Spanish (Español), French (AZERTY), German (QWERTZ).
-   - Spacebar swipe to switch languages or switch keyboards.
+   - Spacebar swipe to switch languages or switch keyboards, with a crisp bold corner language badge (`space_minimal_lang_badge`) in minimal spacebar mode.
 9. **Companion Studio App:**
    - Appearance customization (Light, Dark, OLED Black, iOS Blue, Sunset, Forest, Neon).
    - Flash-free iOS toggle rows (`IosToggleRow` with `indication = null`), key height scaling, font selection, popup animations, gesture trail width, transparency adjustments.
