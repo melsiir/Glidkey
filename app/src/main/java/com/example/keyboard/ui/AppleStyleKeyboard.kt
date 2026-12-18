@@ -78,6 +78,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
@@ -466,27 +467,6 @@ private enum class KeyboardVisualSurface {
   CLIPBOARD,
 }
 
-internal fun computePopupTopOverhangDp(
-  settings: KeyboardSettings,
-  isLandscape: Boolean,
-): Float {
-  val heightScale = settings.keyboardHeightScale.coerceIn(0.75f, 1.35f)
-  val keyHeightDp = (if (isLandscape) 32f else 46f) * heightScale
-  val bubbleHeightDp = (keyHeightDp * 1.32f).coerceIn(58f, 72f)
-  val bubbleRiseDp = if (settings.keyPopupEnabled) (bubbleHeightDp - 10f) else 0f
-  val accentRiseDp = 48f + 6f
-  val shadowAndBouncePaddingDp = 12f
-  val maxPopupRiseDp = maxOf(bubbleRiseDp, accentRiseDp) + shadowAndBouncePaddingDp
-
-  val stripHeightDp = (if (isLandscape) 30f else 40f) * (1f + (heightScale - 1f) * 0.45f)
-  val existingAboveKeysDp =
-    (if (settings.showSuggestionStrip) stripHeightDp else 4f) +
-      3f +
-      (if (settings.keyboardTopCurveEnabled) 4f else 0f)
-
-  return (maxPopupRiseDp - existingAboveKeysDp).coerceAtLeast(0f)
-}
-
 @Composable
 fun AppleStyleKeyboard(
   controller: GlideKeyController,
@@ -511,8 +491,6 @@ fun AppleStyleKeyboard(
   onSetOneHandedWidthFraction: ((Float) -> Unit)? = null,
   onSetFloatingPosition: ((Float, Float) -> Unit)? = null,
   onFloatingBoundsChanged: ((android.graphics.Rect?) -> Unit)? = null,
-  popupOverhangEnabled: Boolean = false,
-  onDockedTrayTopChanged: ((Int) -> Unit)? = null,
   bottomInsetsModifier: Modifier = Modifier,
   modifier: Modifier = Modifier,
 ) {
@@ -718,25 +696,15 @@ fun AppleStyleKeyboard(
   val stripHorizontalInset = if (topCurveActive) 10.dp else 6.dp
   val topCurveHighlightColor = Color.White.copy(alpha = if (theme.isDark) 0.12f else 0.36f)
 
-  val dockedPopupOverhangDp =
-    if (popupOverhangEnabled && !isFloating) {
-      computePopupTopOverhangDp(settings = settings, isLandscape = isLandscape).dp
-    } else {
-      0.dp
-    }
-
   LaunchedEffect(isFloating) {
     if (!isFloating) {
       onFloatingBoundsChanged?.invoke(null)
-    } else {
-      onDockedTrayTopChanged?.invoke(0)
     }
   }
 
   DisposableEffect(Unit) {
     onDispose {
       onFloatingBoundsChanged?.invoke(null)
-      onDockedTrayTopChanged?.invoke(0)
     }
   }
 
@@ -745,23 +713,6 @@ fun AppleStyleKeyboard(
     LocalKeyboardFontFamily provides keyboardFontFamily,
   ) {
     Box(modifier = modifier.fillMaxWidth()) {
-      Box(
-        modifier = Modifier
-          .fillMaxWidth()
-          .then(
-            if (dockedPopupOverhangDp > 0.dp) Modifier.padding(top = dockedPopupOverhangDp)
-            else Modifier
-          )
-      ) {
-      Box(
-        modifier = Modifier
-          .fillMaxWidth()
-          .onGloballyPositioned { coords ->
-            if (popupOverhangEnabled && !isFloating) {
-              onDockedTrayTopChanged?.invoke(coords.boundsInRoot().top.roundToInt().coerceAtLeast(0))
-            }
-          }
-      ) {
       if (!isFloating) {
         Box(
           modifier = Modifier
@@ -831,7 +782,6 @@ fun AppleStyleKeyboard(
       }
 
       val maxFloatingTravelDp = 120.dp
-      val floatingPopupOverhangDp = if (popupOverhangEnabled) 66.dp else 0.dp
       val arenaModifier =
         if (isFloating) {
           Modifier
@@ -840,7 +790,7 @@ fun AppleStyleKeyboard(
             .padding(
               start = sideMargin,
               end = sideMargin,
-              top = maxFloatingTravelDp + floatingPopupOverhangDp,
+              top = maxFloatingTravelDp,
               bottom = bottomMargin,
             )
         } else {
@@ -1667,9 +1617,7 @@ fun AppleStyleKeyboard(
       }
     }
   }
-  }
-  }
-  }
+}
 }
 }
 
@@ -1704,6 +1652,7 @@ private fun QwertyGridOnly(
 
   val bounds = remember { KeyBoundsTracker() }
   var gridWidthPx by remember { mutableFloatStateOf(0f) }
+  var gridCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
 
   var pressedKeyId by remember { mutableStateOf<String?>(null) }
   var hoveredLetterId by remember { mutableStateOf<String?>(null) }
@@ -1800,6 +1749,7 @@ private fun QwertyGridOnly(
       .fillMaxWidth()
       .onGloballyPositioned { coords ->
         bounds.updateRoot(coords)
+        gridCoords = coords
         gridWidthPx = coords.size.width.toFloat()
       }
       .pointerInput(effectiveGestureEnabled, language, cancelToken) {
@@ -2220,29 +2170,20 @@ private fun QwertyGridOnly(
 
     val activePopup = popupKeyId
     val popupRect = activePopup?.let { bounds.rects[it] }
-    if (settings.keyPopupEnabled && activePopup != null && popupRect != null && accentOptions == null) {
-      KeyPopupBubble(
-        label = displayLabel(activePopup),
-        keyRect = popupRect,
-        theme = theme,
-        animation = settings.keyPopupAnimation,
-        containerWidthPx = gridWidthPx,
-        fontSizeSp = (if (language == KeyboardLanguage.ARABIC) 32f else 30f) * charScale.coerceIn(0.8f, 1.18f),
-      )
-    }
-
-    val alts = accentOptions
-    val altRect = accentBaseRect
-    if (alts != null && altRect != null) {
-      AccentSelectorBar(
-        alternates = alts,
-        selectedIndex = accentSelectedIndex,
-        keyRect = altRect,
-        theme = theme,
-        containerWidthPx = gridWidthPx,
-        charScale = charScale,
-      )
-    }
+    val showPopup = settings.keyPopupEnabled && activePopup != null && popupRect != null && accentOptions == null
+    KeyboardOverlayPopupHost(
+      popupLabel = if (showPopup) displayLabel(activePopup) else null,
+      popupKeyRect = if (showPopup) popupRect else null,
+      popupAnimation = settings.keyPopupAnimation,
+      popupFontSizeSp = (if (language == KeyboardLanguage.ARABIC) 32f else 30f) * charScale.coerceIn(0.8f, 1.18f),
+      accentAlternates = accentOptions,
+      accentSelectedIndex = accentSelectedIndex,
+      accentKeyRect = accentBaseRect,
+      accentCharScale = charScale,
+      theme = theme,
+      containerWidthPx = gridWidthPx,
+      gridCoordinates = gridCoords,
+    )
   }
 }
 
@@ -2292,6 +2233,7 @@ private fun SymbolsGridOnly(
 
   val bounds = remember { KeyBoundsTracker() }
   var gridWidthPx by remember { mutableFloatStateOf(0f) }
+  var gridCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
   var pressedKeyId by remember { mutableStateOf<String?>(null) }
   var popupKeyId by remember { mutableStateOf<String?>(null) }
   var symAlternates by remember { mutableStateOf<List<String>?>(null) }
@@ -2317,6 +2259,7 @@ private fun SymbolsGridOnly(
       .fillMaxWidth()
       .onGloballyPositioned { coords ->
         bounds.updateRoot(coords)
+        gridCoords = coords
         gridWidthPx = coords.size.width.toFloat()
       }
       .pointerInput(cancelToken, isExtended, language) {
@@ -2584,29 +2527,20 @@ private fun SymbolsGridOnly(
 
     val activePopup = popupKeyId
     val popupRect = activePopup?.let { bounds.rects[it] }
-    if (settings.keyPopupEnabled && activePopup != null && popupRect != null && symAlternates == null) {
-      KeyPopupBubble(
-        label = activePopup,
-        keyRect = popupRect,
-        theme = theme,
-        animation = settings.keyPopupAnimation,
-        containerWidthPx = gridWidthPx,
-        fontSizeSp = (if (activePopup.length > 1) 18f else 28f) * charScale.coerceIn(0.8f, 1.18f),
-      )
-    }
-
-    val alts = symAlternates
-    val altRect = symAltRect
-    if (alts != null && altRect != null) {
-      AccentSelectorBar(
-        alternates = alts,
-        selectedIndex = symAltIndex,
-        keyRect = altRect,
-        theme = theme,
-        containerWidthPx = gridWidthPx,
-        charScale = charScale,
-      )
-    }
+    val showPopup = settings.keyPopupEnabled && activePopup != null && popupRect != null && symAlternates == null
+    KeyboardOverlayPopupHost(
+      popupLabel = if (showPopup) activePopup else null,
+      popupKeyRect = if (showPopup) popupRect else null,
+      popupAnimation = settings.keyPopupAnimation,
+      popupFontSizeSp = (if ((activePopup?.length ?: 0) > 1) 18f else 28f) * charScale.coerceIn(0.8f, 1.18f),
+      accentAlternates = symAlternates,
+      accentSelectedIndex = symAltIndex,
+      accentKeyRect = symAltRect,
+      accentCharScale = charScale,
+      theme = theme,
+      containerWidthPx = gridWidthPx,
+      gridCoordinates = gridCoords,
+    )
   }
 }
 

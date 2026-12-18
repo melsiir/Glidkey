@@ -702,14 +702,13 @@ class ClipboardAndVoiceRobolectricTest {
   }
 
   @Test
-  fun dockedImeOverhangKeepsTopRowPopupInsideRootBounds() {
+  fun topRowPopupDisplaysWithoutHeadroomOrClipping() {
     val target = SandboxInputTarget()
     val controller =
       GlideKeyController(
         dictionary = WordDictionary(emptyList()),
         inputTarget = target,
       )
-    var reportedTrayTopPx = -1
 
     composeRule.setContent {
       AppleStyleKeyboard(
@@ -720,29 +719,48 @@ class ClipboardAndVoiceRobolectricTest {
           keyPopupEnabled = true,
         ),
         isSystemDark = false,
-        popupOverhangEnabled = true,
-        onDockedTrayTopChanged = { reportedTrayTopPx = it },
       )
     }
 
     composeRule.waitForIdle()
-    assertTrue("Expected positive docked tray top overhang, got $reportedTrayTopPx", reportedTrayTopPx > 0)
-
     val keyNode = composeRule.onNodeWithTag("key_t")
     keyNode.performTouchInput { down(center) }
     composeRule.waitForIdle()
 
     val popupNode = composeRule.onNodeWithTag("key_popup_bubble")
     popupNode.assertIsDisplayed()
+    popupNode.assert(hasAnyDescendant(hasText("T")))
     val popupBounds = popupNode.getBoundsInRoot()
     assertTrue(
-      "Expected popup top >= 0.dp inside IME window root, got ${popupBounds.top}",
-      popupBounds.top >= 0.dp,
+      "Expected full unclipped key popup height >= 58.dp, got ${popupBounds.bottom - popupBounds.top}",
+      (popupBounds.bottom - popupBounds.top) >= 58.dp,
     )
-    assertTrue((popupBounds.bottom - popupBounds.top) >= 58.dp)
 
     keyNode.performTouchInput { up() }
     composeRule.waitForIdle()
+    composeRule.onNodeWithTag("key_popup_bubble").assertDoesNotExist()
+    assertEquals("T", target.state.value.text)
+
+    // Verify reusing the same PopupWindow host for a subsequent key and long-press accent bar
+    val keyE = composeRule.onNodeWithTag("key_e")
+    keyE.performTouchInput { down(center) }
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("key_popup_bubble").assertIsDisplayed()
+    composeRule.onNodeWithTag("key_popup_bubble").assert(hasAnyDescendant(hasText("e")))
+
+    composeRule.mainClock.advanceTimeBy(450L)
+    composeRule.waitForIdle()
+    val accentBar = composeRule.onNodeWithTag("accent_selector_bar")
+    accentBar.assertIsDisplayed()
+    val accentBounds = accentBar.getBoundsInRoot()
+    assertTrue(
+      "Expected full unclipped accent bar height >= 48.dp, got ${accentBounds.bottom - accentBounds.top}",
+      (accentBounds.bottom - accentBounds.top) >= 48.dp,
+    )
+
+    keyE.performTouchInput { up() }
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("accent_selector_bar").assertDoesNotExist()
   }
 }
 

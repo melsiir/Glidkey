@@ -107,11 +107,32 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
+import android.graphics.drawable.ColorDrawable
+import android.os.Build
+import android.util.Log
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.view.WindowManager
+import android.widget.FrameLayout
+import android.widget.PopupWindow
 import androidx.compose.runtime.State
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.rememberCompositionContext
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
+import androidx.lifecycle.findViewTreeLifecycleOwner
+import androidx.lifecycle.findViewTreeViewModelStoreOwner
+import androidx.lifecycle.setViewTreeLifecycleOwner
+import androidx.lifecycle.setViewTreeViewModelStoreOwner
+import androidx.savedstate.findViewTreeSavedStateRegistryOwner
+import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import kotlin.math.ceil
 
 val LocalKeyboardFontFamily = staticCompositionLocalOf<FontFamily> { InterFamily }
 val LocalKeycapContentAlpha = staticCompositionLocalOf<State<Float>> { mutableFloatStateOf(1f) }
@@ -732,15 +753,288 @@ fun GestureTrailOverlay(
 }
 
 @Composable
-fun KeyPopupBubble(
+fun KeyboardOverlayPopupHost(
+  popupLabel: String?,
+  popupKeyRect: Rect?,
+  popupAnimation: KeyPopupAnimation,
+  popupFontSizeSp: Float,
+  accentAlternates: List<String>?,
+  accentSelectedIndex: Int,
+  accentKeyRect: Rect?,
+  accentCharScale: Float,
+  theme: KeyboardThemeSpec,
+  containerWidthPx: Float,
+  gridCoordinates: LayoutCoordinates?,
+) {
+  val hostView = LocalView.current
+  val density = LocalDensity.current
+  val parentContext = rememberCompositionContext()
+  val fontFamily = LocalKeyboardFontFamily.current
+
+  val showAccent = accentAlternates != null && accentKeyRect != null
+  val showPopup = !showAccent && popupLabel != null && popupKeyRect != null
+  val visible = showAccent || showPopup
+
+  val shadowPaddingDp = 18.dp
+  val shadowPadPx = with(density) { shadowPaddingDp.toPx() }
+
+  var contentWidthDp = 58.dp
+  var contentHeightDp = 64.dp
+  var localX = 0f
+  var localY = 0f
+
+  if (accentAlternates != null && accentKeyRect != null) {
+    val cellWidthDp = 38.dp
+    val barHeightDp = 48.dp
+    val barWidthDp = cellWidthDp * accentAlternates.size + 8.dp
+    val barWidthPx = with(density) { barWidthDp.toPx() }
+    val barHeightPx = with(density) { barHeightDp.toPx() }
+    contentWidthDp = barWidthDp
+    contentHeightDp = barHeightDp
+    localX = (accentKeyRect.center.x - barWidthPx / 2f)
+      .coerceIn(6f, (containerWidthPx - barWidthPx - 6f).coerceAtLeast(6f))
+    localY = accentKeyRect.top - barHeightPx - with(density) { 6.dp.toPx() }
+  } else if (popupLabel != null && popupKeyRect != null) {
+    val keyWidthDp = with(density) { popupKeyRect.width.toDp() }
+    val keyHeightDp = with(density) { popupKeyRect.height.toDp() }
+    val bubbleWidthDp = (keyWidthDp * 1.30f).coerceIn(52.dp, 64.dp)
+    val bubbleHeightDp = (keyHeightDp * 1.32f).coerceIn(58.dp, 72.dp)
+    val bubbleWidthPx = with(density) { bubbleWidthDp.toPx() }
+    val bubbleHeightPx = with(density) { bubbleHeightDp.toPx() }
+    val liftOffsetPx = with(density) { 10.dp.toPx() }
+    contentWidthDp = bubbleWidthDp
+    contentHeightDp = bubbleHeightDp
+    localX = (popupKeyRect.center.x - bubbleWidthPx / 2f)
+      .coerceIn(4f, (containerWidthPx - bubbleWidthPx - 4f).coerceAtLeast(4f))
+    localY = popupKeyRect.top - bubbleHeightPx + liftOffsetPx
+  }
+
+  val totalWidthDp = contentWidthDp + shadowPaddingDp * 2
+  val totalHeightDp = contentHeightDp + shadowPaddingDp * 2
+  val windowWidthPx = with(density) { ceil(totalWidthDp.toPx()).toInt().coerceAtLeast(1) }
+  val windowHeightPx = with(density) { ceil(totalHeightDp.toPx()).toInt().coerceAtLeast(1) }
+
+  val latestVisible = rememberUpdatedState(visible)
+  val latestShowAccent = rememberUpdatedState(showAccent)
+  val latestShowPopup = rememberUpdatedState(showPopup)
+  val latestPopupLabel = rememberUpdatedState(popupLabel)
+  val latestPopupKeyRect = rememberUpdatedState(popupKeyRect)
+  val latestPopupAnimation = rememberUpdatedState(popupAnimation)
+  val latestPopupFontSizeSp = rememberUpdatedState(popupFontSizeSp)
+  val latestAccentAlternates = rememberUpdatedState(accentAlternates)
+  val latestAccentSelectedIndex = rememberUpdatedState(accentSelectedIndex)
+  val latestAccentCharScale = rememberUpdatedState(accentCharScale)
+  val latestTheme = rememberUpdatedState(theme)
+  val latestFontFamily = rememberUpdatedState(fontFamily)
+  val latestWidthDp = rememberUpdatedState(totalWidthDp)
+  val latestHeightDp = rememberUpdatedState(totalHeightDp)
+  val latestContentWidthDp = rememberUpdatedState(contentWidthDp)
+  val latestContentHeightDp = rememberUpdatedState(contentHeightDp)
+
+  var popupWindowFailed by remember(hostView) { mutableStateOf(false) }
+
+  val popupHolder = remember(hostView) {
+    val lifecycleOwner = hostView.findViewTreeLifecycleOwner()
+    val viewModelStoreOwner = hostView.findViewTreeViewModelStoreOwner()
+    val savedStateOwner = hostView.findViewTreeSavedStateRegistryOwner()
+
+    val composeView = ComposeView(hostView.context).apply {
+      setViewTreeLifecycleOwner(lifecycleOwner)
+      setViewTreeViewModelStoreOwner(viewModelStoreOwner)
+      setViewTreeSavedStateRegistryOwner(savedStateOwner)
+      setParentCompositionContext(parentContext)
+      if (lifecycleOwner != null) {
+        setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+      } else {
+        setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
+      }
+      setContent {
+        if (latestVisible.value) {
+          androidx.compose.runtime.CompositionLocalProvider(
+            LocalKeyboardFontFamily provides latestFontFamily.value,
+          ) {
+            Box(
+              modifier = Modifier
+                .size(width = latestWidthDp.value, height = latestHeightDp.value)
+                .padding(shadowPaddingDp),
+            ) {
+              val alts = latestAccentAlternates.value
+              val pLabel = latestPopupLabel.value
+              val pRect = latestPopupKeyRect.value
+              if (latestShowAccent.value && alts != null) {
+                AccentSelectorBarCard(
+                  alternates = alts,
+                  selectedIndex = latestAccentSelectedIndex.value,
+                  barHeightDp = latestContentHeightDp.value,
+                  theme = latestTheme.value,
+                  charScale = latestAccentCharScale.value,
+                )
+              } else if (latestShowPopup.value && pLabel != null && pRect != null) {
+                KeyPopupBubbleCard(
+                  label = pLabel,
+                  keyRect = pRect,
+                  bubbleWidthDp = latestContentWidthDp.value,
+                  bubbleHeightDp = latestContentHeightDp.value,
+                  theme = latestTheme.value,
+                  animation = latestPopupAnimation.value,
+                  fontSizeSp = latestPopupFontSizeSp.value,
+                )
+              }
+            }
+          }
+        }
+      }
+    }
+
+    val container = FrameLayout(hostView.context).apply {
+      id = android.R.id.content
+      setViewTreeLifecycleOwner(lifecycleOwner)
+      setViewTreeViewModelStoreOwner(viewModelStoreOwner)
+      setViewTreeSavedStateRegistryOwner(savedStateOwner)
+      addView(
+        composeView,
+        ViewGroup.LayoutParams(
+          ViewGroup.LayoutParams.WRAP_CONTENT,
+          ViewGroup.LayoutParams.WRAP_CONTENT,
+        ),
+      )
+    }
+
+    val window = PopupWindow(container, windowWidthPx, windowHeightPx, false).apply {
+      isTouchable = false
+      isFocusable = false
+      isOutsideTouchable = false
+      isClippingEnabled = false
+      inputMethodMode = PopupWindow.INPUT_METHOD_NOT_NEEDED
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP_MR1) {
+        isAttachedInDecor = false
+      }
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+        windowLayoutType = WindowManager.LayoutParams.TYPE_APPLICATION_SUB_PANEL
+      }
+      setBackgroundDrawable(ColorDrawable(android.graphics.Color.TRANSPARENT))
+      elevation = 0f
+      animationStyle = 0
+    }
+    composeView to window
+  }
+
+  val (popupComposeView, popupWindow) = popupHolder
+  popupComposeView.setParentCompositionContext(parentContext)
+  val hostLoc = remember { IntArray(2) }
+
+  androidx.compose.runtime.SideEffect {
+    val coords = gridCoordinates
+    val canShow =
+      visible &&
+        hostView.isAttachedToWindow &&
+        hostView.windowToken != null &&
+        coords != null &&
+        coords.isAttached
+    if (canShow) {
+      // PopupWindow (isLaidOutInScreen = false) positions relative to hostView's window
+      // (SoftInputWindow in IME mode, Activity window in preview mode). Using getLocationInWindow
+      // avoids double-counting SoftInputWindow's Y offset on screen.
+      hostView.getLocationInWindow(hostLoc)
+      val gridInRoot = coords.positionInRoot()
+      val winX = (hostLoc[0] + gridInRoot.x + localX - shadowPadPx).roundToInt()
+      val winY = (hostLoc[1] + gridInRoot.y + localY - shadowPadPx).roundToInt()
+      if (!popupWindow.isShowing) {
+        popupWindow.width = windowWidthPx
+        popupWindow.height = windowHeightPx
+        val shown = runCatching {
+          popupWindow.showAtLocation(
+            hostView,
+            Gravity.TOP or Gravity.LEFT,
+            winX,
+            winY,
+          )
+        }.onFailure { err ->
+          Log.w("GlideKeyPopup", "PopupWindow.showAtLocation failed", err)
+        }
+        popupWindowFailed = shown.isFailure
+      } else {
+        popupWindowFailed = false
+        runCatching {
+          popupWindow.update(winX, winY, windowWidthPx, windowHeightPx)
+        }.onFailure { err ->
+          Log.w("GlideKeyPopup", "PopupWindow.update failed", err)
+        }
+      }
+    } else {
+      if (popupWindow.isShowing) {
+        runCatching { popupWindow.dismiss() }
+      }
+      if (!visible) {
+        popupWindowFailed = false
+      }
+    }
+  }
+
+  if (popupWindowFailed && visible) {
+    if (accentAlternates != null && accentKeyRect != null) {
+      AccentSelectorBarCard(
+        alternates = accentAlternates,
+        selectedIndex = accentSelectedIndex,
+        barHeightDp = contentHeightDp,
+        theme = theme,
+        charScale = accentCharScale,
+        modifier = Modifier
+          .zIndex(20f)
+          .offset { IntOffset(localX.roundToInt(), localY.roundToInt()) },
+      )
+    } else if (popupLabel != null && popupKeyRect != null) {
+      KeyPopupBubbleCard(
+        label = popupLabel,
+        keyRect = popupKeyRect,
+        bubbleWidthDp = contentWidthDp,
+        bubbleHeightDp = contentHeightDp,
+        theme = theme,
+        animation = popupAnimation,
+        fontSizeSp = popupFontSizeSp,
+        modifier = Modifier
+          .zIndex(20f)
+          .offset { IntOffset(localX.roundToInt(), localY.roundToInt()) },
+      )
+    }
+  }
+
+  DisposableEffect(hostView, popupHolder) {
+    val attachListener = object : View.OnAttachStateChangeListener {
+      override fun onViewAttachedToWindow(v: View) = Unit
+
+      override fun onViewDetachedFromWindow(v: View) {
+        runCatching {
+          if (popupWindow.isShowing) {
+            popupWindow.dismiss()
+          }
+        }
+      }
+    }
+    hostView.addOnAttachStateChangeListener(attachListener)
+    onDispose {
+      hostView.removeOnAttachStateChangeListener(attachListener)
+      runCatching {
+        if (popupWindow.isShowing) {
+          popupWindow.dismiss()
+        }
+      }
+      popupComposeView.disposeComposition()
+    }
+  }
+}
+
+@Composable
+private fun KeyPopupBubbleCard(
   label: String,
   keyRect: Rect,
+  bubbleWidthDp: Dp,
+  bubbleHeightDp: Dp,
   theme: KeyboardThemeSpec,
   animation: KeyPopupAnimation,
-  containerWidthPx: Float,
-  fontSizeSp: Float = 30f,
+  fontSizeSp: Float,
+  modifier: Modifier = Modifier,
 ) {
-  val density = LocalDensity.current
   val animScale = remember(label, keyRect) { Animatable(if (animation == KeyPopupAnimation.NONE) 1f else 0.75f) }
 
   LaunchedEffect(label, keyRect, animation) {
@@ -767,22 +1061,8 @@ fun KeyPopupBubble(
     }
   }
 
-  val keyWidthDp = with(density) { keyRect.width.toDp() }
-  val keyHeightDp = with(density) { keyRect.height.toDp() }
-  val bubbleWidthDp = (keyWidthDp * 1.30f).coerceIn(52.dp, 64.dp)
-  val bubbleHeightDp = (keyHeightDp * 1.32f).coerceIn(58.dp, 72.dp)
-  val bubbleWidthPx = with(density) { bubbleWidthDp.toPx() }
-  val bubbleHeightPx = with(density) { bubbleHeightDp.toPx() }
-  val liftOffsetPx = with(density) { 10.dp.toPx() }
-
-  val targetX = (keyRect.center.x - bubbleWidthPx / 2f)
-    .coerceIn(4f, (containerWidthPx - bubbleWidthPx - 4f).coerceAtLeast(4f))
-  val targetY = keyRect.top - bubbleHeightPx + liftOffsetPx
-
   Box(
-    modifier = Modifier
-      .zIndex(20f)
-      .offset { IntOffset(targetX.roundToInt(), targetY.roundToInt()) }
+    modifier = modifier
       .size(width = bubbleWidthDp, height = bubbleHeightDp)
       .graphicsLayer {
         scaleX = animScale.value
@@ -816,34 +1096,23 @@ fun KeyPopupBubble(
 }
 
 @Composable
-fun AccentSelectorBar(
+private fun AccentSelectorBarCard(
   alternates: List<String>,
   selectedIndex: Int,
-  keyRect: Rect,
+  barHeightDp: Dp,
   theme: KeyboardThemeSpec,
-  containerWidthPx: Float,
-  charScale: Float = 1f,
+  charScale: Float,
+  modifier: Modifier = Modifier,
 ) {
-  val density = LocalDensity.current
   val cellWidthDp = 38.dp
-  val barHeightDp = 48.dp
-  val barWidthPx = with(density) { (cellWidthDp * alternates.size + 8.dp).toPx() }
-  val barHeightPx = with(density) { barHeightDp.toPx() }
-
-  val x = (keyRect.center.x - barWidthPx / 2f)
-    .coerceIn(6f, (containerWidthPx - barWidthPx - 6f).coerceAtLeast(6f))
-  val y = keyRect.top - barHeightPx - with(density) { 6.dp.toPx() }
-
   Row(
-    modifier = Modifier
-      .zIndex(20f)
-      .offset { IntOffset(x.roundToInt(), y.roundToInt()) }
+    modifier = modifier
       .height(barHeightDp)
       .shadow(10.dp, RoundedCornerShape(12.dp), clip = false)
       .clip(RoundedCornerShape(12.dp))
       .background(Color(theme.popupBgColor))
-      .padding(horizontal = 4.dp, vertical = 4.dp)
-      .testTag("accent_selector_bar"),
+      .testTag("accent_selector_bar")
+      .padding(horizontal = 4.dp, vertical = 4.dp),
     verticalAlignment = Alignment.CenterVertically,
   ) {
     alternates.forEachIndexed { idx, ch ->
@@ -866,6 +1135,108 @@ fun AccentSelectorBar(
         )
       }
     }
+  }
+}
+
+@Composable
+fun KeyPopupBubble(
+  label: String,
+  keyRect: Rect,
+  theme: KeyboardThemeSpec,
+  animation: KeyPopupAnimation,
+  containerWidthPx: Float,
+  gridCoordinates: LayoutCoordinates? = null,
+  fontSizeSp: Float = 30f,
+) {
+  val density = LocalDensity.current
+  val keyWidthDp = with(density) { keyRect.width.toDp() }
+  val keyHeightDp = with(density) { keyRect.height.toDp() }
+  val bubbleWidthDp = (keyWidthDp * 1.30f).coerceIn(52.dp, 64.dp)
+  val bubbleHeightDp = (keyHeightDp * 1.32f).coerceIn(58.dp, 72.dp)
+  val bubbleWidthPx = with(density) { bubbleWidthDp.toPx() }
+  val bubbleHeightPx = with(density) { bubbleHeightDp.toPx() }
+  val liftOffsetPx = with(density) { 10.dp.toPx() }
+
+  val targetX = (keyRect.center.x - bubbleWidthPx / 2f)
+    .coerceIn(4f, (containerWidthPx - bubbleWidthPx - 4f).coerceAtLeast(4f))
+  val targetY = keyRect.top - bubbleHeightPx + liftOffsetPx
+
+  if (gridCoordinates != null && gridCoordinates.isAttached) {
+    KeyboardOverlayPopupHost(
+      popupLabel = label,
+      popupKeyRect = keyRect,
+      popupAnimation = animation,
+      popupFontSizeSp = fontSizeSp,
+      accentAlternates = null,
+      accentSelectedIndex = 0,
+      accentKeyRect = null,
+      accentCharScale = 1f,
+      theme = theme,
+      containerWidthPx = containerWidthPx,
+      gridCoordinates = gridCoordinates,
+    )
+  } else {
+    KeyPopupBubbleCard(
+      label = label,
+      keyRect = keyRect,
+      bubbleWidthDp = bubbleWidthDp,
+      bubbleHeightDp = bubbleHeightDp,
+      theme = theme,
+      animation = animation,
+      fontSizeSp = fontSizeSp,
+      modifier = Modifier
+        .zIndex(20f)
+        .offset { IntOffset(targetX.roundToInt(), targetY.roundToInt()) },
+    )
+  }
+}
+
+@Composable
+fun AccentSelectorBar(
+  alternates: List<String>,
+  selectedIndex: Int,
+  keyRect: Rect,
+  theme: KeyboardThemeSpec,
+  containerWidthPx: Float,
+  gridCoordinates: LayoutCoordinates? = null,
+  charScale: Float = 1f,
+) {
+  val density = LocalDensity.current
+  val cellWidthDp = 38.dp
+  val barHeightDp = 48.dp
+  val barWidthDp = cellWidthDp * alternates.size + 8.dp
+  val barWidthPx = with(density) { barWidthDp.toPx() }
+  val barHeightPx = with(density) { barHeightDp.toPx() }
+
+  val x = (keyRect.center.x - barWidthPx / 2f)
+    .coerceIn(6f, (containerWidthPx - barWidthPx - 6f).coerceAtLeast(6f))
+  val y = keyRect.top - barHeightPx - with(density) { 6.dp.toPx() }
+
+  if (gridCoordinates != null && gridCoordinates.isAttached) {
+    KeyboardOverlayPopupHost(
+      popupLabel = null,
+      popupKeyRect = null,
+      popupAnimation = KeyPopupAnimation.NONE,
+      popupFontSizeSp = 30f,
+      accentAlternates = alternates,
+      accentSelectedIndex = selectedIndex,
+      accentKeyRect = keyRect,
+      accentCharScale = charScale,
+      theme = theme,
+      containerWidthPx = containerWidthPx,
+      gridCoordinates = gridCoordinates,
+    )
+  } else {
+    AccentSelectorBarCard(
+      alternates = alternates,
+      selectedIndex = selectedIndex,
+      barHeightDp = barHeightDp,
+      theme = theme,
+      charScale = charScale,
+      modifier = Modifier
+        .zIndex(20f)
+        .offset { IntOffset(x.roundToInt(), y.roundToInt()) },
+    )
   }
 }
 
