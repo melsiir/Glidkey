@@ -10,14 +10,23 @@ import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.widget.PopupWindow
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.down
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.moveBy
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.up
 import androidx.test.core.app.ApplicationProvider
 import com.example.ime.GlideKeyImeService
+import com.example.keyboard.engine.GlideKeyController
+import com.example.keyboard.engine.SandboxInputTarget
+import com.example.keyboard.engine.WordDictionary
+import com.example.keyboard.theme.KeyboardSettings
+import com.example.keyboard.ui.AppleStyleKeyboard
+import com.example.keyboard.ui.resolveLetterAlternates
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -105,5 +114,64 @@ class ExampleRobolectricTest {
     assertTrue("Expected IME PopupWindow to dismiss on release", !popupWindow.isShowing)
     composeRule.runOnUiThread { dialog.dismiss() }
     serviceController.destroy()
+  }
+
+  @Test
+  @Config(sdk = [36], qualifiers = "ar")
+  fun `long press accent selection stays left-to-right under RTL Arabic locale`() {
+    val target = SandboxInputTarget()
+    val controller =
+      GlideKeyController(
+        dictionary = WordDictionary(emptyList()),
+        inputTarget = target,
+      )
+
+    composeRule.setContent {
+      AppleStyleKeyboard(
+        controller = controller,
+        settings = KeyboardSettings(
+          showSuggestionStrip = false,
+          keyboardTopCurveEnabled = true,
+          keyPopupEnabled = true,
+        ),
+        isSystemDark = false,
+      )
+    }
+
+    composeRule.waitForIdle()
+    val keyE = composeRule.onNodeWithTag("key_e")
+    keyE.assertIsDisplayed()
+    keyE.performTouchInput { down(center) }
+    composeRule.mainClock.advanceTimeBy(450L)
+    composeRule.waitForIdle()
+
+    composeRule.onNodeWithTag("accent_selector_bar").assertIsDisplayed()
+    val cell0 = composeRule.onNodeWithTag("accent_cell_0").getBoundsInRoot()
+    val cell1 = composeRule.onNodeWithTag("accent_cell_1").getBoundsInRoot()
+    val cell2 = composeRule.onNodeWithTag("accent_cell_2").getBoundsInRoot()
+
+    assertTrue(
+      "Expected accent_cell_0 (${cell0.left}) to be visually left of accent_cell_1 (${cell1.left}) even under RTL locale",
+      cell0.left < cell1.left,
+    )
+    assertTrue(
+      "Expected accent_cell_1 (${cell1.left}) to be visually left of accent_cell_2 (${cell2.left}) even under RTL locale",
+      cell1.left < cell2.left,
+    )
+
+    // Swipe right onto the rightmost cells, then release and verify a higher-index alternate is committed.
+    val alternates = resolveLetterAlternates("e", uppercase = false)
+    keyE.performTouchInput {
+      moveBy(Offset(140f, 0f))
+      up()
+    }
+    composeRule.waitForIdle()
+
+    val committed = target.state.value.text.trimEnd()
+    val committedIdx = alternates.indexOf(committed)
+    assertTrue(
+      "Expected right swipe to pick an alternate to the right of index 0 in $alternates, got '$committed'",
+      committedIdx > 0,
+    )
   }
 }

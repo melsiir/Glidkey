@@ -65,8 +65,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -778,6 +780,55 @@ private fun LiveThemePreviewCard(
               }
             }
           }
+        }
+        if (topCurveEnabled) {
+          Box(
+            modifier = Modifier
+              .matchParentSize()
+              .clip(previewShape)
+              .drawBehind {
+                val r = 28.dp.toPx().coerceAtMost(size.width * 0.45f)
+                val strokeW = 1.dp.toPx()
+                val inset = strokeW * 0.5f + 0.25.dp.toPx()
+                if (size.width <= strokeW * 2f || size.height <= strokeW * 2f || r <= inset + 1f) {
+                  return@drawBehind
+                }
+                val edgeFadeBottom = (r * 2.5f).coerceAtMost(size.height * 0.55f).coerceAtLeast(r)
+                val topAlpha = if (theme.isDark) 0.24f else 0.52f
+                val cornerAlpha = if (theme.isDark) 0.18f else 0.38f
+                val rFraction =
+                  ((r - inset) / (edgeFadeBottom - inset).coerceAtLeast(1f)).coerceIn(0.05f, 0.95f)
+                val path = Path().apply {
+                  moveTo(inset, edgeFadeBottom)
+                  lineTo(inset, r)
+                  arcTo(
+                    rect = Rect(inset, inset, 2f * r - inset, 2f * r - inset),
+                    startAngleDegrees = 180f,
+                    sweepAngleDegrees = 90f,
+                    forceMoveTo = false,
+                  )
+                  lineTo(size.width - r, inset)
+                  arcTo(
+                    rect = Rect(size.width - 2f * r + inset, inset, size.width - inset, 2f * r - inset),
+                    startAngleDegrees = 270f,
+                    sweepAngleDegrees = 90f,
+                    forceMoveTo = false,
+                  )
+                  lineTo(size.width - inset, edgeFadeBottom)
+                }
+                drawPath(
+                  path = path,
+                  brush = Brush.verticalGradient(
+                    0f to Color.White.copy(alpha = topAlpha),
+                    rFraction to Color.White.copy(alpha = cornerAlpha),
+                    1f to Color.Transparent,
+                    startY = inset,
+                    endY = edgeFadeBottom,
+                  ),
+                  style = Stroke(width = strokeW, cap = StrokeCap.Round),
+                )
+              },
+          )
         }
       }
     }

@@ -694,7 +694,6 @@ fun AppleStyleKeyboard(
       bottomEnd = 0.dp,
     )
   val stripHorizontalInset = if (topCurveActive) 10.dp else 6.dp
-  val topCurveHighlightColor = Color.White.copy(alpha = if (theme.isDark) 0.12f else 0.36f)
 
   LaunchedEffect(isFloating) {
     if (!isFloating) {
@@ -760,20 +759,58 @@ fun AppleStyleKeyboard(
           Box(
             modifier = Modifier
               .matchParentSize()
+              .clip(trayOuterShape)
               .zIndex(2f)
               .drawBehind {
                 val r = topCurveRadiusDp.toPx().coerceAtMost(size.width * 0.45f)
-                val strokeW = 0.75.dp.toPx()
-                val inset = strokeW * 0.5f
-                val path = Path().apply {
-                  moveTo(inset, r)
-                  quadraticTo(inset, inset, r, inset)
-                  lineTo(size.width - r, inset)
-                  quadraticTo(size.width - inset, inset, size.width - inset, r)
+                val strokeW = 1.dp.toPx()
+                val inset = strokeW * 0.5f + 0.25.dp.toPx()
+                if (size.width <= strokeW * 2f || size.height <= strokeW * 2f || r <= inset + 1f) {
+                  return@drawBehind
                 }
+                val edgeFadeBottom = (r * 3.0f).coerceAtMost(size.height * 0.55f).coerceAtLeast(r)
+                val topAlpha = if (theme.isDark) 0.24f else 0.52f
+                val cornerAlpha = if (theme.isDark) 0.18f else 0.38f
+                val rFraction =
+                  ((r - inset) / (edgeFadeBottom - inset).coerceAtLeast(1f)).coerceIn(0.05f, 0.95f)
+                val path = Path().apply {
+                  moveTo(inset, edgeFadeBottom)
+                  lineTo(inset, r)
+                  arcTo(
+                    rect = androidx.compose.ui.geometry.Rect(
+                      left = inset,
+                      top = inset,
+                      right = 2f * r - inset,
+                      bottom = 2f * r - inset,
+                    ),
+                    startAngleDegrees = 180f,
+                    sweepAngleDegrees = 90f,
+                    forceMoveTo = false,
+                  )
+                  lineTo(size.width - r, inset)
+                  arcTo(
+                    rect = androidx.compose.ui.geometry.Rect(
+                      left = size.width - 2f * r + inset,
+                      top = inset,
+                      right = size.width - inset,
+                      bottom = 2f * r - inset,
+                    ),
+                    startAngleDegrees = 270f,
+                    sweepAngleDegrees = 90f,
+                    forceMoveTo = false,
+                  )
+                  lineTo(size.width - inset, edgeFadeBottom)
+                }
+                val rimBrush = Brush.verticalGradient(
+                  0f to Color.White.copy(alpha = topAlpha),
+                  rFraction to Color.White.copy(alpha = cornerAlpha),
+                  1f to Color.Transparent,
+                  startY = inset,
+                  endY = edgeFadeBottom,
+                )
                 drawPath(
                   path = path,
-                  color = topCurveHighlightColor,
+                  brush = rimBrush,
                   style = Stroke(width = strokeW, cap = StrokeCap.Round),
                 )
               }
@@ -1755,6 +1792,7 @@ private fun QwertyGridOnly(
       .pointerInput(effectiveGestureEnabled, language, cancelToken) {
         val touchSlopPx = with(density) { 14.dp.toPx() }
         val accentCellPx = with(density) { 38.dp.toPx() }
+        val accentBarPadPx = with(density) { 4.dp.toPx() }
 
         awaitEachGesture {
           val down = awaitFirstDown(requireUnconsumed = false)
@@ -1907,11 +1945,14 @@ private fun QwertyGridOnly(
                 val base = accentBaseRect
                 val opts = accentOptions
                 if (base != null && opts != null) {
-                  val barWidth = opts.size * accentCellPx
+                  val barWidth = opts.size * accentCellPx + accentBarPadPx * 2f
                   val barLeft =
                     (base.center.x - barWidth / 2f)
                       .coerceIn(6f, (gridWidthPx - barWidth - 6f).coerceAtLeast(6f))
-                  val idx = ((currPos.x - barLeft) / accentCellPx).toInt().coerceIn(0, opts.lastIndex)
+                  val idx =
+                    ((currPos.x - (barLeft + accentBarPadPx)) / accentCellPx)
+                      .toInt()
+                      .coerceIn(0, opts.lastIndex)
                   accentSelectedIndex = idx
                 }
                 change.consume()
@@ -2250,6 +2291,7 @@ private fun SymbolsGridOnly(
   val currentBackspaceRepeatEndOverride by rememberUpdatedState(onBackspaceRepeatEndOverride)
   val maxDistPx = with(density) { 26.dp.toPx() }
   val accentCellPx = with(density) { 38.dp.toPx() }
+  val accentBarPadPx = with(density) { 4.dp.toPx() }
 
   fun Modifier.trackSymHit(id: String): Modifier =
     this.onGloballyPositioned { coords -> bounds.updateChild(id, coords) }
@@ -2396,12 +2438,14 @@ private fun SymbolsGridOnly(
                 val base = symAltRect
                 val opts = symAlternates
                 if (base != null && opts != null) {
-                  val barWidth = opts.size * accentCellPx
+                  val barWidth = opts.size * accentCellPx + accentBarPadPx * 2f
                   val barLeft =
                     (base.center.x - barWidth / 2f)
                       .coerceIn(6f, (gridWidthPx - barWidth - 6f).coerceAtLeast(6f))
                   symAltIndex =
-                    ((change.position.x - barLeft) / accentCellPx).toInt().coerceIn(0, opts.lastIndex)
+                    ((change.position.x - (barLeft + accentBarPadPx)) / accentCellPx)
+                      .toInt()
+                      .coerceIn(0, opts.lastIndex)
                 }
                 change.consume()
               }

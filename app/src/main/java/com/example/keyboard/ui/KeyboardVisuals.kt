@@ -39,6 +39,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -79,7 +80,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -839,6 +842,7 @@ fun KeyboardOverlayPopupHost(
     val savedStateOwner = hostView.findViewTreeSavedStateRegistryOwner()
 
     val composeView = ComposeView(hostView.context).apply {
+      layoutDirection = View.LAYOUT_DIRECTION_LTR
       setViewTreeLifecycleOwner(lifecycleOwner)
       setViewTreeViewModelStoreOwner(viewModelStoreOwner)
       setViewTreeSavedStateRegistryOwner(savedStateOwner)
@@ -850,7 +854,8 @@ fun KeyboardOverlayPopupHost(
       }
       setContent {
         if (latestVisible.value) {
-          androidx.compose.runtime.CompositionLocalProvider(
+          CompositionLocalProvider(
+            LocalLayoutDirection provides LayoutDirection.Ltr,
             LocalKeyboardFontFamily provides latestFontFamily.value,
           ) {
             Box(
@@ -888,6 +893,7 @@ fun KeyboardOverlayPopupHost(
 
     val container = FrameLayout(hostView.context).apply {
       id = android.R.id.content
+      layoutDirection = View.LAYOUT_DIRECTION_LTR
       setViewTreeLifecycleOwner(lifecycleOwner)
       setViewTreeViewModelStoreOwner(viewModelStoreOwner)
       setViewTreeSavedStateRegistryOwner(savedStateOwner)
@@ -1105,34 +1111,37 @@ private fun AccentSelectorBarCard(
   modifier: Modifier = Modifier,
 ) {
   val cellWidthDp = 38.dp
-  Row(
-    modifier = modifier
-      .height(barHeightDp)
-      .shadow(10.dp, RoundedCornerShape(12.dp), clip = false)
-      .clip(RoundedCornerShape(12.dp))
-      .background(Color(theme.popupBgColor))
-      .testTag("accent_selector_bar")
-      .padding(horizontal = 4.dp, vertical = 4.dp),
-    verticalAlignment = Alignment.CenterVertically,
-  ) {
-    alternates.forEachIndexed { idx, ch ->
-      val active = idx == selectedIndex
-      Box(
-        modifier = Modifier
-          .width(cellWidthDp)
-          .fillMaxHeight()
-          .clip(RoundedCornerShape(8.dp))
-          .background(if (active) Color(theme.accentColor) else Color.Transparent),
-        contentAlignment = Alignment.Center,
-      ) {
-        Text(
-          text = ch,
-          color = if (active) Color.White else Color(theme.popupTextColor),
-          fontFamily = LocalKeyboardFontFamily.current,
-          fontWeight = FontWeight.Normal,
-          fontSize = (21f * charScale.coerceIn(0.8f, 1.2f)).sp,
-          style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)),
-        )
+  CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+    Row(
+      modifier = modifier
+        .height(barHeightDp)
+        .shadow(10.dp, RoundedCornerShape(12.dp), clip = false)
+        .clip(RoundedCornerShape(12.dp))
+        .background(Color(theme.popupBgColor))
+        .testTag("accent_selector_bar")
+        .padding(horizontal = 4.dp, vertical = 4.dp),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      alternates.forEachIndexed { idx, ch ->
+        val active = idx == selectedIndex
+        Box(
+          modifier = Modifier
+            .width(cellWidthDp)
+            .fillMaxHeight()
+            .clip(RoundedCornerShape(8.dp))
+            .background(if (active) Color(theme.accentColor) else Color.Transparent)
+            .testTag("accent_cell_$idx"),
+          contentAlignment = Alignment.Center,
+        ) {
+          Text(
+            text = ch,
+            color = if (active) Color.White else Color(theme.popupTextColor),
+            fontFamily = LocalKeyboardFontFamily.current,
+            fontWeight = FontWeight.Normal,
+            fontSize = (21f * charScale.coerceIn(0.8f, 1.2f)).sp,
+            style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)),
+          )
+        }
       }
     }
   }
