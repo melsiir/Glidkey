@@ -62,11 +62,12 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
@@ -121,6 +122,7 @@ internal fun computeAnchoredResizeDelta(
   densityPxPerDp: Float,
   isFloating: Boolean,
   maxOffsetYDp: Float,
+  baseHeightScale: Float = 1f,
 ): AnchoredResizeResult {
   val safeContainerW = containerWidthPx.coerceAtLeast(240f)
   val safeBaseH = baseHeightPx.coerceAtLeast(120f)
@@ -159,7 +161,12 @@ internal fun computeAnchoredResizeDelta(
         KeyboardSettings.ONE_HANDED_HEIGHT_MAX,
       )
     if (!edge.fromTop) {
-      val appliedDeltaDp = ((nextHeight - currentHeightScale) * safeBaseH) / safeDensity
+      val prevClampedTotal = (baseHeightScale * currentHeightScale).coerceIn(0.65f, 1.65f)
+      val nextClampedTotal = (baseHeightScale * nextHeight).coerceIn(0.65f, 1.65f)
+      val effectiveDelta =
+        if (baseHeightScale > 0.01f) (nextClampedTotal - prevClampedTotal) / baseHeightScale
+        else nextHeight - currentHeightScale
+      val appliedDeltaDp = (effectiveDelta * safeBaseH) / safeDensity
       nextYDp = (currentOffsetYDp - appliedDeltaDp).coerceIn(0f, maxOffsetYDp)
     }
   }
@@ -403,10 +410,15 @@ private fun CornerResizeHandle(
     label = "corner_bracket_min_arm",
   )
 
-  // Concentric centerline radii matching the blue rounded border's exact corner arc center
+  // Fixed outer hit-box size so activating drag never shifts the touch bounds under the finger
   val halfStroke = strokeWidth * 0.5f
   val rXDp = (cornerRadius + offsetX - halfStroke).coerceAtLeast(0.dp)
   val rYDp = (cornerRadius + offsetY - halfStroke).coerceAtLeast(0.dp)
+  val maxHalfStroke = 2.25.dp
+  val maxRXDp = (cornerRadius + offsetX - maxHalfStroke).coerceAtLeast(0.dp)
+  val maxRYDp = (cornerRadius + offsetY - maxHalfStroke).coerceAtLeast(0.dp)
+  val boxWidthDp = maxOf(maxHalfStroke + maxRXDp + 10.dp, 24.dp)
+  val boxHeightDp = maxOf(maxHalfStroke + maxRYDp + 10.dp, 24.dp)
   val canvasWidthDp = maxOf(halfStroke + rXDp + straightArm, minArm)
   val canvasHeightDp = maxOf(halfStroke + rYDp + straightArm, minArm)
   val alignment =
@@ -419,7 +431,7 @@ private fun CornerResizeHandle(
 
   Box(
     modifier = modifier
-      .size(width = canvasWidthDp, height = canvasHeightDp)
+      .size(width = boxWidthDp, height = boxHeightDp)
       .resizePointerTracker(
         edge = edge,
         onDragStateChange = { isDragging = it },
@@ -513,18 +525,20 @@ private fun CornerResizeHandle(
 }
 
 /**
- * Converts a local pointer position to physical screen coordinates so IME window resizing
- * or repositioning never shifts the gesture origin and causes feedback oscillation.
+ * Maps a local pointer coordinate into a bottom-anchored root coordinate frame where
+ * Y is measured downward as `-distanceFromBottom`. Because Android IME windows are
+ * bottom-anchored, growing or shrinking a WRAP_CONTENT IME window shifts both rootHeight
+ * and rootY by the same amount in the same layout frame, canceling out relayout oscillation
+ * without relying on lagging WindowManager getLocationOnScreen() offsets.
  */
-private fun pointerScreenPosition(
-  view: android.view.View,
+private fun pointerBottomAnchoredPosition(
   coords: LayoutCoordinates?,
   localPosition: Offset,
-  scratchLoc: IntArray,
 ): Offset {
-  val rootPos = coords?.localToRoot(localPosition) ?: localPosition
-  view.getLocationOnScreen(scratchLoc)
-  return Offset(rootPos.x + scratchLoc[0], rootPos.y + scratchLoc[1])
+  if (coords == null || !coords.isAttached) return localPosition
+  val rootPos = coords.localToRoot(localPosition)
+  val rootHeight = coords.findRootCoordinates().size.height.toFloat()
+  return Offset(rootPos.x, -(rootHeight - rootPos.y))
 }
 
 @Composable
@@ -535,7 +549,6 @@ private fun Modifier.resizePointerTracker(
   onDelta: (ResizeEdge, Float, Float) -> Unit,
   onEnd: () -> Unit,
 ): Modifier {
-  val view = LocalView.current
   val currentEdge by rememberUpdatedState(edge)
   val currentOnStart by rememberUpdatedState(onStart)
   val currentOnDelta by rememberUpdatedState(onDelta)
@@ -546,19 +559,20 @@ private fun Modifier.resizePointerTracker(
   return this
     .onGloballyPositioned { coords = it }
     .pointerInput(currentEdge) {
-      val screenLoc = IntArray(2)
       awaitEachGesture {
-        val down = awaitFirstDown(requireUnconsumed = false)
-        val startScreen = pointerScreenPosition(view, coords, down.position, screenLoc)
+        // Consume on Initial pass so underlying keys (e.g. Return/123) never fire or dismiss resize mode
+        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        down.consume()
+        val startPos = pointerBottomAnchoredPosition(coords, down.position)
         var lastTotalDx = 0f
         var lastTotalDy = 0f
         currentOnDragState(true)
         currentOnStart()
         try {
           drag(down.id) { change ->
-            val currentScreen = pointerScreenPosition(view, coords, change.position, screenLoc)
-            val totalDx = currentScreen.x - startScreen.x
-            val totalDy = currentScreen.y - startScreen.y
+            val currentPos = pointerBottomAnchoredPosition(coords, change.position)
+            val totalDx = currentPos.x - startPos.x
+            val totalDy = currentPos.y - startPos.y
             if (totalDx != lastTotalDx || totalDy != lastTotalDy) {
               lastTotalDx = totalDx
               lastTotalDy = totalDy
@@ -735,7 +749,6 @@ fun OneHandedEditOverlay(
   val pillBg =
     Color(theme.specialKeyColor).copy(alpha = (0.72f - transparency * 0.2f).coerceIn(0.42f, 0.85f))
 
-  val view = LocalView.current
   val currentOnMoveStart by rememberUpdatedState(onMoveStart)
   val currentOnMoveDelta by rememberUpdatedState(onMoveDelta)
   val currentOnMoveEnd by rememberUpdatedState(onMoveEnd)
@@ -768,19 +781,19 @@ fun OneHandedEditOverlay(
         .onGloballyPositioned { dragCoords = it }
         .semantics { contentDescription = "Drag to move one-handed keyboard" }
         .pointerInput(Unit) {
-          val screenLoc = IntArray(2)
           awaitEachGesture {
-            val down = awaitFirstDown(requireUnconsumed = false)
-            val startScreen = pointerScreenPosition(view, dragCoords, down.position, screenLoc)
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            down.consume()
+            val startPos = pointerBottomAnchoredPosition(dragCoords, down.position)
             var lastTotalDx = 0f
             var lastTotalDy = 0f
             isMoving = true
             currentOnMoveStart()
             try {
               drag(down.id) { change ->
-                val currentScreen = pointerScreenPosition(view, dragCoords, change.position, screenLoc)
-                val totalDx = currentScreen.x - startScreen.x
-                val totalDy = currentScreen.y - startScreen.y
+                val currentPos = pointerBottomAnchoredPosition(dragCoords, change.position)
+                val totalDx = currentPos.x - startPos.x
+                val totalDy = currentPos.y - startPos.y
                 if (totalDx != lastTotalDx || totalDy != lastTotalDy) {
                   lastTotalDx = totalDx
                   lastTotalDy = totalDy
@@ -903,7 +916,6 @@ fun FloatingKeyboardFooter(
     Color(theme.specialKeyColor).copy(
       alpha = (0.64f - transparency * 0.22f).coerceIn(0.32f, 0.78f)
     )
-  val view = LocalView.current
   val viewConfig = LocalViewConfiguration.current
   val scope = rememberCoroutineScope()
 
@@ -963,12 +975,13 @@ fun FloatingKeyboardFooter(
             }
           }
           .pointerInput(viewConfig.touchSlop) {
-            val screenLoc = IntArray(2)
             awaitEachGesture {
-              val down = awaitFirstDown(requireUnconsumed = false)
+              val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+              down.consume()
               val downLocal = down.position
+              val startAnchored = pointerBottomAnchoredPosition(handleCoords, downLocal)
+              var lastAnchored = startAnchored
               var lastRoot = handleCoords?.localToRoot(downLocal) ?: downLocal
-              var lastScreen = pointerScreenPosition(view, handleCoords, downLocal, screenLoc)
               var isDragSession = false
               var dragEnded = false
 
@@ -985,8 +998,8 @@ fun FloatingKeyboardFooter(
                 while (true) {
                   val event = awaitPointerEvent()
                   val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                  val currentAnchored = pointerBottomAnchoredPosition(handleCoords, change.position)
                   val currentRoot = handleCoords?.localToRoot(change.position) ?: change.position
-                  val currentScreen = pointerScreenPosition(view, handleCoords, change.position, screenLoc)
 
                   if (!change.pressed) {
                     holdJob.cancel()
@@ -1000,16 +1013,19 @@ fun FloatingKeyboardFooter(
                     break
                   }
 
-                  if (!isDragSession && (currentScreen - lastScreen).getDistance() > viewConfig.touchSlop) {
+                  if (
+                    !isDragSession &&
+                      (currentAnchored - startAnchored).getDistance() > viewConfig.touchSlop
+                  ) {
                     holdJob.cancel()
                     isDragSession = true
                     currentOnDragStart(lastRoot)
                   }
 
                   if (isDragSession) {
-                    val dx = currentScreen.x - lastScreen.x
-                    val dy = currentScreen.y - lastScreen.y
-                    lastScreen = currentScreen
+                    val dx = currentAnchored.x - lastAnchored.x
+                    val dy = currentAnchored.y - lastAnchored.y
+                    lastAnchored = currentAnchored
                     lastRoot = currentRoot
                     if (dx != 0f || dy != 0f) {
                       currentOnDragMove(dx, dy, currentRoot)

@@ -905,6 +905,7 @@ fun AppleStyleKeyboard(
   val charScale = (settings.characterSizeScale * oneHandedCharFactor).coerceIn(0.70f, 1.35f)
 
   fun dismissResizeOverlays() {
+    if (isResizingOneHanded || isResizingFloating || isDraggingFloating) return
     if (isOneHandedResizeActive) isOneHandedResizeActive = false
     if (isFloatingResizeActive) isFloatingResizeActive = false
   }
@@ -1159,8 +1160,13 @@ fun AppleStyleKeyboard(
 
       val dockedVerticalOffsetDp =
         if (isOneHanded && !isFloating) localOneHandedVerticalOffsetDp.dp else 0.dp
-      val editOverlayReservedTopDp =
-        if (isOneHanded && !isFloating && isOneHandedResizeActive) 62.dp else 0.dp
+      val arenaTopPadding =
+        when {
+          isOneHanded && !isFloating && isOneHandedResizeActive ->
+            if (topCurveActive) 8.dp else 4.dp
+          topCurveActive -> 4.dp
+          else -> 0.dp
+        }
       val arenaModifier =
         if (isFloating) {
           Modifier
@@ -1180,7 +1186,7 @@ fun AppleStyleKeyboard(
             .padding(
               start = sideMargin,
               end = sideMargin,
-              top = maxOf(editOverlayReservedTopDp, if (topCurveActive) 4.dp else 0.dp),
+              top = arenaTopPadding,
               bottom = bottomMargin + dockedVerticalOffsetDp,
             )
         }
@@ -1355,6 +1361,7 @@ fun AppleStyleKeyboard(
               densityPxPerDp = density.density,
               isFloating = isFloating,
               maxOffsetYDp = maxYDp,
+              baseHeightScale = baseHeightScale,
             )
           setOneHandedWidthState(result.widthFraction, false)
           setOneHandedHeightState(result.heightScale, false)
@@ -1365,68 +1372,6 @@ fun AppleStyleKeyboard(
           } else {
             setOneHandedVerticalOffsetState(result.offsetYDp, false)
           }
-        }
-
-        // Floating edit bar rendered OUTSIDE the keyboard card so opening/closing resizer mode
-        // never changes keyboard card height, width, key positions, or triggers a jump.
-        if (isOneHanded && !isFloating && isOneHandedResizeActive) {
-          val overlayGapPx = with(density) { 12.dp.toPx() }.roundToInt()
-          OneHandedEditOverlay(
-            widthFraction = localOneHandedWidth,
-            heightScale = localOneHandedHeightScale,
-            theme = theme,
-            transparency = transparency,
-            onMoveStart = {
-              moveStartOffsetY = localOneHandedVerticalOffsetDp
-              dockedMoveAccumDxPx = 0f
-              lastMoveTotalDxPx = 0f
-            },
-            onMoveDelta = { totalDxPx, totalDyPx ->
-              val dyDp = with(density) { (-totalDyPx).toDp().value }
-              setOneHandedVerticalOffsetState(moveStartOffsetY + dyDp, false)
-
-              val stepDxPx = totalDxPx - lastMoveTotalDxPx
-              lastMoveTotalDxPx = totalDxPx
-              dockedMoveAccumDxPx += stepDxPx
-              val flipThresholdPx = with(density) { 52.dp.toPx() }
-              if (localOneHandedMode == OneHandedMode.LEFT && dockedMoveAccumDxPx > flipThresholdPx) {
-                dockedMoveAccumDxPx = 0f
-                setOneHandedModeState(OneHandedMode.RIGHT)
-                if (currentSettings.hapticFeedbackEnabled) {
-                  view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                }
-              } else if (localOneHandedMode == OneHandedMode.RIGHT && dockedMoveAccumDxPx < -flipThresholdPx) {
-                dockedMoveAccumDxPx = 0f
-                setOneHandedModeState(OneHandedMode.LEFT)
-                if (currentSettings.hapticFeedbackEnabled) {
-                  view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                }
-              }
-            },
-            onMoveEnd = {
-              dockedMoveAccumDxPx = 0f
-              lastMoveTotalDxPx = 0f
-              onSetOneHandedVerticalOffsetDp?.invoke(localOneHandedVerticalOffsetDp)
-            },
-            onReset = {
-              performTapFeedback(KeyClickKind.MODIFIER, playSound = false, dismissResize = false)
-              setOneHandedWidthState(KeyboardSettings.DEFAULT_ONE_HANDED_WIDTH, true)
-              setOneHandedHeightState(KeyboardSettings.DEFAULT_ONE_HANDED_HEIGHT_SCALE, true)
-              setOneHandedVerticalOffsetState(KeyboardSettings.DEFAULT_ONE_HANDED_VERTICAL_OFFSET_DP, true)
-            },
-            onDone = {
-              performTapFeedback(KeyClickKind.MODIFIER, playSound = false)
-              isOneHandedResizeActive = false
-            },
-            modifier = Modifier
-              .width(animatedKeyboardWidth)
-              .align(Alignment.BottomStart)
-              .offset {
-                val x = (gutterWidthPx * sideFraction.value).roundToInt()
-                IntOffset(x, -(dockedHeightPx + overlayGapPx))
-              }
-              .zIndex(8f),
-          )
         }
 
         val outerWrapperModifier =
@@ -1501,50 +1446,115 @@ fun AppleStyleKeyboard(
 
         val isDockedLeft = localOneHandedMode == OneHandedMode.LEFT
         val isDockedRight = localOneHandedMode == OneHandedMode.RIGHT
-        ResizableKeyboardFrame(
-          isResizeActive =
-            if (isFloating) isFloatingResizeActive && !isDraggingFloating
-            else isOneHanded && isOneHandedResizeActive,
-          cornerRadius = if (isFloating) 20.dp else topCurveRadiusDp,
-          topCornerRadius = if (isFloating) 20.dp else topCurveRadiusDp,
-          bottomCornerRadius = if (isFloating) 20.dp else 0.dp,
-          theme = theme,
-          showBottomEdge = !isFloating,
-          outerPadding = if (isFloating) floatingOuterPad else 0.dp,
-          leftOutsideOffset = if (isFloating || isDockedRight) 5.dp else if (isDockedLeft) 1.dp else 5.dp,
-          rightOutsideOffset = if (isFloating || isDockedLeft) 5.dp else if (isDockedRight) 1.dp else 5.dp,
-          topOutsideOffset = 5.dp,
-          bottomOutsideOffset = if (isFloating || bottomMargin >= 6.dp) 5.dp else 1.dp,
-          onResizeStart = {
-            resizeStartWidth = localOneHandedWidth
-            resizeStartHeight = localOneHandedHeightScale
-            resizeStartFloatingX = localFloatingXFraction
-            resizeStartOffsetY =
-              if (isFloating) localFloatingYDp else localOneHandedVerticalOffsetDp
-            if (isFloating) {
-              isResizingFloating = true
-              floatingInteractionTick++
-            } else {
-              isResizingOneHanded = true
-            }
-          },
-          onResizeDelta = handleResizerDelta,
-          onResizeEnd = {
-            if (isFloating) {
-              isResizingFloating = false
-              floatingInteractionTick++
-              onSetOneHandedWidthFraction?.invoke(localOneHandedWidth)
-              onSetOneHandedHeightScale?.invoke(localOneHandedHeightScale)
-              onSetFloatingPosition?.invoke(localFloatingXFraction, localFloatingYDp)
-            } else {
-              isResizingOneHanded = false
-              onSetOneHandedWidthFraction?.invoke(localOneHandedWidth)
-              onSetOneHandedHeightScale?.invoke(localOneHandedHeightScale)
-              onSetOneHandedVerticalOffsetDp?.invoke(localOneHandedVerticalOffsetDp)
-            }
-          },
-          modifier = outerWrapperModifier,
-        ) {
+        val dockedFrameCornerRadius =
+          if (isOneHanded && !isFloating) {
+            if (topCurveActive) topCurveRadiusDp else 16.dp
+          } else {
+            topCurveRadiusDp
+          }
+        Column(modifier = outerWrapperModifier) {
+          // Rendered synchronously above the keyboard card so resize/move never causes 1-frame HUD lag
+          if (isOneHanded && !isFloating && isOneHandedResizeActive) {
+            OneHandedEditOverlay(
+              widthFraction = localOneHandedWidth,
+              heightScale = localOneHandedHeightScale,
+              theme = theme,
+              transparency = transparency,
+              onMoveStart = {
+                moveStartOffsetY = localOneHandedVerticalOffsetDp
+                dockedMoveAccumDxPx = 0f
+                lastMoveTotalDxPx = 0f
+              },
+              onMoveDelta = { totalDxPx, totalDyPx ->
+                val dyDp = with(density) { (-totalDyPx).toDp().value }
+                setOneHandedVerticalOffsetState(moveStartOffsetY + dyDp, false)
+
+                val stepDxPx = totalDxPx - lastMoveTotalDxPx
+                lastMoveTotalDxPx = totalDxPx
+                dockedMoveAccumDxPx += stepDxPx
+                val flipThresholdPx = with(density) { 52.dp.toPx() }
+                if (localOneHandedMode == OneHandedMode.LEFT && dockedMoveAccumDxPx > flipThresholdPx) {
+                  dockedMoveAccumDxPx = 0f
+                  setOneHandedModeState(OneHandedMode.RIGHT)
+                  if (currentSettings.hapticFeedbackEnabled) {
+                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                  }
+                } else if (localOneHandedMode == OneHandedMode.RIGHT && dockedMoveAccumDxPx < -flipThresholdPx) {
+                  dockedMoveAccumDxPx = 0f
+                  setOneHandedModeState(OneHandedMode.LEFT)
+                  if (currentSettings.hapticFeedbackEnabled) {
+                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                  }
+                }
+              },
+              onMoveEnd = {
+                dockedMoveAccumDxPx = 0f
+                lastMoveTotalDxPx = 0f
+                onSetOneHandedVerticalOffsetDp?.invoke(localOneHandedVerticalOffsetDp)
+              },
+              onReset = {
+                performTapFeedback(KeyClickKind.MODIFIER, playSound = false, dismissResize = false)
+                setOneHandedWidthState(KeyboardSettings.DEFAULT_ONE_HANDED_WIDTH, true)
+                setOneHandedHeightState(KeyboardSettings.DEFAULT_ONE_HANDED_HEIGHT_SCALE, true)
+                setOneHandedVerticalOffsetState(KeyboardSettings.DEFAULT_ONE_HANDED_VERTICAL_OFFSET_DP, true)
+              },
+              onDone = {
+                performTapFeedback(KeyClickKind.MODIFIER, playSound = false)
+                isOneHandedResizeActive = false
+              },
+              modifier = Modifier
+                .fillMaxWidth()
+                .zIndex(8f),
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+          }
+          ResizableKeyboardFrame(
+            isResizeActive =
+              if (isFloating) isFloatingResizeActive && !isDraggingFloating
+              else isOneHanded && isOneHandedResizeActive,
+            cornerRadius = if (isFloating) 20.dp else dockedFrameCornerRadius,
+            topCornerRadius = if (isFloating) 20.dp else dockedFrameCornerRadius,
+            bottomCornerRadius =
+              if (isFloating) 20.dp
+              else if (isOneHanded) dockedFrameCornerRadius
+              else 0.dp,
+            theme = theme,
+            showBottomEdge = !isFloating,
+            outerPadding = if (isFloating) floatingOuterPad else 0.dp,
+            leftOutsideOffset = if (isFloating || isDockedRight) 5.dp else if (isDockedLeft) 1.dp else 5.dp,
+            rightOutsideOffset = if (isFloating || isDockedLeft) 5.dp else if (isDockedRight) 1.dp else 5.dp,
+            topOutsideOffset = 5.dp,
+            bottomOutsideOffset = if (isFloating || bottomMargin >= 6.dp) 5.dp else 1.dp,
+            onResizeStart = {
+              resizeStartWidth = localOneHandedWidth
+              resizeStartHeight = localOneHandedHeightScale
+              resizeStartFloatingX = localFloatingXFraction
+              resizeStartOffsetY =
+                if (isFloating) localFloatingYDp else localOneHandedVerticalOffsetDp
+              if (isFloating) {
+                isResizingFloating = true
+                floatingInteractionTick++
+              } else {
+                isResizingOneHanded = true
+              }
+            },
+            onResizeDelta = handleResizerDelta,
+            onResizeEnd = {
+              if (isFloating) {
+                isResizingFloating = false
+                floatingInteractionTick++
+                onSetOneHandedWidthFraction?.invoke(localOneHandedWidth)
+                onSetOneHandedHeightScale?.invoke(localOneHandedHeightScale)
+                onSetFloatingPosition?.invoke(localFloatingXFraction, localFloatingYDp)
+              } else {
+                isResizingOneHanded = false
+                onSetOneHandedWidthFraction?.invoke(localOneHandedWidth)
+                onSetOneHandedHeightScale?.invoke(localOneHandedHeightScale)
+                onSetOneHandedVerticalOffsetDp?.invoke(localOneHandedVerticalOffsetDp)
+              }
+            },
+            modifier = Modifier.fillMaxWidth(),
+          ) {
           Box(modifier = cardSurfaceModifier) {
             if (isFloating && wallpaperBitmap != null) {
               Box(
@@ -2492,6 +2502,7 @@ fun AppleStyleKeyboard(
           )
         }
       }
+    }
     }
   }
 

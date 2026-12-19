@@ -193,6 +193,14 @@ fun LanguagesSubScreen(
                     }
                   }
                 }
+                Text(
+                  text = stringResource(
+                    if (isActive) R.string.languages_active_subtitle
+                    else R.string.languages_inactive_subtitle
+                  ),
+                  style = MaterialTheme.typography.labelMedium,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
               }
               IosSwitch(
                 checked = isEnabled,
@@ -287,6 +295,10 @@ fun KeySwitchingSubScreen(
                 },
                 valueRange = 100f..500f,
                 steps = 15,
+                helperText = stringResource(
+                  R.string.switching_cursor_hold_helper,
+                  settings.spaceCursorHoldDelayMs,
+                ),
                 sliderTestTag = "slider_space_cursor_hold_delay",
               )
             }
@@ -325,6 +337,7 @@ fun KeySwitchingSubScreen(
         IosGroupedCard {
           IosToggleRow(
             title = stringResource(R.string.typing_emoji_key_title),
+            subtitle = stringResource(R.string.typing_emoji_key_subtitle),
             checked = settings.showEmojiKey,
             onCheckedChange = { viewModel.setShowEmojiKey(it) },
             testTag = "toggle_show_emoji_key",
@@ -337,6 +350,7 @@ fun KeySwitchingSubScreen(
               IosInsetDivider()
               IosToggleRow(
                 title = stringResource(R.string.switching_hide_globe_title),
+                subtitle = stringResource(R.string.switching_hide_globe_subtitle),
                 checked = settings.hideGlobeWhenSpaceSwipe,
                 onCheckedChange = { viewModel.setHideGlobeWhenSpaceSwipe(it) },
                 testTag = "toggle_hide_globe",
@@ -365,6 +379,7 @@ fun TypingGesturesSubScreen(
         IosGroupedCard {
           IosToggleRow(
             title = stringResource(R.string.typing_swipe_title),
+            subtitle = stringResource(R.string.typing_swipe_subtitle),
             checked = settings.gestureTypingEnabled,
             onCheckedChange = { viewModel.setGestureTypingEnabled(it) },
             testTag = "toggle_gesture_typing",
@@ -408,6 +423,7 @@ fun TypingGesturesSubScreen(
         IosGroupedCard {
           IosToggleRow(
             title = stringResource(R.string.typing_number_row_title),
+            subtitle = stringResource(R.string.typing_number_row_subtitle),
             checked = settings.showNumberRow,
             onCheckedChange = { viewModel.setShowNumberRow(it) },
             testTag = "toggle_number_row",
@@ -415,6 +431,7 @@ fun TypingGesturesSubScreen(
           IosInsetDivider()
           IosToggleRow(
             title = stringResource(R.string.typing_suggestions_title),
+            subtitle = stringResource(R.string.typing_suggestions_subtitle),
             checked = settings.showSuggestionStrip,
             onCheckedChange = { viewModel.setShowSuggestionStrip(it) },
             testTag = "toggle_suggestion_strip",
@@ -422,6 +439,7 @@ fun TypingGesturesSubScreen(
           IosInsetDivider()
           IosToggleRow(
             title = stringResource(R.string.typing_autocap_title),
+            subtitle = stringResource(R.string.typing_autocap_subtitle),
             checked = settings.autoCapitalizeEnabled,
             onCheckedChange = { viewModel.setAutoCapitalize(it) },
             testTag = "toggle_auto_cap",
@@ -429,6 +447,7 @@ fun TypingGesturesSubScreen(
           IosInsetDivider()
           IosToggleRow(
             title = stringResource(R.string.typing_voice_icon_title),
+            subtitle = stringResource(R.string.typing_voice_icon_subtitle),
             checked = settings.showVoiceTypingKey,
             onCheckedChange = { viewModel.setShowVoiceTypingKey(it) },
             testTag = "toggle_show_voice_key",
@@ -436,6 +455,7 @@ fun TypingGesturesSubScreen(
           IosInsetDivider()
           IosToggleRow(
             title = stringResource(R.string.typing_emoji_title),
+            subtitle = stringResource(R.string.typing_emoji_subtitle),
             checked = settings.showContextualEmojiSuggestions,
             onCheckedChange = { viewModel.setShowContextualEmojiSuggestions(it) },
             testTag = "toggle_contextual_emoji",
@@ -455,6 +475,14 @@ fun TypingGesturesSubScreen(
                 onSelect = { viewModel.setEmojiSuggestionMinChars(it) },
                 labelProvider = { "${it}+" },
                 itemTestTag = { "emoji_min_chars_$it" },
+              )
+              Text(
+                text = stringResource(
+                  R.string.typing_emoji_min_chars_helper,
+                  settings.emojiSuggestionMinChars.coerceIn(3, 6),
+                ),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
               )
             }
           }
@@ -525,6 +553,7 @@ fun SoundFeedbackSubScreen(
 
           IosToggleRow(
             title = stringResource(R.string.sound_haptic_title),
+            subtitle = stringResource(R.string.sound_haptic_subtitle),
             checked = settings.hapticFeedbackEnabled,
             onCheckedChange = { viewModel.setHapticFeedback(it) },
             testTag = "toggle_haptic",
@@ -539,6 +568,7 @@ fun SoundFeedbackSubScreen(
         IosGroupedCard {
           IosToggleRow(
             title = stringResource(R.string.sound_popup_title),
+            subtitle = stringResource(R.string.sound_popup_subtitle),
             checked = settings.keyPopupEnabled,
             onCheckedChange = { viewModel.setKeyPopupEnabled(it) },
             testTag = "toggle_key_popup",
@@ -607,6 +637,7 @@ fun LayoutErgonomicsSubScreen(
               } else {
                 null
               },
+            helperText = stringResource(R.string.layout_height_helper),
             sliderTestTag = "slider_keyboard_height",
           )
 
@@ -614,6 +645,7 @@ fun LayoutErgonomicsSubScreen(
 
           IosToggleRow(
             title = stringResource(R.string.appearance_top_curve),
+            subtitle = stringResource(R.string.appearance_top_curve_layout_subtitle),
             checked = settings.keyboardTopCurveEnabled,
             onCheckedChange = { viewModel.setKeyboardTopCurveEnabled(it) },
             testTag = "toggle_keyboard_top_curve_layout",
@@ -644,6 +676,7 @@ fun LayoutErgonomicsSubScreen(
               } else {
                 null
               },
+            helperText = stringResource(R.string.layout_horizontal_margin_helper),
             sliderTestTag = "slider_key_padding",
           )
 
@@ -667,6 +700,7 @@ fun LayoutErgonomicsSubScreen(
               } else {
                 null
               },
+            helperText = stringResource(R.string.layout_vertical_margin_helper),
             sliderTestTag = "slider_row_spacing",
           )
 
@@ -691,6 +725,7 @@ fun LayoutErgonomicsSubScreen(
               } else {
                 null
               },
+            helperText = stringResource(R.string.layout_side_margin_helper),
             sliderTestTag = "slider_side_margin",
           )
 
@@ -714,6 +749,7 @@ fun LayoutErgonomicsSubScreen(
               } else {
                 null
               },
+            helperText = stringResource(R.string.layout_bottom_margin_helper),
             sliderTestTag = "slider_bottom_margin",
           )
         }
@@ -735,6 +771,11 @@ fun LayoutErgonomicsSubScreen(
             onSelect = { viewModel.setOneHandedMode(it) },
             labelProvider = { modeLabels[it].orEmpty() },
             itemTestTag = { "setting_one_handed_${it.name.lowercase()}" },
+          )
+          Text(
+            text = stringResource(R.string.layout_one_handed_helper),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
 
           AnimatedVisibility(visible = settings.oneHandedMode != OneHandedMode.OFF) {
@@ -768,6 +809,7 @@ fun LayoutErgonomicsSubScreen(
                   } else {
                     null
                   },
+                helperText = stringResource(R.string.layout_one_handed_width_helper),
                 sliderTestTag = "slider_one_handed_width",
               )
             }
@@ -884,6 +926,7 @@ fun TypographySubScreen(
             valueRange = 0.75f..1.35f,
             steps = 11,
             onReset = if (pct != 100) { { viewModel.setCharacterSizeScale(1.0f) } } else null,
+            helperText = stringResource(R.string.typography_size_helper),
             sliderTestTag = "slider_character_size",
           )
         }
@@ -970,17 +1013,15 @@ fun TypographySubScreen(
               ) {
                 stringResource(R.string.typography_status_active, settings.customFontName)
               } else {
-                null
+                stringResource(R.string.typography_status_hint)
               }
-          if (statusText != null) {
-            Text(
-              text = statusText,
-              style = MaterialTheme.typography.labelMedium,
-              color =
-                if (fontStatusError) MaterialTheme.colorScheme.error
-                else MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-          }
+          Text(
+            text = statusText,
+            style = MaterialTheme.typography.labelMedium,
+            color =
+              if (fontStatusError) MaterialTheme.colorScheme.error
+              else MaterialTheme.colorScheme.onSurfaceVariant,
+          )
         }
       }
     }
@@ -1042,6 +1083,7 @@ fun ClipboardSubScreen(
         IosGroupedCard {
           IosToggleRow(
             title = stringResource(R.string.clipboard_save_title),
+            subtitle = stringResource(R.string.clipboard_save_subtitle),
             checked = settings.clipboardEnabled,
             onCheckedChange = { viewModel.setClipboardEnabled(it) },
             testTag = "toggle_clipboard_enabled",
@@ -1049,6 +1091,7 @@ fun ClipboardSubScreen(
           IosInsetDivider()
           IosToggleRow(
             title = stringResource(R.string.clipboard_quick_paste_title),
+            subtitle = stringResource(R.string.clipboard_quick_paste_subtitle),
             checked = settings.showQuickPasteSuggestion,
             onCheckedChange = { viewModel.setShowQuickPasteSuggestion(it) },
             enabled = settings.clipboardEnabled,
