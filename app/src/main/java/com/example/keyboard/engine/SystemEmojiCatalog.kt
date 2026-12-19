@@ -65,16 +65,34 @@ object SystemEmojiCatalog {
 
   @Volatile
   private var loadStarted = false
+  private var loadJob: kotlinx.coroutines.Job? = null
 
   fun ensureLoaded() {
     if (loadStarted && _snapshot.value.isLoaded) return
     synchronized(this) {
       if (loadStarted) return
       loadStarted = true
+      loadJob = scope.launch {
+        val built = buildCatalog()
+        synchronized(this@SystemEmojiCatalog) {
+          if (loadStarted) {
+            _snapshot.value = built
+          }
+        }
+      }
     }
-    scope.launch {
-      val built = buildCatalog()
-      _snapshot.value = built
+  }
+
+  /**
+   * Releases the cached emoji catalog so memory can be reclaimed under pressure.
+   * Opening the emoji panel later will transparently reload it in the background.
+   */
+  fun clearCache() {
+    synchronized(this) {
+      loadStarted = false
+      loadJob?.cancel()
+      loadJob = null
+      _snapshot.value = EmojiCatalogSnapshot()
     }
   }
 

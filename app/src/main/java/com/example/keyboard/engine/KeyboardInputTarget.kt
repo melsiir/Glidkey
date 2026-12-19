@@ -461,6 +461,21 @@ class GlideKeyController(
     }
   }
 
+  /**
+   * Releases inactive language decoders and dictionaries on mild trim, or all cached
+   * decoders and dictionaries on severe memory pressure.
+   */
+  fun trimMemory(keepActiveLanguage: Boolean) {
+    if (keepActiveLanguage) {
+      val activeLang = _uiState.value.language
+      decoders.keys.removeAll { it != activeLang }
+      WordDictionary.evictExcept(activeLang)
+    } else {
+      decoders.clear()
+      WordDictionary.clearCache()
+    }
+  }
+
   fun configureForEditor(
     isNumeric: Boolean,
     actionType: ImeActionType,

@@ -1,5 +1,6 @@
 package com.example.ime
 
+import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
@@ -54,11 +55,13 @@ import com.example.keyboard.data.ClipboardHistoryRepository
 import com.example.keyboard.data.ClipboardSnippet
 import com.example.keyboard.data.KeyboardPreferencesRepository
 import com.example.keyboard.data.SystemClipboardMonitor
+import com.example.keyboard.engine.ContextualEmojiSuggester
 import com.example.keyboard.engine.GlideKeyController
 import com.example.keyboard.engine.GoogleVoiceTypingHelper
 import com.example.keyboard.engine.ImeActionType
 import com.example.keyboard.engine.ImeInputTarget
 import com.example.keyboard.engine.KeyboardLanguage
+import com.example.keyboard.engine.SystemEmojiCatalog
 import com.example.keyboard.engine.WordDictionary
 import com.example.keyboard.theme.KeyboardSettings
 import com.example.keyboard.theme.OneHandedMode
@@ -105,6 +108,8 @@ class GlideKeyImeService :
   private var lastAppliedFloatingLayout: Boolean? = null
   @Volatile
   private var floatingBoundsRect: android.graphics.Rect? = null
+  private var isWindowVisible: Boolean = false
+  private var compositionDisposed: Boolean = false
 
   override fun onCreate() {
     setTheme(R.style.Theme_GlideKeyIme)
@@ -114,7 +119,6 @@ class GlideKeyImeService :
 
     repository = KeyboardPreferencesRepository(applicationContext)
     clipboardRepository = ClipboardHistoryRepository(applicationContext)
-    com.example.keyboard.engine.SystemEmojiCatalog.ensureLoaded()
     val imeTarget =
       ImeInputTarget(
         connectionProvider = { currentInputConnection },
@@ -382,6 +386,7 @@ class GlideKeyImeService :
       }
     }
     inputComposeView = composeView
+    compositionDisposed = false
     return composeView
   }
 
@@ -438,6 +443,11 @@ class GlideKeyImeService :
 
   override fun onWindowShown() {
     super.onWindowShown()
+    isWindowVisible = true
+    if (compositionDisposed) {
+      inputComposeView?.createComposition()
+      compositionDisposed = false
+    }
     if (!lifecycleRegistry.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
       lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
     }
@@ -450,6 +460,7 @@ class GlideKeyImeService :
 
   override fun onWindowHidden() {
     super.onWindowHidden()
+    isWindowVisible = false
     lastAppliedBlurRadius = -1
     lastAppliedSemRadius = -1
     lastAppliedTopCurve = null
@@ -459,7 +470,45 @@ class GlideKeyImeService :
     controller.onInputSessionEnded()
   }
 
+  @Suppress("DEPRECATION")
+  override fun onTrimMemory(level: Int) {
+    super.onTrimMemory(level)
+    if (!::controller.isInitialized) return
+
+    val isSevere =
+      level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND ||
+        level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL
+    if (isSevere) {
+      releaseHeavyCaches()
+    } else if (
+      level == ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN ||
+        level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_MODERATE ||
+        level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW
+    ) {
+      // Keep active language and Compose view warm so normal reopening stays instant.
+      controller.trimMemory(keepActiveLanguage = true)
+    }
+  }
+
+  override fun onLowMemory() {
+    super.onLowMemory()
+    if (!::controller.isInitialized) return
+    releaseHeavyCaches()
+  }
+
+  private fun releaseHeavyCaches() {
+    controller.trimMemory(keepActiveLanguage = false)
+    SystemEmojiCatalog.clearCache()
+    ContextualEmojiSuggester.clearDynamicIndex()
+    if (!isWindowVisible && inputComposeView != null && !compositionDisposed) {
+      inputComposeView?.disposeComposition()
+      compositionDisposed = true
+    }
+  }
+
   override fun onDestroy() {
+    isWindowVisible = false
+    compositionDisposed = false
     clipboardMonitor.stop()
     inputComposeView = null
     serviceScope.cancel()

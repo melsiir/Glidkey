@@ -118,7 +118,6 @@ import com.example.keyboard.engine.KeyboardLayer
 // import com.example.keyboard.engine.MlKitTranslateBackend
 import com.example.keyboard.engine.ShiftState
 // import com.example.keyboard.engine.SupportedTranslationLanguages
-import com.example.keyboard.engine.SystemEmojiCatalog
 import com.example.keyboard.engine.TranslateBackend
 import com.example.keyboard.engine.TranslationLanguage
 import com.example.keyboard.engine.TranslationResultState
@@ -702,10 +701,6 @@ fun AppleStyleKeyboard(
   var dockDropRect by remember { mutableStateOf<Rect?>(null) }
   var isOverDockBubble by remember { mutableStateOf(false) }
   var dockedMoveAccumDxPx by remember { mutableFloatStateOf(0f) }
-
-  LaunchedEffect(Unit) {
-    SystemEmojiCatalog.ensureLoaded()
-  }
 
   LaunchedEffect(activeLanguage) {
     controller.syncLanguage(activeLanguage, settings)

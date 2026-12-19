@@ -17,5 +17,6 @@
 #-keepattributes SourceFile,LineNumberTable
 
 # If you keep the line number information, uncomment this to
-# hide the original source file name.
-#-renamesourcefileattribute SourceFile
+# Optional vendor blur classes accessed via reflection in GlideKeyImeService
+-dontwarn android.view.SemBlurInfo**
+-dontwarn com.samsung.android.view.SemBlurInfo**

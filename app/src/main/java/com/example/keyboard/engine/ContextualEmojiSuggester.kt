@@ -287,6 +287,12 @@ object ContextualEmojiSuggester {
   @Volatile
   private var dynamicWordIndex: Map<String, List<String>> = emptyMap()
 
+  /** Drops the derived emoji keyword index so memory can be reclaimed under pressure. */
+  fun clearDynamicIndex() {
+    indexedEntryCount = -1
+    dynamicWordIndex = emptyMap()
+  }
+
   private fun catalogIndex(snapshot: EmojiCatalogSnapshot): Map<String, List<String>> {
     if (!snapshot.isLoaded || snapshot.allEntries.isEmpty()) return emptyMap()
     val count = snapshot.allEntries.size

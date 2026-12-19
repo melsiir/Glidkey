@@ -120,6 +120,16 @@ class WordDictionary(words: List<String>) {
       }
     }
 
+    /** Releases all cached dictionaries except [keepLanguage]. */
+    fun evictExcept(keepLanguage: KeyboardLanguage) {
+      cachedByLang.keys.removeAll { it != keepLanguage }
+    }
+
+    /** Releases all cached dictionaries under severe memory pressure. */
+    fun clearCache() {
+      cachedByLang.clear()
+    }
+
     private fun loadRawWords(context: Context, resId: Int): WordDictionary {
       val words = ArrayList<String>(2400)
       context.resources.openRawResource(resId).use { stream ->
