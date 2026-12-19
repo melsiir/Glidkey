@@ -156,9 +156,9 @@
     <string name="settings_setup_body">Open the Keyboard tab to enable or switch GlideKey as your active keyboard.</string>
     <string name="settings_section_languages_switching">Languages &amp; Switching</string>
     <string name="settings_nav_languages_title">Languages</string>
-    <string name="settings_nav_languages_subtitle">App language, layouts &amp; Globe key cycle</string>
-    <string name="settings_nav_switching_title">Globe &amp; Spacebar</string>
-    <string name="settings_nav_switching_subtitle">Key switching &amp; cursor slide gestures</string>
+    <string name="settings_nav_languages_subtitle">App language, layouts &amp; language switch key</string>
+    <string name="settings_nav_switching_title">Bottom Row</string>
+    <string name="settings_nav_switching_subtitle">Language key, spacebar &amp; emoji key</string>
     <string name="settings_section_typing_feedback">Typing &amp; Feedback</string>
     <string name="settings_nav_typing_title">Smart Typing &amp; Gestures</string>
     <string name="settings_nav_typing_subtitle">Swipe-to-type, suggestion bar &amp; voice icon</string>
@@ -188,7 +188,7 @@
     <string name="about_github_label">GitHub</string>
     <string name="about_github_open_cd">Open GitHub page</string>
     <string name="about_summary">Privacy-first iOS-inspired keyboard with glide typing, multi-language layouts, and smart clipboard history.</string>
-    <string name="about_footer">100% on-device typing, clipboard, and translation.</string>
+    <string name="about_footer">On-device &amp; private.</string>
 
     <!-- Languages Sub-Screen -->
     <string name="languages_subtitle">Choose app language and enable keyboard layouts</string>
@@ -198,31 +198,32 @@
     <string name="languages_enabled_footer">At least one language stays enabled. Enabling or toggling immediately updates the keyboard switcher.</string>
     <string name="languages_section_arabic">Arabic Keyboard</string>
     <string name="languages_tashkeel_title">Arabic Tashkeel Key (◌ً)</string>
-    <string name="languages_tashkeel_subtitle">Show quick diacritics key beside Return; tap for Tanween Fath (◌ً) or hold for all Tashkeel marks</string>
+    <string name="languages_tashkeel_subtitle">Tap for ◌ً · hold for all marks</string>
     <string name="languages_tashkeel_footer">When disabled, the Tashkeel key is hidden and the Arabic Return button matches iOS compact spacing.</string>
 
-    <!-- Key Switching Sub-Screen -->
-    <string name="switching_subtitle">Configure language switching and precision cursor sliding</string>
-    <string name="switching_section_globe">Globe Button (🌐) Tap</string>
-    <string name="switching_section_space">Swipe on Spacebar</string>
+    <!-- Bottom Row Sub-Screen -->
+    <string name="switching_subtitle">Language key, spacebar &amp; emoji key</string>
+    <string name="switching_section_globe">Language Switch Key</string>
+    <string name="switching_section_space">Spacebar</string>
+    <string name="bottom_row_section_keys">Bottom Row Keys</string>
     <string name="switching_cursor_hold_delay">Cursor Hold Delay</string>
-    <string name="switching_cursor_hold_helper">Quick swipe switches language; hold %1$d ms then slide to move cursor</string>
-    <string name="switching_hide_globe_title">Hide Globe Icon (🌐)</string>
-    <string name="switching_hide_globe_subtitle">Expand Spacebar since Spacebar swiping already switches languages</string>
+    <string name="switching_cursor_hold_helper">Hold %1$d ms then slide to move cursor</string>
+    <string name="switching_hide_globe_title">Hide Language Switch Key</string>
+    <string name="switching_hide_globe_subtitle">Expands spacebar when swiping switches languages</string>
     <string name="switching_minimal_space_title">Minimal Space Bar</string>
-    <string name="switching_minimal_space_subtitle">Show condensed language badge (EN, ع) in the bottom-right corner</string>
+    <string name="switching_minimal_space_subtitle">Compact language badge (EN, ع)</string>
 
-    <!-- Space & Globe Enums -->
+    <!-- Space & Language Key Enums -->
     <string name="space_swipe_cursor_label">Cursor Control</string>
-    <string name="space_swipe_cursor_subtitle">Slide on spacebar to move cursor</string>
+    <string name="space_swipe_cursor_subtitle">Slide to move cursor</string>
     <string name="space_swipe_language_label">Switch Language</string>
-    <string name="space_swipe_language_subtitle">Quick swipe switches language; hold &amp; slide moves cursor</string>
+    <string name="space_swipe_language_subtitle">Swipe for language · hold &amp; slide for cursor</string>
     <string name="space_swipe_keyboard_label">Switch Keyboard</string>
-    <string name="space_swipe_keyboard_subtitle">Swipe spacebar to change system keyboard</string>
+    <string name="space_swipe_keyboard_subtitle">Swipe to change system keyboard</string>
     <string name="globe_action_language_label">Switch Language</string>
-    <string name="globe_action_language_subtitle">Tap globe to switch language (hold for picker)</string>
+    <string name="globe_action_language_subtitle">Tap to switch · hold for picker</string>
     <string name="globe_action_keyboard_label">Switch Keyboard</string>
-    <string name="globe_action_keyboard_subtitle">Tap globe to switch system keyboard</string>
+    <string name="globe_action_keyboard_subtitle">Tap to change system keyboard</string>
 
     <!-- Typing & Gestures Sub-Screen -->
     <string name="typing_title">Typing &amp; Gestures</string>
@@ -240,10 +241,10 @@
     <string name="typing_autocap_title">Auto-Capitalization</string>
     <string name="typing_autocap_subtitle">Capitalize the first letter of each sentence</string>
     <string name="typing_double_space_title">Double-Space Period</string>
-    <string name="typing_double_space_subtitle">Double-tap Spacebar to insert \'. \'</string>
+    <string name="typing_double_space_subtitle">Inserts \'. \'</string>
     <string name="typing_voice_icon_title">Speech Recognition Icon</string>
     <string name="typing_voice_icon_subtitle">Show microphone icon on the suggestion bar</string>
-    <string name="typing_emoji_key_title">Emoji Key Icon</string>
+    <string name="typing_emoji_key_title">Show Emoji Key</string>
     <string name="typing_emoji_key_subtitle">Show emoji icon on the keyboard bottom row</string>
     <string name="typing_emoji_title">Emoji Suggestions</string>
     <string name="typing_emoji_subtitle">Suggest relevant emojis in the word prediction bar</string>
@@ -260,7 +261,7 @@
     <string name="sound_subtitle">Tune key click acoustics, haptic pulses, and pop-up bubbles</string>
     <string name="sound_section_audio">Audio &amp; Tactile</string>
     <string name="sound_click_title">iOS Key Click Sound</string>
-    <string name="sound_click_subtitle">Soft, low-noise tactile tap (respects Silent mode)</string>
+    <string name="sound_click_subtitle">Respects Silent mode</string>
     <string name="sound_volume_title">Click Volume</string>
     <string name="sound_haptic_title">Haptic Key Feedback</string>
     <string name="sound_haptic_subtitle">Crisp micro-vibration on key taps and swipes</string>
@@ -350,4 +351,16 @@
     <string name="clipboard_panel_off_body">Turn on the switch above to save copied items for quick pasting.</string>
     <string name="clipboard_panel_empty_title">Clipboard History Empty</string>
     <string name="clipboard_panel_empty_body">Copy text anywhere to save it here, or pin favorite snippets from Settings.</string>
+
+    <!-- Toolbar Items & Reordering -->
+    <string name="toolbar_order_section">Toolbar Order</string>
+    <string name="toolbar_item_clipboard">Clipboard</string>
+    <string name="toolbar_item_emoji">Emoji</string>
+    <string name="toolbar_item_language">Language Switch</string>
+    <string name="toolbar_item_voice">Voice Typing</string>
+    <string name="toolbar_item_one_handed">One-Handed</string>
+    <string name="toolbar_item_settings">Settings</string>
+    <string name="toolbar_move_up_cd">Move up</string>
+    <string name="toolbar_move_down_cd">Move down</string>
+    <string name="toolbar_drag_cd">Drag to reorder</string>
 </resources>

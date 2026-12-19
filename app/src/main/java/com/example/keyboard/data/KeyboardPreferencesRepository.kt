@@ -20,6 +20,7 @@ import com.example.keyboard.theme.KeyboardThemePresets
 import com.example.keyboard.theme.OneHandedMode
 import com.example.keyboard.theme.SpaceSwipeAction
 import com.example.keyboard.theme.ThemeAppearanceMode
+import com.example.keyboard.theme.ToolbarItem
 import com.example.keyboard.theme.TrailStyle
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -92,6 +93,7 @@ class KeyboardPreferencesRepository(private val context: Context) {
     val TRANSLATE_SOURCE_LANG = stringPreferencesKey("translate_source_lang")
     val TRANSLATE_TARGET_LANG = stringPreferencesKey("translate_target_lang")
     val APP_LANGUAGE = stringPreferencesKey("app_language")
+    val TOOLBAR_ITEM_ORDER = stringPreferencesKey("toolbar_item_order")
   }
 
   val settingsFlow: Flow<KeyboardSettings> =
@@ -195,6 +197,7 @@ class KeyboardPreferencesRepository(private val context: Context) {
         translateSourceLangCode = prefs[Keys.TRANSLATE_SOURCE_LANG] ?: "en",
         translateTargetLangCode = prefs[Keys.TRANSLATE_TARGET_LANG] ?: "ar",
         appLanguageCode = AppLanguage.fromCode(prefs[Keys.APP_LANGUAGE]).code,
+        toolbarItemOrder = ToolbarItem.parseOrder(prefs[Keys.TOOLBAR_ITEM_ORDER]),
       )
     }
 
@@ -550,6 +553,12 @@ class KeyboardPreferencesRepository(private val context: Context) {
   suspend fun setAppLanguage(language: AppLanguage) {
     context.glideKeyDataStore.edit {
       it[Keys.APP_LANGUAGE] = language.code
+    }
+  }
+
+  suspend fun setToolbarItemOrder(order: List<ToolbarItem>) {
+    context.glideKeyDataStore.edit {
+      it[Keys.TOOLBAR_ITEM_ORDER] = ToolbarItem.serializeOrder(order)
     }
   }
 }

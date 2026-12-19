@@ -30,6 +30,7 @@ import com.example.keyboard.theme.KeyboardThemeSpec
 import com.example.keyboard.theme.OneHandedMode
 import com.example.keyboard.theme.SpaceSwipeAction
 import com.example.keyboard.theme.ThemeAppearanceMode
+import com.example.keyboard.theme.ToolbarItem
 import com.example.keyboard.theme.TrailStyle
 import java.util.Locale
 
@@ -186,6 +187,19 @@ fun OneHandedMode.localizedLabel(): String =
       OneHandedMode.LEFT -> R.string.one_handed_left
       OneHandedMode.RIGHT -> R.string.one_handed_right
       OneHandedMode.FLOATING -> R.string.one_handed_floating
+    }
+  )
+
+@Composable
+fun ToolbarItem.localizedLabel(): String =
+  stringResource(
+    when (this) {
+      ToolbarItem.CLIPBOARD -> R.string.toolbar_item_clipboard
+      ToolbarItem.EMOJI -> R.string.toolbar_item_emoji
+      ToolbarItem.GLOBE -> R.string.toolbar_item_language
+      ToolbarItem.VOICE -> R.string.toolbar_item_voice
+      ToolbarItem.ONE_HANDED -> R.string.toolbar_item_one_handed
+      ToolbarItem.SETTINGS -> R.string.toolbar_item_settings
     }
   )
 

@@ -187,7 +187,6 @@ fun AppearanceScreen(
       item {
         IosTopBar(
           title = stringResource(R.string.appearance_title),
-          subtitle = stringResource(R.string.appearance_subtitle),
         )
       }
 

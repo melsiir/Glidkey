@@ -156,9 +156,9 @@
     <string name="settings_setup_body">افتح تبويب لوحة المفاتيح لتفعيل GlideKey أو تعيينها كلوحة نشطة.</string>
     <string name="settings_section_languages_switching">اللغات والتبديل</string>
     <string name="settings_nav_languages_title">اللغات</string>
-    <string name="settings_nav_languages_subtitle">لغة التطبيق وتخطيطات المفاتيح وزر الكرة الأرضية</string>
-    <string name="settings_nav_switching_title">الكرة الأرضية والمسافة</string>
-    <string name="settings_nav_switching_subtitle">تبديل اللغات وإيماءات تحريك المؤشر</string>
+    <string name="settings_nav_languages_subtitle">لغة التطبيق وتخطيطات المفاتيح ومفتاح تبديل اللغة</string>
+    <string name="settings_nav_switching_title">الصف السفلي</string>
+    <string name="settings_nav_switching_subtitle">مفتاح تبديل اللغة وشريط المسافة والرموز</string>
     <string name="settings_section_typing_feedback">الكتابة والاستجابة</string>
     <string name="settings_nav_typing_title">الكتابة الذكية والإيماءات</string>
     <string name="settings_nav_typing_subtitle">الكتابة بالسحب وشريط الاقتراحات والصوت</string>
@@ -188,7 +188,7 @@
     <string name="about_github_label">GitHub</string>
     <string name="about_github_open_cd">فتح صفحة GitHub</string>
     <string name="about_summary">لوحة مفاتيح تركز على الخصوصية مستوحاة من iOS مع الكتابة بالسحب وتعدد اللغات وحافظة ذكية.</string>
-    <string name="about_footer">الكتابة والحافظة والترجمة تعمل بالكامل على الجهاز.</string>
+    <string name="about_footer">تعمل على الجهاز وبخصوصية تامة.</string>
 
     <!-- Languages Sub-Screen -->
     <string name="languages_subtitle">اختر لغة التطبيق وفعّل تخطيطات لوحة المفاتيح</string>
@@ -198,31 +198,32 @@
     <string name="languages_enabled_footer">تبقى لغة واحدة مفعّلة على الأقل. أي تغيير يحدّث مبدّل اللغات فوراً.</string>
     <string name="languages_section_arabic">لوحة المفاتيح العربية</string>
     <string name="languages_tashkeel_title">مفتاح التشكيل العربي (◌ً)</string>
-    <string name="languages_tashkeel_subtitle">إظهار مفتاح التشكيل السريع بجانب الإدخال؛ انقر لتنوين الفتح (◌ً) أو اضغط مطولاً لكل الحركات</string>
+    <string name="languages_tashkeel_subtitle">نقر لـ ◌ً · ضغط مطوّل لكل الحركات</string>
     <string name="languages_tashkeel_footer">عند التعطيل، يُخفى مفتاح التشكيل ويطابق زر الإدخال العربي تباعد iOS المدمج.</string>
 
-    <!-- Key Switching Sub-Screen -->
-    <string name="switching_subtitle">إعداد تبديل اللغات وتحريك المؤشر بدقة</string>
-    <string name="switching_section_globe">النقر على زر الكرة الأرضية (🌐)</string>
-    <string name="switching_section_space">السحب على شريط المسافة</string>
+    <!-- Bottom Row Sub-Screen -->
+    <string name="switching_subtitle">مفتاح تبديل اللغة وشريط المسافة والرموز</string>
+    <string name="switching_section_globe">مفتاح تبديل اللغة</string>
+    <string name="switching_section_space">شريط المسافة</string>
+    <string name="bottom_row_section_keys">مفاتيح الصف السفلي</string>
     <string name="switching_cursor_hold_delay">مدة الضغط قبل تحريك المؤشر</string>
-    <string name="switching_cursor_hold_helper">السحب السريع يبدّل اللغة؛ اضغط %1$d مللي ثانية ثم اسحب لتحريك المؤشر</string>
-    <string name="switching_hide_globe_title">إخفاء أيقونة الكرة الأرضية (🌐)</string>
-    <string name="switching_hide_globe_subtitle">توسيع شريط المسافة لأن السحب عليه يبدّل اللغات بالفعل</string>
+    <string name="switching_cursor_hold_helper">اضغط %1$d مللي ثانية ثم اسحب لتحريك المؤشر</string>
+    <string name="switching_hide_globe_title">إخفاء مفتاح تبديل اللغة</string>
+    <string name="switching_hide_globe_subtitle">توسيع شريط المسافة عند تفعيل تبديل اللغة بالسحب</string>
     <string name="switching_minimal_space_title">شريط مسافة مبسّط</string>
-    <string name="switching_minimal_space_subtitle">إظهار شارة لغة مدمجة (EN, ع) في الزاوية السفلية اليمنى</string>
+    <string name="switching_minimal_space_subtitle">شارة لغة مدمجة (EN, ع)</string>
 
-    <!-- Space & Globe Enums -->
+    <!-- Space & Language Key Enums -->
     <string name="space_swipe_cursor_label">تحريك المؤشر</string>
-    <string name="space_swipe_cursor_subtitle">اسحب على شريط المسافة لتحريك المؤشر</string>
+    <string name="space_swipe_cursor_subtitle">اسحب لتحريك المؤشر</string>
     <string name="space_swipe_language_label">تبديل اللغة</string>
-    <string name="space_swipe_language_subtitle">السحب السريع يبدّل اللغة؛ والضغط المطول مع السحب يحرّك المؤشر</string>
+    <string name="space_swipe_language_subtitle">السحب للغة · الضغط المطوّل للمؤشر</string>
     <string name="space_swipe_keyboard_label">تبديل اللوحة</string>
-    <string name="space_swipe_keyboard_subtitle">اسحب على شريط المسافة لتغيير لوحة مفاتيح النظام</string>
+    <string name="space_swipe_keyboard_subtitle">اسحب لتغيير لوحة مفاتيح النظام</string>
     <string name="globe_action_language_label">تبديل اللغة</string>
-    <string name="globe_action_language_subtitle">انقر لتبديل اللغة (اضغط مطولاً لفتح القائمة)</string>
+    <string name="globe_action_language_subtitle">انقر للتبديل · اضغط مطولاً للقائمة</string>
     <string name="globe_action_keyboard_label">تبديل اللوحة</string>
-    <string name="globe_action_keyboard_subtitle">انقر لتبديل لوحة مفاتيح النظام</string>
+    <string name="globe_action_keyboard_subtitle">انقر لتغيير لوحة مفاتيح النظام</string>
 
     <!-- Typing & Gestures Sub-Screen -->
     <string name="typing_title">الكتابة والإيماءات</string>
@@ -240,10 +241,10 @@
     <string name="typing_autocap_title">الأحرف الكبيرة التلقائية</string>
     <string name="typing_autocap_subtitle">تكبير الحرف الأول من كل جملة تلقائياً</string>
     <string name="typing_double_space_title">نقطة بالمسافة المزدوجة</string>
-    <string name="typing_double_space_subtitle">انقر مرتين على المسافة لإدراج \'. \'</string>
+    <string name="typing_double_space_subtitle">تُدرج \'. \'</string>
     <string name="typing_voice_icon_title">أيقونة الإملاء الصوتي</string>
     <string name="typing_voice_icon_subtitle">إظهار أيقونة الميكروفون في شريط الاقتراحات</string>
-    <string name="typing_emoji_key_title">أيقونة الرموز التعبيرية</string>
+    <string name="typing_emoji_key_title">إظهار مفتاح الإيموجي</string>
     <string name="typing_emoji_key_subtitle">إظهار أيقونة الإيموجي في الصف السفلي من لوحة المفاتيح</string>
     <string name="typing_emoji_title">اقتراحات الرموز التعبيرية</string>
     <string name="typing_emoji_subtitle">اقتراح إيموجي مناسبة داخل شريط توقع الكلمات</string>
@@ -260,7 +261,7 @@
     <string name="sound_subtitle">اضبط صوت نقرات الأزرار والاهتزاز ونوافذ الأحرف</string>
     <string name="sound_section_audio">الصوت والاستجابة اللمسية</string>
     <string name="sound_click_title">صوت نقرات iOS</string>
-    <string name="sound_click_subtitle">نغمة نقر ناعمة وهادئة (تحترم الوضع الصامت)</string>
+    <string name="sound_click_subtitle">يحترم الوضع الصامت</string>
     <string name="sound_volume_title">مستوى صوت النقر</string>
     <string name="sound_haptic_title">اهتزاز الأزرار</string>
     <string name="sound_haptic_subtitle">اهتزاز خفيف ودقيق عند النقر والسحب</string>
@@ -350,4 +351,16 @@
     <string name="clipboard_panel_off_body">فعّل المفتاح بالأعلى لحفظ العناصر المنسوخة للصق السريع.</string>
     <string name="clipboard_panel_empty_title">سجل الحافظة فارغ</string>
     <string name="clipboard_panel_empty_body">انسخ أي نص لحفظه هنا، أو ثبّت مقتطفاتك المفضلة من الإعدادات.</string>
+
+    <!-- Toolbar Items & Reordering -->
+    <string name="toolbar_order_section">ترتيب شريط الأدوات</string>
+    <string name="toolbar_item_clipboard">الحافظة</string>
+    <string name="toolbar_item_emoji">الرموز التعبيرية</string>
+    <string name="toolbar_item_language">مفتاح تبديل اللغة</string>
+    <string name="toolbar_item_voice">الإملاء الصوتي</string>
+    <string name="toolbar_item_one_handed">اليد الواحدة</string>
+    <string name="toolbar_item_settings">الإعدادات</string>
+    <string name="toolbar_move_up_cd">تحريك لأعلى</string>
+    <string name="toolbar_move_down_cd">تحريك لأسفل</string>
+    <string name="toolbar_drag_cd">اسحب لإعادة الترتيب</string>
 </resources>

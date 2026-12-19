@@ -196,7 +196,6 @@ private fun SettingsRootHub(
       item {
         IosTopBar(
           title = stringResource(R.string.settings_title),
-          subtitle = stringResource(R.string.settings_subtitle),
         )
       }
 
@@ -239,7 +238,6 @@ private fun SettingsRootHub(
               icon = Icons.Outlined.Language,
               iconBg = AppleBlue,
               title = stringResource(R.string.settings_nav_languages_title),
-              subtitle = stringResource(R.string.settings_nav_languages_subtitle),
               valueSummary = "${activeLang.shortBadge} (${settings.enabledLanguageCodes.size})",
               onClick = { onNavigate(SettingsDestination.LANGUAGES) },
               modifier = Modifier.testTag("settings_nav_languages"),
@@ -249,7 +247,6 @@ private fun SettingsRootHub(
               icon = Icons.Outlined.SwapHoriz,
               iconBg = AppleIndigo,
               title = stringResource(R.string.settings_nav_switching_title),
-              subtitle = stringResource(R.string.settings_nav_switching_subtitle),
               valueSummary = settings.spaceSwipeAction.localizedLabel(),
               onClick = { onNavigate(SettingsDestination.KEY_SWITCHING) },
               modifier = Modifier.testTag("settings_nav_key_switching"),
@@ -266,7 +263,6 @@ private fun SettingsRootHub(
               icon = Icons.Outlined.Gesture,
               iconBg = AppleEmerald,
               title = stringResource(R.string.settings_nav_typing_title),
-              subtitle = stringResource(R.string.settings_nav_typing_subtitle),
               valueSummary = stringResource(
                 if (settings.gestureTypingEnabled) R.string.settings_swipe_on
                 else R.string.settings_tap_only
@@ -279,7 +275,6 @@ private fun SettingsRootHub(
               icon = Icons.Outlined.ContentPaste,
               iconBg = AppleBlue,
               title = stringResource(R.string.settings_nav_clipboard_title),
-              subtitle = stringResource(R.string.settings_nav_clipboard_subtitle),
               valueSummary =
                 when {
                   pinnedSnippetCount > 0 ->
@@ -297,7 +292,6 @@ private fun SettingsRootHub(
               icon = Icons.Outlined.AutoAwesome,
               iconBg = AppleOrange,
               title = stringResource(R.string.settings_nav_sound_title),
-              subtitle = stringResource(R.string.settings_nav_sound_subtitle),
               valueSummary = feedbackSummary,
               onClick = { onNavigate(SettingsDestination.SOUND_FEEDBACK) },
               modifier = Modifier.testTag("settings_nav_sound_feedback"),
@@ -314,7 +308,6 @@ private fun SettingsRootHub(
               icon = Icons.Outlined.Tune,
               iconBg = AppleTeal,
               title = stringResource(R.string.settings_nav_layout_title),
-              subtitle = stringResource(R.string.settings_nav_layout_subtitle),
               valueSummary =
                 if (settings.oneHandedMode == OneHandedMode.OFF) {
                   stringResource(R.string.common_percent_value, (settings.keyboardHeightScale * 100f).roundToInt())
@@ -329,7 +322,6 @@ private fun SettingsRootHub(
               icon = Icons.Outlined.TextFields,
               iconBg = ApplePurple,
               title = stringResource(R.string.settings_nav_typography_title),
-              subtitle = stringResource(R.string.settings_nav_typography_subtitle),
               valueSummary = "$activeFontLabel · ${(settings.characterSizeScale * 100f).roundToInt()}%",
               onClick = { onNavigate(SettingsDestination.TYPOGRAPHY) },
               modifier = Modifier.testTag("settings_nav_typography"),
@@ -346,13 +338,11 @@ private fun SettingsRootHub(
               icon = Icons.Outlined.ColorLens,
               iconBg = ApplePink,
               title = stringResource(R.string.settings_nav_appearance_title),
-              subtitle = stringResource(R.string.settings_nav_appearance_subtitle),
               valueSummary = activeTheme.localizedName(),
               onClick = onOpenAppearance,
               modifier = Modifier.testTag("settings_nav_appearance"),
             )
           }
-          IosSectionFooter(stringResource(R.string.settings_personalization_footer))
         }
       }
 

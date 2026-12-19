@@ -4,6 +4,7 @@ package com.example.keyboard.ui
 import android.content.res.Configuration
 import android.os.Build
 import android.view.HapticFeedbackConstants
+import android.view.View
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
@@ -579,6 +580,7 @@ fun AppleStyleKeyboard(
   isSystemDark: Boolean,
   clipboardSnippets: List<ClipboardSnippet> = emptyList(),
   quickPasteText: String? = null,
+  inlineAutofillViews: List<View> = emptyList(),
   onCycleLanguage: ((Int) -> Unit)? = null,
   onGlobeLongPress: (() -> Unit)? = null,
   onSwitchSystemKeyboard: (() -> Unit)? = null,
@@ -2054,6 +2056,8 @@ fun AppleStyleKeyboard(
                     contextualEmojis =
                       if (settings.showContextualEmojiSuggestions) uiState.contextualEmojis
                       else emptyList(),
+                    toolbarItemOrder = settings.toolbarItemOrder,
+                    inlineAutofillViews = inlineAutofillViews,
                     onToggleTools = {
                       performTapFeedback(KeyClickKind.MODIFIER, playSound = false)
                       isStripToolsExpanded = !isStripToolsExpanded

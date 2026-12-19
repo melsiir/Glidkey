@@ -26,6 +26,7 @@ import com.example.keyboard.theme.KeyboardSettings
 import com.example.keyboard.theme.OneHandedMode
 import com.example.keyboard.theme.SpaceSwipeAction
 import com.example.keyboard.theme.ThemeAppearanceMode
+import com.example.keyboard.theme.ToolbarItem
 import com.example.keyboard.theme.TrailStyle
 import com.example.keyboard.theme.WallpaperManagerHelper
 import kotlinx.coroutines.Dispatchers
@@ -458,5 +459,9 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
   fun setAppLanguage(language: AppLanguage) {
     viewModelScope.launch { repository.setAppLanguage(language) }
+  }
+
+  fun setToolbarItemOrder(order: List<ToolbarItem>) {
+    viewModelScope.launch { repository.setToolbarItemOrder(order) }
   }
 }

@@ -9,11 +9,14 @@ import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.inputmethodservice.InputMethodService
 import android.os.Build
+import android.os.Bundle
 import android.text.InputType
 import android.view.KeyEvent
 import android.view.View
 import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InlineSuggestionsRequest
+import android.view.inputmethod.InlineSuggestionsResponse
 import android.view.inputmethod.InputMethodManager
 import android.view.inputmethod.InputMethodSubtype
 import com.example.MainActivity
@@ -101,6 +104,7 @@ class GlideKeyImeService :
   private lateinit var clipboardRepository: ClipboardHistoryRepository
   private lateinit var clipboardMonitor: SystemClipboardMonitor
   private lateinit var controller: GlideKeyController
+  private lateinit var inlineAutofillManager: InlineAutofillManager
   private var inputComposeView: ComposeView? = null
   private var latestSettings = KeyboardSettings()
   private var settingsLoaded: Boolean = false
@@ -133,6 +137,11 @@ class GlideKeyImeService :
       GlideKeyController(
         dictionaryProvider = { lang -> WordDictionary.getInstance(applicationContext, lang) },
         inputTarget = imeTarget,
+      )
+    inlineAutofillManager =
+      InlineAutofillManager(
+        context = this,
+        mainExecutor = mainExecutor,
       )
     clipboardMonitor =
       SystemClipboardMonitor(
@@ -232,6 +241,7 @@ class GlideKeyImeService :
         val settings by repository.settingsFlow.collectAsState(initial = latestSettings)
         val clipboardSnippets by clipboardRepository.snippetsFlow.collectAsState(initial = emptyList<ClipboardSnippet>())
         val quickPasteText by clipboardMonitor.latestQuickPaste.collectAsState()
+        val inlineAutofillViews by inlineAutofillManager.suggestionViews.collectAsState()
 
         latestSettings = settings
         val systemDark = isSystemInDarkTheme()
@@ -309,6 +319,7 @@ class GlideKeyImeService :
             isSystemDark = systemDark,
             clipboardSnippets = clipboardSnippets,
             quickPasteText = quickPasteText,
+            inlineAutofillViews = inlineAutofillViews,
             onCycleLanguage = { delta -> cycleLanguage(settings, delta) },
             onGlobeLongPress = { switchKeyboard() },
             onSwitchSystemKeyboard = { switchKeyboard() },
@@ -426,6 +437,7 @@ class GlideKeyImeService :
 
     val actionType = resolveImeActionType(info)
     clipboardMonitor.setCurrentEditorSensitive(isPasswordField)
+    inlineAutofillManager.clear()
     controller.configureForEditor(
       isNumeric = isNumeric,
       actionType = actionType,
@@ -433,6 +445,25 @@ class GlideKeyImeService :
     )
     clipboardMonitor.syncFromSystemClipboard()
     applyCurrentImeWindowAppearance(force = false)
+  }
+
+  override fun onCreateInlineSuggestionsRequest(uiExtras: Bundle): InlineSuggestionsRequest? {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
+    val activeTheme =
+      latestSettings.resolveActiveTheme(
+        systemDark = latestEffectiveDark,
+      )
+    return runCatching {
+      inlineAutofillManager.createRequest(
+        theme = activeTheme,
+        uiExtras = uiExtras,
+      )
+    }.getOrNull()
+  }
+
+  override fun onInlineSuggestionsResponse(response: InlineSuggestionsResponse): Boolean {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return false
+    return inlineAutofillManager.handleResponse(response)
   }
 
   override fun onCurrentInputMethodSubtypeChanged(newSubtype: InputMethodSubtype?) {
@@ -451,6 +482,7 @@ class GlideKeyImeService :
 
   override fun onFinishInputView(finishingInput: Boolean) {
     super.onFinishInputView(finishingInput)
+    inlineAutofillManager.clear()
     clipboardMonitor.consumePresentedQuickPaste()
     controller.onInputSessionEnded()
     lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
@@ -482,6 +514,7 @@ class GlideKeyImeService :
     lastAppliedLightNavBars = null
     lastAppliedFloatingLayout = null
     clipboardMonitor.consumePresentedQuickPaste()
+    inlineAutofillManager.clear()
     controller.onInputSessionEnded()
   }
 
@@ -524,6 +557,7 @@ class GlideKeyImeService :
   override fun onDestroy() {
     isWindowVisible = false
     compositionDisposed = false
+    inlineAutofillManager.clear()
     clipboardMonitor.stop()
     inputComposeView = null
     serviceScope.cancel()

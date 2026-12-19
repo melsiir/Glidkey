@@ -52,6 +52,33 @@ enum class OneHandedMode(val label: String) {
   FLOATING("Floating"),
 }
 
+enum class ToolbarItem(val id: String) {
+  CLIPBOARD("clipboard"),
+  EMOJI("emoji"),
+  GLOBE("globe"),
+  VOICE("voice"),
+  ONE_HANDED("one_handed"),
+  SETTINGS("settings");
+
+  companion object {
+    val DEFAULT_ORDER: List<ToolbarItem> = entries.toList()
+
+    fun parseOrder(raw: String?): List<ToolbarItem> {
+      if (raw.isNullOrBlank()) return DEFAULT_ORDER
+      val parsed =
+        raw.split(",")
+          .mapNotNull { token -> entries.firstOrNull { it.id == token.trim() } }
+          .distinct()
+      return parsed + DEFAULT_ORDER.filter { it !in parsed }
+    }
+
+    fun serializeOrder(order: List<ToolbarItem>): String {
+      val normalized = order.distinct() + DEFAULT_ORDER.filter { it !in order }
+      return normalized.joinToString(",") { it.id }
+    }
+  }
+}
+
 data class DynamicKeyboardPalette(
   val isDark: Boolean,
   val primary: Long,
@@ -173,6 +200,7 @@ data class KeyboardSettings(
   val translateSourceLangCode: String = "en",
   val translateTargetLangCode: String = "ar",
   val appLanguageCode: String = AppLanguage.SYSTEM.code,
+  val toolbarItemOrder: List<ToolbarItem> = ToolbarItem.DEFAULT_ORDER,
 ) {
   companion object {
     const val ONE_HANDED_WIDTH_MIN = 0.62f

@@ -44,6 +44,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -99,11 +100,13 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import androidx.compose.ui.viewinterop.AndroidView
 import com.example.R
 import com.example.keyboard.engine.ImeActionType
 import com.example.keyboard.engine.ShiftState
 import com.example.keyboard.theme.KeyPopupAnimation
 import com.example.keyboard.theme.KeyboardThemeSpec
+import com.example.keyboard.theme.ToolbarItem
 import com.example.keyboard.theme.TrailStyle
 import com.example.ui.theme.InterFamily
 import kotlinx.coroutines.Job
@@ -1486,6 +1489,8 @@ fun SuggestionStrip(
   quickPasteText: String? = null,
   pinnedQuickSnippet: String? = null,
   contextualEmojis: List<String> = emptyList(),
+  toolbarItemOrder: List<ToolbarItem> = ToolbarItem.DEFAULT_ORDER,
+  inlineAutofillViews: List<View> = emptyList(),
   onToggleTools: () -> Unit = {},
   onOpenClipboard: () -> Unit = {},
   onOpenEmoji: (() -> Unit)? = null,
@@ -1572,7 +1577,18 @@ fun SuggestionStrip(
         .fillMaxHeight(),
     ) { toolsShown ->
       if (toolsShown) {
-        // Expanded minimal iOS icon toolbar: Clipboard, Emoji, Globe, Voice Typing, One-Handed, and Settings
+        // Expanded minimal iOS icon toolbar rendered in the user's configured order
+        val orderedItems = remember(toolbarItemOrder) {
+          val distinct = toolbarItemOrder.distinct()
+          distinct + ToolbarItem.DEFAULT_ORDER.filter { it !in distinct }
+        }
+        val clipboardCd = stringResource(R.string.toolbar_item_clipboard)
+        val emojiCd = stringResource(R.string.toolbar_item_emoji)
+        val globeCd = stringResource(R.string.toolbar_item_language)
+        val voiceCd = stringResource(R.string.toolbar_item_voice)
+        val oneHandedCd = stringResource(R.string.toolbar_item_one_handed)
+        val settingsCd = stringResource(R.string.toolbar_item_settings)
+
         Row(
           modifier = Modifier
             .fillMaxSize()
@@ -1580,125 +1596,153 @@ fun SuggestionStrip(
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-          IosStripIconTool(
-            contentDescription = stringResource(R.string.settings_nav_clipboard_title),
-            active = isClipboardActive,
-            tint = functionKeyIconColor,
-            onClick = onOpenClipboard,
-            modifier = Modifier
-              .width(40.dp)
-              .fillMaxHeight()
-              .testTag("strip_clipboard_button"),
-          ) {
-            AppleIosClipboardIcon(
-              tint = if (isClipboardActive) Color(theme.accentColor) else functionKeyIconColor,
-              isDark = theme.isDark || isClipboardActive,
-            )
-          }
-          if (onOpenEmoji != null) {
-            IosStripIconTool(
-              contentDescription = "Emoji",
-              active = false,
-              tint = functionKeyIconColor,
-              onClick = onOpenEmoji,
-              modifier = Modifier
-                .width(40.dp)
-                .fillMaxHeight()
-                .testTag("strip_tools_emoji_button"),
-            ) {
-              AppleIosEmojiIcon(
-                tint = functionKeyIconColor,
-                isDark = theme.isDark,
-                modifier = Modifier.size(20.dp),
-              )
+          orderedItems.forEach { item ->
+            when (item) {
+              ToolbarItem.CLIPBOARD -> {
+                IosStripIconTool(
+                  contentDescription = clipboardCd,
+                  active = isClipboardActive,
+                  tint = functionKeyIconColor,
+                  onClick = onOpenClipboard,
+                  modifier = Modifier
+                    .width(40.dp)
+                    .fillMaxHeight()
+                    .testTag("strip_clipboard_button"),
+                ) {
+                  AppleIosClipboardIcon(
+                    tint = if (isClipboardActive) Color(theme.accentColor) else functionKeyIconColor,
+                    isDark = theme.isDark || isClipboardActive,
+                  )
+                }
+              }
+              ToolbarItem.EMOJI -> {
+                if (onOpenEmoji != null) {
+                  IosStripIconTool(
+                    contentDescription = emojiCd,
+                    active = false,
+                    tint = functionKeyIconColor,
+                    onClick = onOpenEmoji,
+                    modifier = Modifier
+                      .width(40.dp)
+                      .fillMaxHeight()
+                      .testTag("strip_tools_emoji_button"),
+                  ) {
+                    AppleIosEmojiIcon(
+                      tint = functionKeyIconColor,
+                      isDark = theme.isDark,
+                      modifier = Modifier.size(20.dp),
+                    )
+                  }
+                }
+              }
+              ToolbarItem.GLOBE -> {
+                if (onGlobeClick != null) {
+                  IosStripIconTool(
+                    contentDescription = globeCd,
+                    active = false,
+                    tint = functionKeyIconColor,
+                    onClick = onGlobeClick,
+                    modifier = Modifier
+                      .width(40.dp)
+                      .fillMaxHeight()
+                      .testTag("strip_tools_globe_button"),
+                  ) {
+                    AppleIosGlobeIcon(
+                      tint = functionKeyIconColor,
+                      isDark = theme.isDark,
+                      modifier = Modifier.size(20.dp),
+                    )
+                  }
+                }
+              }
+              ToolbarItem.VOICE -> {
+                if (showVoiceKey && onOpenVoice != null) {
+                  IosStripIconTool(
+                    contentDescription = voiceCd,
+                    active = false,
+                    tint = functionKeyIconColor,
+                    onClick = onOpenVoice,
+                    modifier = Modifier
+                      .width(40.dp)
+                      .fillMaxHeight()
+                      .testTag("strip_tools_voice_button"),
+                  ) {
+                    AppleIosMicIcon(
+                      tint = functionKeyIconColor,
+                      isDark = theme.isDark,
+                    )
+                  }
+                }
+              }
+              ToolbarItem.ONE_HANDED -> {
+                if (onToggleOneHanded != null) {
+                  IosStripIconTool(
+                    contentDescription = oneHandedCd,
+                    active = isOneHandedActive,
+                    tint = functionKeyIconColor,
+                    onClick = onToggleOneHanded,
+                    modifier = Modifier
+                      .width(40.dp)
+                      .fillMaxHeight()
+                      .testTag("strip_one_handed_button"),
+                  ) {
+                    AppleIosOneHandedIcon(
+                      tint =
+                        if (isOneHandedActive) Color(theme.accentColor)
+                        else functionKeyIconColor,
+                      isDark = theme.isDark,
+                    )
+                  }
+                }
+              }
+              ToolbarItem.SETTINGS -> {
+                IosStripIconTool(
+                  contentDescription = settingsCd,
+                  active = false,
+                  tint = functionKeyIconColor,
+                  onClick = onOpenSettings,
+                  modifier = Modifier
+                    .width(40.dp)
+                    .fillMaxHeight()
+                    .testTag("strip_settings_button"),
+                ) {
+                  AppleIosGearIcon(
+                    tint = functionKeyIconColor,
+                    isDark = theme.isDark,
+                  )
+                }
+              }
             }
           }
-          if (onGlobeClick != null) {
-            IosStripIconTool(
-              contentDescription = "Switch language or keyboard",
-              active = false,
-              tint = functionKeyIconColor,
-              onClick = onGlobeClick,
-              modifier = Modifier
-                .width(40.dp)
-                .fillMaxHeight()
-                .testTag("strip_tools_globe_button"),
-            ) {
-              AppleIosGlobeIcon(
-                tint = functionKeyIconColor,
-                isDark = theme.isDark,
-                modifier = Modifier.size(20.dp),
+        }
+      } else if (inlineAutofillViews.isNotEmpty()) {
+        // Secure isolated inline autofill chips from password managers (Google Password Manager, Bitwarden, etc.)
+        Row(
+          modifier = Modifier
+            .fillMaxSize()
+            .horizontalScroll(rememberScrollState())
+            .testTag("strip_inline_autofill_row"),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+          inlineAutofillViews.forEach { autofillView ->
+            key(autofillView) {
+              AndroidView(
+                factory = {
+                  (autofillView.parent as? ViewGroup)?.removeView(autofillView)
+                  autofillView
+                },
+                update = { view ->
+                  if (view.parent == null) {
+                    view.visibility = View.VISIBLE
+                  }
+                },
+                onRelease = { view ->
+                  (view.parent as? ViewGroup)?.removeView(view)
+                },
+                modifier = Modifier.height((stripHeight - 6.dp).coerceAtLeast(30.dp)),
               )
             }
-          }
-          // Temporarily disabled while Translation feature is turned off:
-          /*
-          IosStripIconTool(
-            contentDescription = "Translate",
-            active = isTranslateActive,
-            tint = functionKeyIconColor,
-            onClick = onOpenTranslate,
-            modifier = Modifier
-              .width(42.dp)
-              .fillMaxHeight()
-              .testTag("strip_translate_button"),
-          ) {
-            AppleIosTranslateIcon(
-              tint = if (isTranslateActive) Color(theme.accentColor) else functionKeyIconColor,
-            )
-          }
-          */
-          if (showVoiceKey && onOpenVoice != null) {
-            IosStripIconTool(
-              contentDescription = "Google Voice Typing",
-              active = false,
-              tint = functionKeyIconColor,
-              onClick = onOpenVoice,
-              modifier = Modifier
-                .width(40.dp)
-                .fillMaxHeight()
-                .testTag("strip_tools_voice_button"),
-            ) {
-              AppleIosMicIcon(
-                tint = functionKeyIconColor,
-                isDark = theme.isDark,
-              )
-            }
-          }
-          if (onToggleOneHanded != null) {
-            IosStripIconTool(
-              contentDescription =
-                if (isOneHandedActive) "Exit One-Handed Mode" else "One-Handed Mode",
-              active = isOneHandedActive,
-              tint = functionKeyIconColor,
-              onClick = onToggleOneHanded,
-              modifier = Modifier
-                .width(40.dp)
-                .fillMaxHeight()
-                .testTag("strip_one_handed_button"),
-            ) {
-              AppleIosOneHandedIcon(
-                tint =
-                  if (isOneHandedActive) Color(theme.accentColor)
-                  else functionKeyIconColor,
-                isDark = theme.isDark,
-              )
-            }
-          }
-          IosStripIconTool(
-            contentDescription = "Settings",
-            active = false,
-            tint = functionKeyIconColor,
-            onClick = onOpenSettings,
-            modifier = Modifier
-              .width(40.dp)
-              .fillMaxHeight()
-              .testTag("strip_settings_button"),
-          ) {
-            AppleIosGearIcon(
-              tint = functionKeyIconColor,
-              isDark = theme.isDark,
-            )
           }
         }
       } else {
