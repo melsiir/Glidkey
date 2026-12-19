@@ -154,6 +154,7 @@ jobs:
           fi
 
       - name: Upload signed Debug APK
+        id: debug_apk
         uses: actions/upload-artifact@v4
         with:
           name: glidekey-debug-apk
@@ -161,6 +162,7 @@ jobs:
           retention-days: 14
 
       - name: Upload test-signed Release APK
+        id: release_apk
         uses: actions/upload-artifact@v4
         with:
           name: glidekey-release-test-signed-apk
@@ -174,3 +176,82 @@ jobs:
           name: unit-test-reports
           path: app/build/reports/tests/testDebugUnitTest/
           retention-days: 7
+
+      - name: Collect build info
+        id: build_info
+        run: |
+          DEBUG_APK="app/build/outputs/apk/debug/app-debug.apk"
+          RELEASE_APK="app/build/outputs/apk/release/app-release.apk"
+
+          DEBUG_BYTES=$(stat -c%s "$DEBUG_APK")
+          RELEASE_BYTES=$(stat -c%s "$RELEASE_APK")
+          DEBUG_SIZE=$(awk -v b="$DEBUG_BYTES" 'BEGIN { printf "%.2f MB", b / 1048576 }')
+          RELEASE_SIZE=$(awk -v b="$RELEASE_BYTES" 'BEGIN { printf "%.2f MB", b / 1048576 }')
+
+          VERSION_NAME=$(grep -oE 'versionName\s*=\s*"[^"]+"' app/build.gradle.kts | head -n 1 | sed -E 's/.*"([^"]+)".*/\1/')
+          VERSION_CODE=$(grep -oE 'versionCode\s*=\s*[0-9]+' app/build.gradle.kts | head -n 1 | grep -oE '[0-9]+')
+          COMMIT_MSG=$(git log -1 --pretty=%s | tr '\r\n' ' ')
+          SHORT_SHA=$(git rev-parse --short HEAD)
+
+          echo "debug_size=${DEBUG_SIZE} (${DEBUG_BYTES} bytes)" >> "$GITHUB_OUTPUT"
+          echo "release_size=${RELEASE_SIZE} (${RELEASE_BYTES} bytes)" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION_NAME:-unknown} (${VERSION_CODE:-?})" >> "$GITHUB_OUTPUT"
+          echo "short_sha=${SHORT_SHA}" >> "$GITHUB_OUTPUT"
+          {
+            echo "commit_message<<__COMMIT_EOF__"
+            echo "${COMMIT_MSG}"
+            echo "__COMMIT_EOF__"
+          } >> "$GITHUB_OUTPUT"
+
+          echo "Version: ${VERSION_NAME:-unknown} (${VERSION_CODE:-?})"
+          echo "Debug APK: ${DEBUG_SIZE} (${DEBUG_BYTES} bytes)"
+          echo "Release APK: ${RELEASE_SIZE} (${RELEASE_BYTES} bytes)"
+
+      - name: Check email notification secrets
+        id: mail_config
+        env:
+          SMTP_USERNAME: ${{ secrets.SMTP_USERNAME }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+          MAIL_TO: ${{ secrets.MAIL_TO }}
+          SMTP_SERVER: ${{ secrets.SMTP_SERVER }}
+          SMTP_PORT: ${{ secrets.SMTP_PORT }}
+        run: |
+          if [ -n "$SMTP_USERNAME" ] && [ -n "$SMTP_PASSWORD" ] && [ -n "$MAIL_TO" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+            echo "server=${SMTP_SERVER:-smtp.gmail.com}" >> "$GITHUB_OUTPUT"
+            echo "port=${SMTP_PORT:-465}" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "Skipping email notification: add SMTP_USERNAME, SMTP_PASSWORD, and MAIL_TO secrets to enable."
+          fi
+
+      - name: Email APK download links
+        if: steps.mail_config.outputs.enabled == 'true'
+        uses: dawidd6/action-send-mail@v3
+        with:
+          server_address: ${{ steps.mail_config.outputs.server }}
+          server_port: ${{ steps.mail_config.outputs.port }}
+          secure: true
+          username: ${{ secrets.SMTP_USERNAME }}
+          password: ${{ secrets.SMTP_PASSWORD }}
+          subject: "GlideKey v${{ steps.build_info.outputs.version }} APKs Ready (${{ github.ref_name }} - #${{ github.run_number }})"
+          to: ${{ secrets.MAIL_TO }}
+          from: "GlideKey CI <${{ secrets.SMTP_USERNAME }}>"
+          body: |
+            Your GlideKey Android build finished successfully.
+
+            Version: ${{ steps.build_info.outputs.version }}
+            Repository: ${{ github.repository }}
+            Branch: ${{ github.ref_name }}
+            Commit: ${{ steps.build_info.outputs.short_sha }} - ${{ steps.build_info.outputs.commit_message }}
+
+            Debug APK (${{ steps.build_info.outputs.debug_size }}):
+            ${{ steps.debug_apk.outputs.artifact-url }}
+
+            Release APK (test-signed, ${{ steps.build_info.outputs.release_size }}):
+            ${{ steps.release_apk.outputs.artifact-url }}
+
+            Workflow Run:
+            ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+            Note: Artifact links expire in 14 days, download as a .zip, and require signing in to GitHub.
