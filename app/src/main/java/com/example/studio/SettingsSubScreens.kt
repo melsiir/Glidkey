@@ -446,6 +446,14 @@ fun TypingGesturesSubScreen(
           )
           IosInsetDivider()
           IosToggleRow(
+            title = stringResource(R.string.typing_emoji_key_title),
+            subtitle = stringResource(R.string.typing_emoji_key_subtitle),
+            checked = settings.showEmojiKey,
+            onCheckedChange = { viewModel.setShowEmojiKey(it) },
+            testTag = "toggle_show_emoji_key",
+          )
+          IosInsetDivider()
+          IosToggleRow(
             title = stringResource(R.string.typing_emoji_title),
             subtitle = stringResource(R.string.typing_emoji_subtitle),
             checked = settings.showContextualEmojiSuggestions,

@@ -243,6 +243,8 @@
     <string name="typing_double_space_subtitle">Double-tap Spacebar to insert \'. \'</string>
     <string name="typing_voice_icon_title">Speech Recognition Icon</string>
     <string name="typing_voice_icon_subtitle">Show microphone icon on the suggestion bar</string>
+    <string name="typing_emoji_key_title">Emoji Key Icon</string>
+    <string name="typing_emoji_key_subtitle">Show emoji icon on the keyboard bottom row</string>
     <string name="typing_emoji_title">Emoji Suggestions</string>
     <string name="typing_emoji_subtitle">Suggest relevant emojis in the word prediction bar</string>
     <string name="typing_emoji_min_chars">Minimum Letters to Trigger</string>
@@ -339,4 +341,13 @@
     <string name="clipboard_unpin_cd">Unpin snippet</string>
     <string name="clipboard_pin_cd">Pin snippet</string>
     <string name="clipboard_delete_cd">Delete snippet</string>
+
+    <!-- In-Keyboard Clipboard Panel -->
+    <string name="clipboard_panel_title_count">Clipboard · %1$d</string>
+    <string name="clipboard_panel_clear">Clear</string>
+    <string name="clipboard_panel_back_cd">Back to keyboard</string>
+    <string name="clipboard_panel_off_title">Clipboard is Off</string>
+    <string name="clipboard_panel_off_body">Turn on the switch above to save copied items for quick pasting.</string>
+    <string name="clipboard_panel_empty_title">Clipboard History Empty</string>
+    <string name="clipboard_panel_empty_body">Copy text anywhere to save it here, or pin favorite snippets from Settings.</string>
 </resources>

@@ -12,7 +12,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 
 private val DarkColorScheme =
@@ -87,5 +90,22 @@ fun GlideKeyStudioTheme(
     }
   }
 
-  MaterialTheme(colorScheme = colorScheme, typography = Typography, content = content)
+  val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+  val effectiveTypography =
+    if (isRtl) {
+      Typography.copy(
+        displaySmall = Typography.displaySmall.copy(letterSpacing = 0.sp),
+        headlineSmall = Typography.headlineSmall.copy(letterSpacing = 0.sp),
+        titleLarge = Typography.titleLarge.copy(letterSpacing = 0.sp),
+        titleMedium = Typography.titleMedium.copy(letterSpacing = 0.sp),
+        bodyLarge = Typography.bodyLarge.copy(letterSpacing = 0.sp),
+        bodyMedium = Typography.bodyMedium.copy(letterSpacing = 0.sp),
+        labelLarge = Typography.labelLarge.copy(letterSpacing = 0.sp),
+        labelMedium = Typography.labelMedium.copy(letterSpacing = 0.sp),
+      )
+    } else {
+      Typography
+    }
+
+  MaterialTheme(colorScheme = colorScheme, typography = effectiveTypography, content = content)
 }

@@ -412,6 +412,10 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     viewModelScope.launch { repository.setShowVoiceTypingKey(enabled) }
   }
 
+  fun setShowEmojiKey(enabled: Boolean) {
+    viewModelScope.launch { repository.setShowEmojiKey(enabled) }
+  }
+
   fun setShowContextualEmojiSuggestions(enabled: Boolean) {
     viewModelScope.launch { repository.setShowContextualEmojiSuggestions(enabled) }
   }

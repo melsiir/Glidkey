@@ -66,6 +66,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
@@ -511,6 +512,21 @@ private fun CornerResizeHandle(
   }
 }
 
+/**
+ * Converts a local pointer position to physical screen coordinates so IME window resizing
+ * or repositioning never shifts the gesture origin and causes feedback oscillation.
+ */
+private fun pointerScreenPosition(
+  view: android.view.View,
+  coords: LayoutCoordinates?,
+  localPosition: Offset,
+  scratchLoc: IntArray,
+): Offset {
+  val rootPos = coords?.localToRoot(localPosition) ?: localPosition
+  view.getLocationOnScreen(scratchLoc)
+  return Offset(rootPos.x + scratchLoc[0], rootPos.y + scratchLoc[1])
+}
+
 @Composable
 private fun Modifier.resizePointerTracker(
   edge: ResizeEdge,
@@ -519,6 +535,7 @@ private fun Modifier.resizePointerTracker(
   onDelta: (ResizeEdge, Float, Float) -> Unit,
   onEnd: () -> Unit,
 ): Modifier {
+  val view = LocalView.current
   val currentEdge by rememberUpdatedState(edge)
   val currentOnStart by rememberUpdatedState(onStart)
   val currentOnDelta by rememberUpdatedState(onDelta)
@@ -529,19 +546,23 @@ private fun Modifier.resizePointerTracker(
   return this
     .onGloballyPositioned { coords = it }
     .pointerInput(currentEdge) {
+      val screenLoc = IntArray(2)
       awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false)
-        var lastRoot = coords?.localToRoot(down.position) ?: down.position
+        val startScreen = pointerScreenPosition(view, coords, down.position, screenLoc)
+        var lastTotalDx = 0f
+        var lastTotalDy = 0f
         currentOnDragState(true)
         currentOnStart()
         try {
           drag(down.id) { change ->
-            val currentRoot = coords?.localToRoot(change.position) ?: change.position
-            val dx = currentRoot.x - lastRoot.x
-            val dy = currentRoot.y - lastRoot.y
-            lastRoot = currentRoot
-            if (dx != 0f || dy != 0f) {
-              currentOnDelta(currentEdge, dx, dy)
+            val currentScreen = pointerScreenPosition(view, coords, change.position, screenLoc)
+            val totalDx = currentScreen.x - startScreen.x
+            val totalDy = currentScreen.y - startScreen.y
+            if (totalDx != lastTotalDx || totalDy != lastTotalDy) {
+              lastTotalDx = totalDx
+              lastTotalDy = totalDy
+              currentOnDelta(currentEdge, totalDx, totalDy)
             }
             change.consume()
           }
@@ -700,6 +721,7 @@ fun OneHandedEditOverlay(
   heightScale: Float,
   theme: KeyboardThemeSpec,
   transparency: Float,
+  onMoveStart: () -> Unit = {},
   onMoveDelta: (dxPx: Float, dyPx: Float) -> Unit,
   onMoveEnd: () -> Unit,
   onReset: () -> Unit,
@@ -713,6 +735,8 @@ fun OneHandedEditOverlay(
   val pillBg =
     Color(theme.specialKeyColor).copy(alpha = (0.72f - transparency * 0.2f).coerceIn(0.42f, 0.85f))
 
+  val view = LocalView.current
+  val currentOnMoveStart by rememberUpdatedState(onMoveStart)
   val currentOnMoveDelta by rememberUpdatedState(onMoveDelta)
   val currentOnMoveEnd by rememberUpdatedState(onMoveEnd)
   var dragCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
@@ -744,18 +768,23 @@ fun OneHandedEditOverlay(
         .onGloballyPositioned { dragCoords = it }
         .semantics { contentDescription = "Drag to move one-handed keyboard" }
         .pointerInput(Unit) {
+          val screenLoc = IntArray(2)
           awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
-            var lastRoot = dragCoords?.localToRoot(down.position) ?: down.position
+            val startScreen = pointerScreenPosition(view, dragCoords, down.position, screenLoc)
+            var lastTotalDx = 0f
+            var lastTotalDy = 0f
             isMoving = true
+            currentOnMoveStart()
             try {
               drag(down.id) { change ->
-                val currentRoot = dragCoords?.localToRoot(change.position) ?: change.position
-                val dx = currentRoot.x - lastRoot.x
-                val dy = currentRoot.y - lastRoot.y
-                lastRoot = currentRoot
-                if (dx != 0f || dy != 0f) {
-                  currentOnMoveDelta(dx, dy)
+                val currentScreen = pointerScreenPosition(view, dragCoords, change.position, screenLoc)
+                val totalDx = currentScreen.x - startScreen.x
+                val totalDy = currentScreen.y - startScreen.y
+                if (totalDx != lastTotalDx || totalDy != lastTotalDy) {
+                  lastTotalDx = totalDx
+                  lastTotalDy = totalDy
+                  currentOnMoveDelta(totalDx, totalDy)
                 }
                 change.consume()
               }
@@ -874,6 +903,7 @@ fun FloatingKeyboardFooter(
     Color(theme.specialKeyColor).copy(
       alpha = (0.64f - transparency * 0.22f).coerceIn(0.32f, 0.78f)
     )
+  val view = LocalView.current
   val viewConfig = LocalViewConfiguration.current
   val scope = rememberCoroutineScope()
 
@@ -933,10 +963,12 @@ fun FloatingKeyboardFooter(
             }
           }
           .pointerInput(viewConfig.touchSlop) {
+            val screenLoc = IntArray(2)
             awaitEachGesture {
               val down = awaitFirstDown(requireUnconsumed = false)
               val downLocal = down.position
               var lastRoot = handleCoords?.localToRoot(downLocal) ?: downLocal
+              var lastScreen = pointerScreenPosition(view, handleCoords, downLocal, screenLoc)
               var isDragSession = false
               var dragEnded = false
 
@@ -954,6 +986,7 @@ fun FloatingKeyboardFooter(
                   val event = awaitPointerEvent()
                   val change = event.changes.firstOrNull { it.id == down.id } ?: break
                   val currentRoot = handleCoords?.localToRoot(change.position) ?: change.position
+                  val currentScreen = pointerScreenPosition(view, handleCoords, change.position, screenLoc)
 
                   if (!change.pressed) {
                     holdJob.cancel()
@@ -967,15 +1000,16 @@ fun FloatingKeyboardFooter(
                     break
                   }
 
-                  if (!isDragSession && (change.position - downLocal).getDistance() > viewConfig.touchSlop) {
+                  if (!isDragSession && (currentScreen - lastScreen).getDistance() > viewConfig.touchSlop) {
                     holdJob.cancel()
                     isDragSession = true
                     currentOnDragStart(lastRoot)
                   }
 
                   if (isDragSession) {
-                    val dx = currentRoot.x - lastRoot.x
-                    val dy = currentRoot.y - lastRoot.y
+                    val dx = currentScreen.x - lastScreen.x
+                    val dy = currentScreen.y - lastScreen.y
+                    lastScreen = currentScreen
                     lastRoot = currentRoot
                     if (dx != 0f || dy != 0f) {
                       currentOnDragMove(dx, dy, currentRoot)

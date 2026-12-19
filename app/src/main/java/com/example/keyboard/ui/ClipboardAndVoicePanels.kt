@@ -50,10 +50,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import com.example.R
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -111,6 +114,10 @@ fun ClipboardKeyboardPanel(
   val fnColor = Color(theme.specialKeyTextColor)
   val chevronColor = Color(theme.chevronTintArgb())
 
+  val isArabicLocale =
+    LocalConfiguration.current.locales.let { !it.isEmpty && it[0].language == "ar" }
+  val backCd = stringResource(R.string.clipboard_panel_back_cd)
+
   Column(
     modifier = modifier
       .fillMaxWidth()
@@ -135,7 +142,7 @@ fun ClipboardKeyboardPanel(
           .minimumInteractiveComponentSize()
           .width(34.dp)
           .fillMaxHeight()
-          .semantics { contentDescription = "Back to keyboard" }
+          .semantics { contentDescription = backCd }
           .clickable(
             interactionSource = remember { MutableInteractionSource() },
             indication = null,
@@ -154,11 +161,15 @@ fun ClipboardKeyboardPanel(
 
       Text(
         text =
-          if (clipboardEnabled && snippets.isNotEmpty()) "Clipboard · ${snippets.size}"
-          else "Clipboard",
+          if (clipboardEnabled && snippets.isNotEmpty()) {
+            stringResource(R.string.clipboard_panel_title_count, snippets.size)
+          } else {
+            stringResource(R.string.settings_nav_clipboard_title)
+          },
         fontFamily = LocalKeyboardFontFamily.current,
         fontSize = 15.sp,
         fontWeight = FontWeight.SemiBold,
+        letterSpacing = 0.sp,
         color = Color(theme.keyTextColor).copy(alpha = 0.92f),
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
@@ -182,7 +193,7 @@ fun ClipboardKeyboardPanel(
             contentAlignment = Alignment.Center,
           ) {
             Text(
-              text = "Clear",
+              text = stringResource(R.string.clipboard_panel_clear),
               fontFamily = LocalKeyboardFontFamily.current,
               fontSize = 13.sp,
               fontWeight = FontWeight.SemiBold,
@@ -227,14 +238,14 @@ fun ClipboardKeyboardPanel(
               modifier = Modifier.size(28.dp),
             )
             Text(
-              text = "Clipboard is Off",
+              text = stringResource(R.string.clipboard_panel_off_title),
               fontFamily = LocalKeyboardFontFamily.current,
               fontSize = 14.5.sp,
               fontWeight = FontWeight.SemiBold,
               color = Color(theme.keyTextColor),
             )
             Text(
-              text = "Turn on the switch above to save copied items for quick pasting.",
+              text = stringResource(R.string.clipboard_panel_off_body),
               fontFamily = LocalKeyboardFontFamily.current,
               fontSize = 12.sp,
               textAlign = TextAlign.Center,
@@ -262,14 +273,14 @@ fun ClipboardKeyboardPanel(
               modifier = Modifier.size(26.dp),
             )
             Text(
-              text = "Clipboard History Empty",
+              text = stringResource(R.string.clipboard_panel_empty_title),
               fontFamily = LocalKeyboardFontFamily.current,
               fontSize = 14.sp,
               fontWeight = FontWeight.SemiBold,
               color = Color(theme.keyTextColor),
             )
             Text(
-              text = "Copy text anywhere to save it here, or pin favorite snippets from Settings.",
+              text = stringResource(R.string.clipboard_panel_empty_body),
               fontFamily = LocalKeyboardFontFamily.current,
               fontSize = 12.sp,
               textAlign = TextAlign.Center,
@@ -295,12 +306,13 @@ fun ClipboardKeyboardPanel(
                 key = "header_pinned",
                 span = { GridItemSpan(maxLineSpan) },
               ) {
+                val pinnedLabel = stringResource(R.string.clipboard_label_pinned)
                 Text(
-                  text = "PINNED",
+                  text = if (isArabicLocale) pinnedLabel else pinnedLabel.uppercase(),
                   fontFamily = LocalKeyboardFontFamily.current,
                   fontSize = 10.5.sp,
                   fontWeight = FontWeight.SemiBold,
-                  letterSpacing = 0.6.sp,
+                  letterSpacing = if (isArabicLocale) 0.sp else 0.6.sp,
                   color = Color(theme.accentColor),
                   modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
                 )
@@ -325,12 +337,13 @@ fun ClipboardKeyboardPanel(
                 key = "header_recent",
                 span = { GridItemSpan(maxLineSpan) },
               ) {
+                val recentLabel = stringResource(R.string.clipboard_label_recent)
                 Text(
-                  text = "RECENT",
+                  text = if (isArabicLocale) recentLabel else recentLabel.uppercase(),
                   fontFamily = LocalKeyboardFontFamily.current,
                   fontSize = 10.5.sp,
                   fontWeight = FontWeight.SemiBold,
-                  letterSpacing = 0.6.sp,
+                  letterSpacing = if (isArabicLocale) 0.sp else 0.6.sp,
                   color = Color(theme.keyTextColor).copy(alpha = 0.55f),
                   modifier = Modifier.padding(
                     start = 4.dp,

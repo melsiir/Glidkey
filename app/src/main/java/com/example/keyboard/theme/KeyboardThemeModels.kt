@@ -159,6 +159,7 @@ data class KeyboardSettings(
   val clipboardEnabled: Boolean = true,
   val showQuickPasteSuggestion: Boolean = true,
   val showVoiceTypingKey: Boolean = true,
+  val showEmojiKey: Boolean = true,
   val showContextualEmojiSuggestions: Boolean = true,
   val emojiSuggestionMinChars: Int = 3,
   val keyboardTopCurveEnabled: Boolean = false,

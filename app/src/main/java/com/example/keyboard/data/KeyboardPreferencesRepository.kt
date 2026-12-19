@@ -78,6 +78,7 @@ class KeyboardPreferencesRepository(private val context: Context) {
     val CLIPBOARD_ENABLED = booleanPreferencesKey("clipboard_enabled")
     val SHOW_QUICK_PASTE = booleanPreferencesKey("show_quick_paste")
     val SHOW_VOICE_TYPING_KEY = booleanPreferencesKey("show_voice_typing_key")
+    val SHOW_EMOJI_KEY = booleanPreferencesKey("show_emoji_key")
     val SHOW_CONTEXTUAL_EMOJI_SUGGESTIONS = booleanPreferencesKey("show_contextual_emoji_suggestions")
     val EMOJI_SUGGESTION_MIN_CHARS = intPreferencesKey("emoji_suggestion_min_chars")
     val KEYBOARD_TOP_CURVE_ENABLED = booleanPreferencesKey("keyboard_top_curve_enabled")
@@ -168,6 +169,7 @@ class KeyboardPreferencesRepository(private val context: Context) {
         clipboardEnabled = prefs[Keys.CLIPBOARD_ENABLED] ?: true,
         showQuickPasteSuggestion = prefs[Keys.SHOW_QUICK_PASTE] ?: true,
         showVoiceTypingKey = prefs[Keys.SHOW_VOICE_TYPING_KEY] ?: true,
+        showEmojiKey = prefs[Keys.SHOW_EMOJI_KEY] ?: true,
         showContextualEmojiSuggestions = prefs[Keys.SHOW_CONTEXTUAL_EMOJI_SUGGESTIONS] ?: true,
         emojiSuggestionMinChars = (prefs[Keys.EMOJI_SUGGESTION_MIN_CHARS] ?: 3).coerceIn(3, 6),
         keyboardTopCurveEnabled = prefs[Keys.KEYBOARD_TOP_CURVE_ENABLED] ?: false,
@@ -482,6 +484,10 @@ class KeyboardPreferencesRepository(private val context: Context) {
 
   suspend fun setShowVoiceTypingKey(enabled: Boolean) {
     context.glideKeyDataStore.edit { it[Keys.SHOW_VOICE_TYPING_KEY] = enabled }
+  }
+
+  suspend fun setShowEmojiKey(enabled: Boolean) {
+    context.glideKeyDataStore.edit { it[Keys.SHOW_EMOJI_KEY] = enabled }
   }
 
   suspend fun setShowContextualEmojiSuggestions(enabled: Boolean) {

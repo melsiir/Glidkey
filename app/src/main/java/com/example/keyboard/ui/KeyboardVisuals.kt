@@ -18,7 +18,9 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -83,6 +85,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.PlatformTextStyle
@@ -479,7 +482,7 @@ fun AppleIosGlobeIcon(
   modifier: Modifier = Modifier.size(21.5.dp),
 ) {
   Icon(
-    painter = painterResource(if (isDark) R.drawable.ic_sf_globe_fill else R.drawable.ic_sf_globe),
+    painter = painterResource(R.drawable.ic_sf_globe),
     contentDescription = null,
     tint = tint,
     modifier = modifier,
@@ -1485,6 +1488,8 @@ fun SuggestionStrip(
   contextualEmojis: List<String> = emptyList(),
   onToggleTools: () -> Unit = {},
   onOpenClipboard: () -> Unit = {},
+  onOpenEmoji: (() -> Unit)? = null,
+  onGlobeClick: (() -> Unit)? = null,
   onOpenTranslate: () -> Unit = {},
   onToggleOneHanded: (() -> Unit)? = null,
   onOpenVoice: (() -> Unit)? = null,
@@ -1567,19 +1572,21 @@ fun SuggestionStrip(
         .fillMaxHeight(),
     ) { toolsShown ->
       if (toolsShown) {
-        // Expanded minimal iOS icon toolbar: Clipboard, Voice Typing, One-Handed, and Settings
+        // Expanded minimal iOS icon toolbar: Clipboard, Emoji, Globe, Voice Typing, One-Handed, and Settings
         Row(
-          modifier = Modifier.fillMaxSize(),
+          modifier = Modifier
+            .fillMaxSize()
+            .horizontalScroll(rememberScrollState()),
           verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(6.dp),
+          horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
           IosStripIconTool(
-            contentDescription = "Clipboard",
+            contentDescription = stringResource(R.string.settings_nav_clipboard_title),
             active = isClipboardActive,
             tint = functionKeyIconColor,
             onClick = onOpenClipboard,
             modifier = Modifier
-              .width(42.dp)
+              .width(40.dp)
               .fillMaxHeight()
               .testTag("strip_clipboard_button"),
           ) {
@@ -1587,6 +1594,42 @@ fun SuggestionStrip(
               tint = if (isClipboardActive) Color(theme.accentColor) else functionKeyIconColor,
               isDark = theme.isDark || isClipboardActive,
             )
+          }
+          if (onOpenEmoji != null) {
+            IosStripIconTool(
+              contentDescription = "Emoji",
+              active = false,
+              tint = functionKeyIconColor,
+              onClick = onOpenEmoji,
+              modifier = Modifier
+                .width(40.dp)
+                .fillMaxHeight()
+                .testTag("strip_tools_emoji_button"),
+            ) {
+              AppleIosEmojiIcon(
+                tint = functionKeyIconColor,
+                isDark = theme.isDark,
+                modifier = Modifier.size(20.dp),
+              )
+            }
+          }
+          if (onGlobeClick != null) {
+            IosStripIconTool(
+              contentDescription = "Switch language or keyboard",
+              active = false,
+              tint = functionKeyIconColor,
+              onClick = onGlobeClick,
+              modifier = Modifier
+                .width(40.dp)
+                .fillMaxHeight()
+                .testTag("strip_tools_globe_button"),
+            ) {
+              AppleIosGlobeIcon(
+                tint = functionKeyIconColor,
+                isDark = theme.isDark,
+                modifier = Modifier.size(20.dp),
+              )
+            }
           }
           // Temporarily disabled while Translation feature is turned off:
           /*
@@ -1612,7 +1655,7 @@ fun SuggestionStrip(
               tint = functionKeyIconColor,
               onClick = onOpenVoice,
               modifier = Modifier
-                .width(42.dp)
+                .width(40.dp)
                 .fillMaxHeight()
                 .testTag("strip_tools_voice_button"),
             ) {
@@ -1630,7 +1673,7 @@ fun SuggestionStrip(
               tint = functionKeyIconColor,
               onClick = onToggleOneHanded,
               modifier = Modifier
-                .width(42.dp)
+                .width(40.dp)
                 .fillMaxHeight()
                 .testTag("strip_one_handed_button"),
             ) {
@@ -1648,7 +1691,7 @@ fun SuggestionStrip(
             tint = functionKeyIconColor,
             onClick = onOpenSettings,
             modifier = Modifier
-              .width(42.dp)
+              .width(40.dp)
               .fillMaxHeight()
               .testTag("strip_settings_button"),
           ) {

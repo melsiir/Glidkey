@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -436,12 +437,13 @@ fun IosSectionHeader(
   title: String,
   modifier: Modifier = Modifier,
 ) {
+  val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
   Text(
-    text = title.uppercase(),
+    text = if (isRtl) title else title.uppercase(),
     style = MaterialTheme.typography.labelMedium.copy(
       fontSize = 12.sp,
       fontWeight = FontWeight.SemiBold,
-      letterSpacing = 0.6.sp,
+      letterSpacing = if (isRtl) 0.sp else 0.6.sp,
     ),
     color = MaterialTheme.colorScheme.onSurfaceVariant,
     modifier = modifier.padding(start = 16.dp, bottom = 6.dp, top = 4.dp),
@@ -568,13 +570,18 @@ fun IosSettingsNavRow(
     Column(modifier = Modifier.weight(1f)) {
       Text(
         text = title,
-        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+        style = MaterialTheme.typography.bodyLarge.copy(
+          fontWeight = FontWeight.Medium,
+          letterSpacing = 0.sp,
+        ),
         color = MaterialTheme.colorScheme.onSurface,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
       )
       if (!subtitle.isNullOrBlank()) {
         Text(
           text = subtitle,
-          style = MaterialTheme.typography.labelMedium,
+          style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.sp),
           color = MaterialTheme.colorScheme.onSurfaceVariant,
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
@@ -584,11 +591,14 @@ fun IosSettingsNavRow(
     if (!valueSummary.isNullOrBlank()) {
       Text(
         text = valueSummary,
-        style = MaterialTheme.typography.bodyMedium,
+        style = MaterialTheme.typography.bodyMedium.copy(letterSpacing = 0.sp),
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         maxLines = 1,
+        softWrap = false,
         overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.padding(end = 2.dp),
+        modifier = Modifier
+          .widthIn(max = 108.dp)
+          .padding(end = 2.dp),
       )
     }
     Icon(
@@ -666,8 +676,13 @@ fun IosSliderRow(
     ) {
       Text(
         text = title,
-        style = MaterialTheme.typography.bodyLarge,
+        style = MaterialTheme.typography.bodyLarge.copy(letterSpacing = 0.sp),
         color = MaterialTheme.colorScheme.onSurface,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier
+          .weight(1f)
+          .padding(end = 8.dp),
       )
       Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -747,8 +762,14 @@ fun IosTopBar(
           )
           Text(
             text = backLabel ?: stringResource(R.string.settings_title),
-            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+            style = MaterialTheme.typography.bodyLarge.copy(
+              fontWeight = FontWeight.Medium,
+              letterSpacing = 0.sp,
+            ),
             color = MaterialTheme.colorScheme.primary,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
           )
         }
         if (trailingContent != null) {
@@ -760,14 +781,19 @@ fun IosTopBar(
         style = MaterialTheme.typography.displaySmall.copy(
           fontSize = 28.sp,
           lineHeight = 34.sp,
+          letterSpacing = 0.sp,
         ),
         color = MaterialTheme.colorScheme.onBackground,
-        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier
+          .fillMaxWidth()
+          .padding(horizontal = 8.dp, vertical = 2.dp),
       )
       if (!subtitle.isNullOrBlank()) {
         Text(
           text = subtitle,
-          style = MaterialTheme.typography.bodyMedium,
+          style = MaterialTheme.typography.bodyMedium.copy(letterSpacing = 0.sp),
           color = MaterialTheme.colorScheme.onSurfaceVariant,
           modifier = Modifier.padding(horizontal = 8.dp),
         )
@@ -787,13 +813,17 @@ fun IosTopBar(
           style = MaterialTheme.typography.displaySmall.copy(
             fontSize = 30.sp,
             lineHeight = 36.sp,
+            letterSpacing = 0.sp,
           ),
           color = MaterialTheme.colorScheme.onBackground,
+          maxLines = 1,
+          softWrap = false,
+          overflow = TextOverflow.Ellipsis,
         )
         if (!subtitle.isNullOrBlank()) {
           Text(
             text = subtitle,
-            style = MaterialTheme.typography.labelMedium,
+            style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.sp),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
         }

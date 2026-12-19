@@ -701,6 +701,12 @@ fun AppleStyleKeyboard(
   var dockDropRect by remember { mutableStateOf<Rect?>(null) }
   var isOverDockBubble by remember { mutableStateOf(false) }
   var dockedMoveAccumDxPx by remember { mutableFloatStateOf(0f) }
+  var resizeStartWidth by remember { mutableFloatStateOf(settings.oneHandedWidthFraction) }
+  var resizeStartHeight by remember { mutableFloatStateOf(settings.oneHandedHeightScale) }
+  var resizeStartFloatingX by remember { mutableFloatStateOf(settings.floatingOffsetXFraction) }
+  var resizeStartOffsetY by remember { mutableFloatStateOf(0f) }
+  var moveStartOffsetY by remember { mutableFloatStateOf(0f) }
+  var lastMoveTotalDxPx by remember { mutableFloatStateOf(0f) }
 
   LaunchedEffect(activeLanguage) {
     controller.syncLanguage(activeLanguage, settings)
@@ -1185,7 +1191,12 @@ fun AppleStyleKeyboard(
             KeyboardSettings.ONE_HANDED_WIDTH_MAX,
           )
         val rawKeyboardWidth =
-          (maxWidth * targetWidthFraction).coerceAtLeast(180.dp.coerceAtMost(maxWidth))
+          if (isLandscape && localOneHandedMode == OneHandedMode.OFF) {
+            // Compact centered iOS-style landscape keyboard width with balanced breathing room.
+            minOf(maxWidth * 0.78f, 640.dp).coerceAtLeast(minOf(maxWidth, 420.dp))
+          } else {
+            (maxWidth * targetWidthFraction).coerceAtLeast(180.dp.coerceAtMost(maxWidth))
+          }
         val animatedKeyboardWidth by animateDpAsState(
           targetValue = rawKeyboardWidth,
           animationSpec =
@@ -1272,8 +1283,13 @@ fun AppleStyleKeyboard(
             modifier = Modifier
               .width(gutterWidth)
               .then(
-                if (dockedHeightPx > 0) Modifier.height(with(density) { dockedHeightPx.toDp() })
-                else Modifier
+                if (visualSurface == KeyboardVisualSurface.MAIN_TYPING) {
+                  Modifier.height(mainLayerHeight)
+                } else if (dockedHeightPx > 0) {
+                  Modifier.height(with(density) { dockedHeightPx.toDp() })
+                } else {
+                  Modifier
+                }
               )
               .align(Alignment.BottomStart)
               .offset {
@@ -1319,21 +1335,19 @@ fun AppleStyleKeyboard(
         val currentBaseHeightPx =
           with(density) { trueHeightPerScaleDp.dp.toPx() }.coerceAtLeast(120f)
 
-        val handleResizerDelta: (ResizeEdge, Float, Float) -> Unit = { edge, dxPx, dyPx ->
-          val currentYDp =
-            if (isFloating) localFloatingYDp else localOneHandedVerticalOffsetDp
+        val handleResizerDelta: (ResizeEdge, Float, Float) -> Unit = { edge, totalDxPx, totalDyPx ->
           val maxYDp =
             if (isFloating) maxFloatingYTravelDp
             else KeyboardSettings.ONE_HANDED_VERTICAL_OFFSET_MAX_DP
           val result =
             computeAnchoredResizeDelta(
               edge = edge,
-              dxPx = dxPx,
-              dyPx = dyPx,
-              currentWidthFraction = localOneHandedWidth,
-              currentHeightScale = localOneHandedHeightScale,
-              currentOffsetXFraction = localFloatingXFraction,
-              currentOffsetYDp = currentYDp,
+              dxPx = totalDxPx,
+              dyPx = totalDyPx,
+              currentWidthFraction = resizeStartWidth,
+              currentHeightScale = resizeStartHeight,
+              currentOffsetXFraction = resizeStartFloatingX,
+              currentOffsetYDp = resizeStartOffsetY,
               containerWidthPx = maxWidthPx,
               baseHeightPx = currentBaseHeightPx,
               densityPxPerDp = density.density,
@@ -1360,11 +1374,18 @@ fun AppleStyleKeyboard(
             heightScale = localOneHandedHeightScale,
             theme = theme,
             transparency = transparency,
-            onMoveDelta = { dxPx, dyPx ->
-              val dyDp = with(density) { (-dyPx).toDp().value }
-              setOneHandedVerticalOffsetState(localOneHandedVerticalOffsetDp + dyDp, false)
+            onMoveStart = {
+              moveStartOffsetY = localOneHandedVerticalOffsetDp
+              dockedMoveAccumDxPx = 0f
+              lastMoveTotalDxPx = 0f
+            },
+            onMoveDelta = { totalDxPx, totalDyPx ->
+              val dyDp = with(density) { (-totalDyPx).toDp().value }
+              setOneHandedVerticalOffsetState(moveStartOffsetY + dyDp, false)
 
-              dockedMoveAccumDxPx += dxPx
+              val stepDxPx = totalDxPx - lastMoveTotalDxPx
+              lastMoveTotalDxPx = totalDxPx
+              dockedMoveAccumDxPx += stepDxPx
               val flipThresholdPx = with(density) { 52.dp.toPx() }
               if (localOneHandedMode == OneHandedMode.LEFT && dockedMoveAccumDxPx > flipThresholdPx) {
                 dockedMoveAccumDxPx = 0f
@@ -1382,6 +1403,7 @@ fun AppleStyleKeyboard(
             },
             onMoveEnd = {
               dockedMoveAccumDxPx = 0f
+              lastMoveTotalDxPx = 0f
               onSetOneHandedVerticalOffsetDp?.invoke(localOneHandedVerticalOffsetDp)
             },
             onReset = {
@@ -1428,6 +1450,10 @@ fun AppleStyleKeyboard(
                   )
                 )
               }
+          } else if (localOneHandedMode == OneHandedMode.OFF) {
+            Modifier
+              .width(animatedKeyboardWidth)
+              .align(Alignment.BottomCenter)
           } else {
             Modifier
               .width(animatedKeyboardWidth)
@@ -1488,6 +1514,11 @@ fun AppleStyleKeyboard(
           topOutsideOffset = 5.dp,
           bottomOutsideOffset = if (isFloating || bottomMargin >= 6.dp) 5.dp else 1.dp,
           onResizeStart = {
+            resizeStartWidth = localOneHandedWidth
+            resizeStartHeight = localOneHandedHeightScale
+            resizeStartFloatingX = localFloatingXFraction
+            resizeStartOffsetY =
+              if (isFloating) localFloatingYDp else localOneHandedVerticalOffsetDp
             if (isFloating) {
               isResizingFloating = true
               floatingInteractionTick++
@@ -2034,6 +2065,21 @@ fun AppleStyleKeyboard(
                       isTranslatingMode = false
                       controller.setLayer(KeyboardLayer.CLIPBOARD)
                     },
+                    onOpenEmoji = {
+                      performTapFeedback(KeyClickKind.MODIFIER, playSound = false)
+                      isStripToolsExpanded = false
+                      finalizeLiveTranslation()
+                      isTranslatingMode = false
+                      controller.setLayer(KeyboardLayer.EMOJI)
+                    },
+                    onGlobeClick = {
+                      performTapFeedback(KeyClickKind.MODIFIER, playSound = false)
+                      if (settings.globeKeyAction == GlobeKeyAction.SWITCH_KEYBOARD) {
+                        (onSwitchSystemKeyboard ?: onGlobeLongPress)?.invoke()
+                      } else {
+                        onCycleLanguage?.invoke(1)
+                      }
+                    },
                     onOpenTranslate = {
                       // Temporarily disabled while Translation feature is turned off:
                       /*
@@ -2224,7 +2270,7 @@ fun AppleStyleKeyboard(
                     enabledLanguageCount = settings.enabledLanguageCodes.size,
                     actionType = if (isInlineDraft) ImeActionType.DONE else uiState.imeActionType,
                     leftLabel = leftSwitchLabel,
-                    showEmoji = !isInlineDraft,
+                    showEmoji = !isInlineDraft && settings.showEmojiKey,
                     showGlobe = showGlobeButton,
                     showPunctuation = isSymbols,
                     showTashkeel =

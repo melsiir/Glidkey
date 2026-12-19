@@ -243,6 +243,8 @@
     <string name="typing_double_space_subtitle">انقر مرتين على المسافة لإدراج \'. \'</string>
     <string name="typing_voice_icon_title">أيقونة الإملاء الصوتي</string>
     <string name="typing_voice_icon_subtitle">إظهار أيقونة الميكروفون في شريط الاقتراحات</string>
+    <string name="typing_emoji_key_title">أيقونة الرموز التعبيرية</string>
+    <string name="typing_emoji_key_subtitle">إظهار أيقونة الإيموجي في الصف السفلي من لوحة المفاتيح</string>
     <string name="typing_emoji_title">اقتراحات الرموز التعبيرية</string>
     <string name="typing_emoji_subtitle">اقتراح إيموجي مناسبة داخل شريط توقع الكلمات</string>
     <string name="typing_emoji_min_chars">الحد الأدنى للأحرف للتفعيل</string>
@@ -339,4 +341,13 @@
     <string name="clipboard_unpin_cd">إلغاء تثبيت المقتطف</string>
     <string name="clipboard_pin_cd">تثبيت المقتطف</string>
     <string name="clipboard_delete_cd">حذف المقتطف</string>
+
+    <!-- In-Keyboard Clipboard Panel -->
+    <string name="clipboard_panel_title_count">الحافظة · %1$d</string>
+    <string name="clipboard_panel_clear">مسح</string>
+    <string name="clipboard_panel_back_cd">العودة إلى لوحة المفاتيح</string>
+    <string name="clipboard_panel_off_title">الحافظة متوقفة</string>
+    <string name="clipboard_panel_off_body">فعّل المفتاح بالأعلى لحفظ العناصر المنسوخة للصق السريع.</string>
+    <string name="clipboard_panel_empty_title">سجل الحافظة فارغ</string>
+    <string name="clipboard_panel_empty_body">انسخ أي نص لحفظه هنا، أو ثبّت مقتطفاتك المفضلة من الإعدادات.</string>
 </resources>
